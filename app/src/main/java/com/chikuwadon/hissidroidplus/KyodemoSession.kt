@@ -30,6 +30,18 @@ object KyodemoSession {
             u.rawPath.trimEnd('/') in setOf("/sdemo", "/sdemo/c", "/sdemo/c/r", "/sdemo/k/e_") &&
             (u.rawFragment == null || u.rawFragment in setOf("tab", "tab-c-u", "copy"))
     }
+    @JvmStatic fun isHome(raw: String): Boolean = allowedLanding(raw) &&
+        URI.create(raw).let { it.rawPath.trimEnd('/') == "/sdemo" && it.rawFragment == null }
+
+    @JvmStatic fun isMenu(raw: String): Boolean = allowedLanding(raw) &&
+        URI.create(raw).let { it.rawPath.trimEnd('/') == "/sdemo/k/e_" && it.rawFragment == null }
+
+    @JvmStatic fun isMenuOrHome(raw: String): Boolean = isMenu(raw) || isHome(raw)
+
+    /** One retry only for a valid share that reached a same-origin menu without boards. */
+    @JvmStatic fun shouldRetryLink(attempt: Int, count: Int, retryable: Boolean): Boolean =
+        attempt == 1 && count == 0 && retryable
+
     @JvmStatic fun restrictedBoard(code: String): Boolean =
         listOf("e_j_", "e_o_", "e_p_").any { code.startsWith(it) && code.length > it.length }
 

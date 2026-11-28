@@ -20,6 +20,17 @@ object KyodemoCookieControl {
         prefs = context.applicationContext.getSharedPreferences("kyodemo_cookie_scopes", Context.MODE_PRIVATE)
         scopes.addAll(prefs?.getStringSet("paths", emptySet()).orEmpty().filter { pathPattern.matches(it) }.take(512))
     }
+    private val hosts = listOf("www.kyodemo.net", "kyodemo.net")
+
+    /** Use the same scopes as deletion; do not confuse other providers' cookies with Kyodemo. */
+    @JvmStatic @Synchronized fun hasCookies(context: Context): Boolean {
+        initialize(context)
+        val manager = CookieManager.getInstance()
+        return hosts.any { host -> scopes.any { path ->
+            !manager.getCookie("https://" + host + path).isNullOrBlank()
+        } }
+    }
+
     @JvmStatic fun linked(context: Context): Boolean =
         AppSettings.prefs(context).getBoolean("kyodemo_linked", false) &&
             !CookieManager.getInstance().getCookie(KyodemoSession.HOME).isNullOrBlank()
@@ -45,7 +56,6 @@ object KyodemoCookieControl {
         setLinked(context, false)
         val manager = CookieManager.getInstance()
         val paths = scopes.toList().sortedByDescending { it.length }
-        val hosts = listOf("www.kyodemo.net", "kyodemo.net")
         for (host in hosts) for (path in paths) {
             val url = "https://" + host + path
             for (name in cookieNames(manager.getCookie(url))) {

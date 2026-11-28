@@ -133,16 +133,35 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
         KyodemoCookieControl.initialize(host)
         fun linkLabel() = "Kyodemo連携：" + if (KyodemoCookieControl.linked(host)) "連携済み" else "未連携"
         lateinit var linkRow: TextView
-        linkRow = row(body, linkLabel()) {
-            KyodemoLinkDialog.show(host) { linkRow.text = linkLabel() }
+        lateinit var cookieRow: TextView
+        fun updateKyodemoRows() {
+            linkRow.text = linkLabel()
+            val idle = !KyodemoLinkDialog.isBusy()
+            linkRow.isEnabled = idle
+            val canDelete = idle && KyodemoCookieControl.hasCookies(host)
+            cookieRow.isEnabled = canDelete
+            cookieRow.isClickable = canDelete
+            cookieRow.isFocusable = canDelete
+            cookieRow.setTextColor(getColor(if (canDelete) R.color.text_primary else R.color.text_secondary))
+            cookieRow.alpha = if (canDelete) 1f else 0.5f
         }
-        row(body, "KyodemoのCookieを削除") {
-            ThemedMenu.confirm(host, "KyodemoのCookieを削除",
+        linkRow = row(body, linkLabel()) {
+            KyodemoLinkDialog.show(host, ::updateKyodemoRows)
+        }
+        cookieRow = row(body, "KyodemoのCookieを削除") {
+            if (KyodemoLinkDialog.isBusy() || !KyodemoCookieControl.hasCookies(host)) {
+                updateKyodemoRows()
+            } else ThemedMenu.confirm(host, "KyodemoのCookieを削除",
                 "Kyodemoの利用者情報が初期化されます。連携状態や一部の掲示板へのアクセスが失われる場合があります。検索履歴やお気に入りは削除されません。",
                 "削除", Runnable {
-                    KyodemoLinkDialog.clear(host) { linkRow.text = linkLabel() }
+                    KyodemoLinkDialog.clear(host, ::updateKyodemoRows)
                 })
         }
+        updateKyodemoRows()
+        body.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = updateKyodemoRows()
+            override fun onViewDetachedFromWindow(v: View) = Unit
+        })
         caption(body, "ナビゲーションバー")
         for (destination in MainNavigation.configurable) {
             val navRow = LinearLayout(this).apply {

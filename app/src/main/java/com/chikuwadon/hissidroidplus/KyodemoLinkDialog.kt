@@ -1,7 +1,6 @@
 package com.chikuwadon.hissidroidplus
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Handler
@@ -24,6 +23,7 @@ import org.json.JSONTokener
 internal object KyodemoLinkDialog {
     private fun dp(host: Activity, value: Int) = MainNavigation.dp(host, value)
     private var busy = false
+    fun isBusy(): Boolean = busy
 
     fun show(host: Activity, changed: () -> Unit) {
         if (busy || host.isFinishing || host.isDestroyed) return
@@ -35,9 +35,17 @@ internal object KyodemoLinkDialog {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
             isSaveEnabled = false
-            maxLines = 2
+            setSingleLine(false)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 3
+            maxLines = 4
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            setPadding(dp(host, 12), dp(host, 10), dp(host, 12), dp(host, 10))
+            minHeight = dp(host, 96)
         }
         panel.addView(input, LinearLayout.LayoutParams(-1, -2))
+        panel.addView(ThemedMenu.formLabel(host, "共有URLには利用者情報が含まれます。他人に公開しないでください。"))
         val paste = ThemedMenu.formAction(host, "貼り付け")
         panel.addView(paste, LinearLayout.LayoutParams(-1, dp(host, 44)))
         paste.setOnClickListener {
@@ -55,7 +63,7 @@ internal object KyodemoLinkDialog {
         buttons.addView(apply, LinearLayout.LayoutParams(0, dp(host, 48), 1f))
         panel.addView(buttons)
         val dialog = ThemedMenu.showForm(host, panel)
-        dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        // Screenshots are allowed; the sensitive URL is erased on submission/dismissal.
         var browser: LinkBrowser? = null
         close.setOnClickListener { dialog.dismiss() }
         dialog.setOnDismissListener {
@@ -82,11 +90,22 @@ internal object KyodemoLinkDialog {
             status.text = "連携中…"
             KyodemoCookieControl.initialize(host)
             KyodemoCookieControl.setLinked(host, false)
-            browser = LinkBrowser(host)
-            browser?.start(token) { count ->
+            changed()
+            fun attempt(number: Int) {
+                browser = LinkBrowser(host)
+                browser?.start(token) { result ->
+                    browser = null
+                    if (host.isFinishing || host.isDestroyed || !dialog.isShowing) {
+                        busy = false
+                        return@start
+                    }
+                    if (KyodemoSession.shouldRetryLink(number, result.count, result.retryable)) {
+                        status.text = "連携状態を再確認中…"
+                        attempt(number + 1)
+                        return@start
+                    }
+                    val count = result.count
                 busy = false
-                browser = null
-                if (host.isFinishing || host.isDestroyed || !dialog.isShowing) return@start
                 KyodemoCookieControl.setLinked(host, count > 0)
                 changed()
                 status.text = if (count > 0) "連携しました（対象板 " + count + "板）"
@@ -97,13 +116,16 @@ internal object KyodemoLinkDialog {
                 close.isEnabled = true
                 dialog.setCancelable(true)
                 dialog.setCanceledOnTouchOutside(true)
+                }
             }
+            attempt(1)
         }
     }
 
     fun clear(host: Activity, changed: () -> Unit) {
         if (busy) return
         busy = true
+        changed()
         Thread {
             val success = runCatching { KyodemoCookieControl.clear(host.applicationContext) }.getOrDefault(false)
             Handler(Looper.getMainLooper()).post {
@@ -117,12 +139,15 @@ internal object KyodemoLinkDialog {
         }.start()
     }
 
+    private data class LinkResult(val count: Int, val retryable: Boolean)
+
     private class LinkBrowser(private val host: Activity) {
         private val handler = Handler(Looper.getMainLooper())
         private var web: WebView? = null
         @Volatile private var share: String? = null
         @Volatile private var checkingMenu = false
-        private var done: ((Int) -> Unit)? = null
+        private var done: ((LinkResult) -> Unit)? = null
+        @Volatile private var warming = true
         private var reading = false
         private val timeout = Runnable { finish(0) }
 
@@ -135,16 +160,17 @@ internal object KyodemoLinkDialog {
             view?.stopLoading()
             view?.destroy()
         }
-        private fun finish(count: Int) {
+        private fun finish(count: Int, retryable: Boolean = false) {
             val callback = done ?: return
             close()
-            callback(count)
+            callback(LinkResult(count, retryable))
         }
         private fun permitted(raw: String): Boolean =
-            if (checkingMenu) raw == KyodemoSession.MENU || raw == KyodemoSession.HOME
+            if (warming) KyodemoSession.allowedLanding(raw)
+            else if (checkingMenu) KyodemoSession.isMenuOrHome(raw)
             else raw == share || KyodemoSession.allowedLanding(raw)
 
-        fun start(token: String, callback: (Int) -> Unit) {
+        fun start(token: String, callback: (LinkResult) -> Unit) {
             done = callback
             try {
                 val target = KyodemoSession.shareUrl(token)
@@ -187,6 +213,13 @@ internal object KyodemoLinkDialog {
                     override fun onPageFinished(view: WebView, url: String) {
                         if (web !== view || view.url != url || reading) return
                         if (!permitted(url)) { finish(0); return }
+                        if (warming) {
+                            if (!KyodemoSession.isHome(url)) { finish(0); return }
+                            warming = false
+                            val target = share ?: run { finish(0); return }
+                            view.loadUrl(target)
+                            return
+                        }
                         if (!checkingMenu) {
                             share = null
                             CookieManager.getInstance().flush()
@@ -194,12 +227,12 @@ internal object KyodemoLinkDialog {
                             view.loadUrl(KyodemoSession.MENU)
                             return
                         }
-                        if (url != KyodemoSession.MENU) { finish(0); return }
+                        if (!KyodemoSession.isMenu(url)) { finish(0, retryable = true); return }
                         reading = true
                         view.evaluateJavascript("(function(){var h=document.documentElement.outerHTML;return h.length<=4194304?h:null;})()") { raw ->
                             if (web !== view) return@evaluateJavascript
                             val count = runCatching {
-                                if (view.url != KyodemoSession.MENU || raw == null || raw.length > 16 * 1024 * 1024) 0
+                                if (!KyodemoSession.isMenu(view.url.orEmpty()) || raw == null || raw.length > 16 * 1024 * 1024) 0
                                 else {
                                     val html = JSONTokener(raw).nextValue() as? String ?: ""
                                     if (html.length > 4194304) 0 else KyodemoOtherBoards.services
@@ -208,12 +241,12 @@ internal object KyodemoLinkDialog {
                                 }
                             }.getOrDefault(0)
                             CookieManager.getInstance().flush()
-                            finish(count)
+                            finish(count, retryable = count == 0 && KyodemoSession.isMenu(view.url.orEmpty()))
                         }
                     }
                 }
                 handler.postDelayed(timeout, 30000)
-                view.loadUrl(target)
+                view.loadUrl(KyodemoSession.HOME)
             } catch (_: RuntimeException) { finish(0) }
         }
     }

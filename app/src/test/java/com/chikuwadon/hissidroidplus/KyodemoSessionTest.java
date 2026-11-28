@@ -37,7 +37,12 @@ public class KyodemoSessionTest {
         assertTrue(browser.contains("KyodemoOtherBoards.parse(it, it.root, html)"));
         assertFalse(browser.contains("evaluateJavascript(script)"));
         assertFalse(browser.contains("addJavascriptInterface"));
-        assertTrue(browser.contains("FLAG_SECURE"));
+        assertFalse(browser.contains("FLAG_SECURE"));
+        assertTrue(browser.contains("共有URLには利用者情報が含まれます"));
+        assertTrue(browser.contains("minLines = 3"));
+        assertTrue(browser.contains("minHeight = dp(host, 96)"));
+        assertTrue(browser.contains("view.loadUrl(KyodemoSession.HOME)"));
+        assertTrue(browser.contains("KyodemoSession.shouldRetryLink(number, result.count, result.retryable)"));
         String archive = java.nio.file.Files.readString(root.resolve("ArchiveActivity.kt"));
         assertFalse(archive.contains("kyodemoBrowser?.load"));
         assertTrue(archive.contains("KyodemoSession.unavailableMessage"));
@@ -46,7 +51,21 @@ public class KyodemoSessionTest {
         assertTrue(cookies.contains("Domain=kyodemo.net"));
         String settings = java.nio.file.Files.readString(root.resolve("SettingsActivity.kt"));
         assertTrue(settings.contains("KyodemoのCookieを削除"));
+        assertTrue(settings.contains("KyodemoCookieControl.hasCookies(host)"));
+        assertTrue(settings.contains("cookieRow.isEnabled = canDelete"));
+        assertTrue(settings.contains("cookieRow.isClickable = canDelete"));
         assertTrue(settings.contains("アプリ終了後も検索結果を保持"));
         assertFalse(settings.contains("ID検索と過去ログ検索の直近の結果を端末内に保存"));
+    }
+
+    @Test public void retriesOnlyOneEmptySameOriginMenu() {
+        assertTrue(KyodemoSession.shouldRetryLink(1,0,true));
+        assertFalse(KyodemoSession.shouldRetryLink(2,0,true));
+        assertFalse(KyodemoSession.shouldRetryLink(1,0,false));
+        assertFalse(KyodemoSession.shouldRetryLink(1,22,true));
+        assertTrue(KyodemoSession.isHome(KyodemoSession.HOME));
+        assertTrue(KyodemoSession.isMenu(KyodemoSession.MENU + "/"));
+        assertFalse(KyodemoSession.isMenu(KyodemoSession.MENU + "?s=secret"));
+        assertFalse(KyodemoSession.isMenu("https://evil.example/sdemo/k/e_"));
     }
 }
