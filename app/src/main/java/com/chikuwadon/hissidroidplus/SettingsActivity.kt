@@ -130,6 +130,19 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
                 placementRow.text = placementText()
             }
         }
+        KyodemoCookieControl.initialize(host)
+        fun linkLabel() = "Kyodemo連携：" + if (KyodemoCookieControl.linked(host)) "連携済み" else "未連携"
+        lateinit var linkRow: TextView
+        linkRow = row(body, linkLabel()) {
+            KyodemoLinkDialog.show(host) { linkRow.text = linkLabel() }
+        }
+        row(body, "KyodemoのCookieを削除") {
+            ThemedMenu.confirm(host, "KyodemoのCookieを削除",
+                "Kyodemoの利用者情報が初期化されます。連携状態や一部の掲示板へのアクセスが失われる場合があります。検索履歴やお気に入りは削除されません。",
+                "削除", Runnable {
+                    KyodemoLinkDialog.clear(host) { linkRow.text = linkLabel() }
+                })
+        }
         caption(body, "ナビゲーションバー")
         for (destination in MainNavigation.configurable) {
             val navRow = LinearLayout(this).apply {

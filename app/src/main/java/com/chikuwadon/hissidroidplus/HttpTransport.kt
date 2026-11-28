@@ -85,6 +85,7 @@ object HttpTransport {
         val redirectTrace = ArrayList<String>()
         val requestUserAgent = nukoUserAgent ?: userAgent
         val requestCookies = cookieJar
+        val cookieRevision = KyodemoCookieControl.revision()
         var current = url
         var form = payload
         for (redirects in 0..3) {
@@ -149,7 +150,9 @@ object HttpTransport {
                         if (!header.equals("Set-Cookie", ignoreCase = true)) continue
                         for (value in values) {
                             try {
-                                requestCookies?.save(target.toExternalForm(), value)
+                                KyodemoCookieControl.saveIfCurrent(cookieRevision, target, value) {
+                                    requestCookies?.save(target.toExternalForm(), value)
+                                }
                             } catch (_: RuntimeException) {
                                 // A cookie bridge failure must not hide a valid HTTP response.
                             }

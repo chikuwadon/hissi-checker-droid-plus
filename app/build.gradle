@@ -7,8 +7,8 @@ android {
     applicationId = 'com.chikuwadon.hissidroidplus'
     minSdk = 26
     targetSdk = 36
-    versionCode = 97
-    versionName = '1.2.0-dev.14'
+    versionCode = 98
+    versionName = '1.2.0-dev.15'
   }
   // CI loads a persistent keystore from GitHub Actions Secrets, never from Git.
   signingConfigs {

@@ -132,9 +132,12 @@ object ArchiveRepository {
                 failure = error
                 diagnostics.add(error.message.orEmpty() + " / " + HttpTransport.lastDiagnostic())
                 val finalPath = runCatching { URI.create(HttpTransport.lastFinalUrl()).path }.getOrNull()
-                // A top redirect requires the browser's own cookie lifecycle, not a
-                // second identical HTTP request. Let the bounded WebView flow handle it.
-                if (finalPath?.trimEnd('/') == "/sdemo") break
+                // A board-specific redirect is not a zero-result search.
+                if (finalPath?.trimEnd('/') == "/sdemo") {
+                    if (KyodemoSession.restrictedBoard(query.boardCode))
+                        throw KyodemoBoardUnavailableException(query.boardCode)
+                    break
+                }
             }
         }
         throw KyodemoArchiveFormatException(diagnostics.joinToString(" / 再試行: "),

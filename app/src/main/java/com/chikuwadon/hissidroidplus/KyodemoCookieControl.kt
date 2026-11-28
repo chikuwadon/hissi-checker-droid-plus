@@ -1,0 +1,63 @@
+package com.chikuwadon.hissidroidplus
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.webkit.CookieManager
+import java.net.URL
+import java.util.concurrent.atomic.AtomicInteger
+
+/** Only Kyodemo cookie scopes are recorded; values and share URLs are never stored here. */
+object KyodemoCookieControl {
+    private val generation = AtomicInteger()
+    private var prefs: SharedPreferences? = null
+    private val scopes = linkedSetOf("/", "/sdemo", "/sdemo/", "/sdemo/c", "/sdemo/c/",
+        "/sdemo/c/s", "/sdemo/c/r", "/sdemo/k", "/sdemo/k/", "/sdemo/k/e_", "/sdemo/b", "/sdemo/b/", "/sdemo/r", "/sdemo/r/")
+    private val namePattern = Regex("[A-Za-z0-9!#$%&'*+.^_\u0060|~-]{1,128}")
+    private val pathPattern = Regex("/[A-Za-z0-9_./-]{0,180}")
+    @JvmStatic fun revision(): Int = generation.get()
+    @JvmStatic @Synchronized fun initialize(context: Context) {
+        if (prefs != null) return
+        prefs = context.applicationContext.getSharedPreferences("kyodemo_cookie_scopes", Context.MODE_PRIVATE)
+        scopes.addAll(prefs?.getStringSet("paths", emptySet()).orEmpty().filter { pathPattern.matches(it) }.take(512))
+    }
+    @JvmStatic fun linked(context: Context): Boolean =
+        AppSettings.prefs(context).getBoolean("kyodemo_linked", false) &&
+            !CookieManager.getInstance().getCookie(KyodemoSession.HOME).isNullOrBlank()
+    @JvmStatic fun setLinked(context: Context, value: Boolean) {
+        AppSettings.prefs(context).edit().putBoolean("kyodemo_linked", value).apply()
+        generation.incrementAndGet()
+    }
+    @JvmStatic @Synchronized fun saveIfCurrent(revision: Int, target: URL, header: String, save: () -> Unit) {
+        if (revision != generation.get()) return
+        val path = header.split(';').drop(1).firstOrNull { it.trim().startsWith("path=", true) }
+            ?.trim()?.substringAfter('=') ?: target.path.substringBeforeLast('/').ifEmpty { "/" }
+        if (pathPattern.matches(path) && scopes.size < 512 && scopes.add(path))
+            prefs?.edit()?.putStringSet("paths", scopes.toSet())?.apply()
+        save()
+    }
+    @JvmStatic fun cookieNames(header: String?): Set<String> = header.orEmpty().split(';')
+        .map { it.substringBefore('=').trim() }.filter { namePattern.matches(it) }.toSet()
+    /** Android CookieManager cannot enumerate arbitrary cookie paths. Delete host-only and
+     * domain cookies at the known roots plus paths observed in Set-Cookie; verify probes.
+     * Never call removeAllCookies, which would erase unrelated services. */
+    @JvmStatic @Synchronized fun clear(context: Context): Boolean {
+        initialize(context)
+        setLinked(context, false)
+        val manager = CookieManager.getInstance()
+        val paths = scopes.toList().sortedByDescending { it.length }
+        val hosts = listOf("www.kyodemo.net", "kyodemo.net")
+        for (host in hosts) for (path in paths) {
+            val url = "https://" + host + path
+            for (name in cookieNames(manager.getCookie(url))) {
+                val expired = name + "=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=" + path
+                manager.setCookie(url, expired)
+                manager.setCookie(url, expired + "; Domain=kyodemo.net")
+                if (host == "www.kyodemo.net") manager.setCookie(url, expired + "; Domain=www.kyodemo.net")
+            }
+        }
+        manager.flush()
+        return hosts.all { host -> paths.all { path ->
+            manager.getCookie("https://" + host + path).isNullOrBlank()
+        } }
+    }
+}

@@ -99,7 +99,8 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
     private val otherMenuCache = mutableMapOf<String, KyodemoOtherBoards.Menu>()
     private val otherSearchCache = mutableMapOf<String, KyodemoOtherBoards.SearchIndex>()
     private var nukoBrowser: NukoBrowserFallback? = null
-    private var kyodemoBrowser: KyodemoArchiveBrowserFallback? = null
+    private var kyodemoRevision = KyodemoCookieControl.revision() 
+    private var menuRevision = -1
     private val nukoUserAgent by lazy { runCatching { android.webkit.WebSettings.getDefaultUserAgent(host) }.getOrDefault("") }
     private var resolvedBoardAddresses: Map<String, String> = emptyMap()
     private fun otherBoards() = state.provider == ArchiveProvider.OTHER_KYODEMO
@@ -118,6 +119,8 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
     private fun archiveButton(label: String): TextView = ThemedMenu.formButton(host, label, outlined = false)
 
     fun buildScreen(root: LinearLayout) {
+        KyodemoCookieControl.initialize(host)
+        HttpTransport.enableWebViewCookies()
         val restore = !state.preferencesRestored
         if (!state.preferencesRestored) {
             state.provider = ArchiveSelectionStore.provider(host)
@@ -392,8 +395,27 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
 
     fun resume() {
         if (disposed || !::searchControls.isInitialized) return
+        invalidateKyodemoPages()
         applySearchPlacement()
         updateBoardButtons()
+    }
+
+    private fun invalidateKyodemoPages() {
+        val current = KyodemoCookieControl.revision()
+        if (kyodemoRevision != current) {
+            kyodemoRevision = current
+            state.pages.clearKyodemo()
+        }
+    }
+
+    // Worker-owned maps; invalidate lazily on the worker thread.
+    private fun invalidateOtherMenus() {
+        val current = KyodemoCookieControl.revision()
+        if (menuRevision != current) {
+            menuRevision = current
+            otherMenuCache.clear()
+            otherSearchCache.clear()
+        }
     }
 
     private fun servicePage(entry: ArchiveThread): String {
@@ -615,6 +637,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         refresh()
         message.text = "板一覧を取得中…"
         worker.execute {
+            invalidateOtherMenus()
             val loaded = runCatching { otherMenuCache.getOrPut(category) { KyodemoOtherBoards.fetch(service, category) } }
             host.runOnUiThread {
                 if (disposed || host.isFinishing || host.isDestroyed || request != generation) return@runOnUiThread
@@ -650,6 +673,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         message.text = "下位カテゴリを含む板一覧を取得中…"
         worker.execute {
             val loaded = runCatching {
+                invalidateOtherMenus()
                 val cached = otherSearchCache[category]
                 if (cached != null && cached.complete) cached else
                     KyodemoOtherBoards.index(service, category, parents, menu, 100, 45000L) { code ->
@@ -1199,6 +1223,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
 
     private fun load(query: ArchiveQuery, page: Int, fresh: Boolean = false) {
         if (loading || disposed) return
+        invalidateKyodemoPages()
         rememberPosition()
         val requested = state.provider
         if (!fresh) {
@@ -1243,27 +1268,6 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
                             }
                         }
                     }
-                } else if (requested == ArchiveProvider.OTHER_KYODEMO && failure is KyodemoArchiveFormatException) {
-                    val nativeDiagnostic = failure.message.orEmpty()
-                    android.util.Log.w("HissiArchive", "Kyodemo native: " + nativeDiagnostic)
-                    message.text = "Kyodemo / ブラウザ方式で再取得中…"
-                    kyodemoBrowser = KyodemoArchiveBrowserFallback(host)
-                    kyodemoBrowser?.load(ArchiveExternalSearch.url(requested, query, page)) { html ->
-                        kyodemoBrowser = null
-                        if (disposed || request != generation) return@load
-                        if (html.isFailure) {
-                            finishLoad(request, requested, query, fresh, Result.failure(java.io.IOException(
-                                nativeDiagnostic + " / " + html.exceptionOrNull()?.message)))
-                        } else {
-                            worker.execute {
-                                val parsed = runCatching {
-                                    val fetched = ArchiveProviderParser.kyodemoOther(html.getOrThrow(), page, query.boardCode, query.boardName)
-                                    resolveOriginalLinks(requested, ArchiveRepository.filterRange(fetched, query))
-                                }.recoverCatching { throw java.io.IOException(nativeDiagnostic + " / WebView: " + it.message, it) }
-                                host.runOnUiThread { finishLoad(request, requested, query, fresh, parsed) }
-                            }
-                        }
-                    }
                 } else finishLoad(request, requested, query, fresh, outcome)
             }
         }
@@ -1279,7 +1283,11 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         }.onFailure {
             android.util.Log.w("HissiArchive", requested.name + " search failed: " + it.javaClass.simpleName +
                 (if (it is NukoPageFormatException) " / " + it.message else ""))
-            state.message = "取得できませんでした: " + (it.message ?: "通信エラー")
+            state.message = when (it) {
+                is KyodemoBoardUnavailableException -> KyodemoSession.unavailableMessage(KyodemoCookieControl.linked(host))
+                is KyodemoArchiveFormatException -> "Kyodemoの検索結果を取得できませんでした。時間をおいて再検索してください。"
+                else -> "取得できませんでした: " + (it.message ?: "通信エラー")
+            }
             refresh()
         }
     }
@@ -1363,8 +1371,6 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         generation++
         nukoBrowser?.close()
         nukoBrowser = null
-        kyodemoBrowser?.close()
-        kyodemoBrowser = null
         worker.shutdownNow()
     }
 

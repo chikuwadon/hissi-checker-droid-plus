@@ -162,3 +162,7 @@ gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 
 - 必死チェッカーdroid — sauza-sk 氏
 - [必死チェッカーdroid mod](https://github.com/Kdroidwin/Desperate-checker-droid-by-kdroidwin) — Kdroidwin 氏
+
+### Kyodemo連携（任意）
+
+JPNKN・オルグ・ぷにぷにが利用できない場合、設定の「Kyodemo連携」でKyodemoの設定から取得した共有URLを入力できます。共有URL自体は保存しません。連携せずに利用可能な板の検索もできます。「KyodemoのCookieを削除」はアプリ内のKyodemo利用者情報を初期化し、検索履歴・お気に入りは保持します。

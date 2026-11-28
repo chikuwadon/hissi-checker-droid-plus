@@ -23,5 +23,7 @@ class ArchivePageCache @JvmOverloads constructor(private val capacity: Int = 12)
     }
 
     fun clear() = pages.clear()
+    fun clearKyodemo() { pages.keys.removeAll { it.provider in setOf(
+        ArchiveProvider.FIVECH_KYODEMO, ArchiveProvider.EDGE_KYODEMO, ArchiveProvider.OTHER_KYODEMO) } }
     fun size(): Int = pages.size
 }
