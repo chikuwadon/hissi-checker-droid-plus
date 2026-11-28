@@ -47,4 +47,21 @@ public class KyodemoSessionTest {
         assertFalse(settings.contains("ID検索と過去ログ検索の直近の結果を端末内に保存"));
         assertTrue(settings.contains("retainRow.addView(retain,"));
     }
+
+    @Test public void settingsCaptureAndRedactedRedirectDiagnostics() {
+        assertEquals("https://www.kyodemo.net/sdemo/c", KyodemoSession.SETTINGS_PAGE);
+        assertTrue(KyodemoSession.isSettingsPage(KyodemoSession.SETTINGS_PAGE));
+        assertTrue(KyodemoSession.validSetupUrl(KyodemoSession.SETTINGS_PAGE + "#tab"));
+        assertTrue(KyodemoSession.validSetupUrl(KyodemoSession.SETTINGS_PAGE + "#tab-c-u"));
+        assertTrue(KyodemoSession.validSetupUrl(KyodemoSession.SETTINGS_PAGE + "#copy"));
+        assertFalse(KyodemoSession.validSetupUrl(KyodemoSession.SETTINGS_PAGE + "#unknown"));
+        assertFalse(KyodemoSession.validSetupUrl(KyodemoSession.SETTINGS_PAGE + "?x=1"));
+        assertFalse(KyodemoSession.validSetupUrl(SELF + "#copy"));
+        assertFalse(KyodemoSession.isSettingsPage(KyodemoSession.HOME));
+        assertEquals("/sdemo/c/s (クエリあり)", KyodemoSession.routeDiagnostic(SELF));
+        assertEquals("/sdemo/c (フラグメントあり)", KyodemoSession.routeDiagnostic(KyodemoSession.SETTINGS_PAGE + "#tab-c-u"));
+        assertEquals("未許可のパス", KyodemoSession.routeDiagnostic("https://www.kyodemo.net/secret_identifier"));
+        assertEquals("別オリジンまたは不正なURL", KyodemoSession.routeDiagnostic("https://evil.example/sdemo/c"));
+        assertEquals(SELF, KyodemoSession.ownShareUrl("<div id='tab-c-u'><textarea id='copy-url'>" + SELF + "</textarea></div>"));
+    }
 }

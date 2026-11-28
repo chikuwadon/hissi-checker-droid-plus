@@ -6,6 +6,8 @@ import java.net.URI
 /** Validate only URLs issued for the app's own session. Never import or log a share token. */
 object KyodemoSession {
     const val HOME = "https://www.kyodemo.net/sdemo/"
+    // The saved settings MHT contains textarea#copy-url on /sdemo/c itself.
+    const val SETTINGS_PAGE = "https://www.kyodemo.net/sdemo/c"
     const val SHARE_PAGE = "https://www.kyodemo.net/sdemo/c/r"
     private const val SHARE_PREFIX = "https://www.kyodemo.net/sdemo/c/s?s="
     private val tokenPattern = Regex("[A-Za-z0-9_-]{16,128}")
@@ -13,7 +15,7 @@ object KyodemoSession {
     private fun uri(raw: String): URI? = runCatching {
         URI.create(raw).takeIf {
             it.scheme == "https" && it.host == "www.kyodemo.net" &&
-                it.port == -1 && it.rawUserInfo == null && it.rawFragment == null
+                it.port == -1 && it.rawUserInfo == null
         }
     }.getOrNull()
 
@@ -21,14 +23,40 @@ object KyodemoSession {
 
     @JvmStatic fun shareToken(raw: String): String {
         val u = uri(raw) ?: return ""
-        if (u.rawPath != "/sdemo/c/s" || !u.rawQuery.orEmpty().startsWith("s=")) return ""
+        if (u.rawPath != "/sdemo/c/s" || u.rawFragment != null || !u.rawQuery.orEmpty().startsWith("s=")) return ""
         return u.rawQuery.orEmpty().removePrefix("s=").takeIf { tokenPattern.matches(it) }.orEmpty()
     }
 
     @JvmStatic fun validSetupUrl(raw: String): Boolean {
         val u = uri(raw) ?: return false
-        return validShareUrl(raw) || (u.rawQuery == null &&
-            u.rawPath in setOf("/sdemo/", "/sdemo", "/sdemo/c/r", "/sdemo/c", "/sdemo/c/"))
+        if (validShareUrl(raw)) return true
+        if (u.rawQuery != null) return false
+        return when (u.rawPath) {
+            "/sdemo/", "/sdemo" -> u.rawFragment == null
+            "/sdemo/c", "/sdemo/c/", "/sdemo/c/r", "/sdemo/c/r/" ->
+                u.rawFragment == null || u.rawFragment in setOf("tab", "tab-c-u", "copy")
+            else -> false
+        }
+    }
+
+    @JvmStatic fun isSettingsPage(raw: String): Boolean {
+        val u = uri(raw) ?: return false
+        return validSetupUrl(raw) && u.rawPath.trimEnd('/') in setOf("/sdemo/c", "/sdemo/c/r")
+    }
+
+    /** Redact all query values, fragment values and non-allowlisted paths. */
+    @JvmStatic fun routeDiagnostic(raw: String): String {
+        val u = uri(raw) ?: return "別オリジンまたは不正なURL"
+        val path = when (u.rawPath.trimEnd('/')) {
+            "/sdemo" -> "/sdemo/"
+            "/sdemo/c" -> "/sdemo/c"
+            "/sdemo/c/r" -> "/sdemo/c/r"
+            "/sdemo/c/s" -> "/sdemo/c/s"
+            "/sdemo/k/e_" -> "/sdemo/k/e_"
+            else -> "未許可のパス"
+        }
+        return path + (if (u.rawQuery != null) " (クエリあり)" else "") +
+            (if (u.rawFragment != null) " (フラグメントあり)" else "")
     }
 
     @JvmStatic fun shareUrl(token: String): String {
@@ -37,7 +65,7 @@ object KyodemoSession {
     }
 
     @JvmStatic fun ownShareUrl(html: String): String {
-        val fields = Jsoup.parse(html, SHARE_PAGE).select("textarea#copy-url")
+        val fields = Jsoup.parse(html, SETTINGS_PAGE).select("textarea#copy-url")
         if (fields.size != 1) return ""
         val token = shareToken(fields.first()!!.wholeText().trim())
         return if (token.isEmpty()) "" else shareUrl(token)

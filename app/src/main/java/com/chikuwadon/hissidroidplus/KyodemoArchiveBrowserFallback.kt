@@ -30,6 +30,7 @@ internal class KyodemoArchiveBrowserFallback(private val host: Activity) {
     @Volatile private var stage = Stage.HOME
     @Volatile private var ownShare: String? = null
     private var reading = false
+    private var triedShareTab = false
     private val timeout = Runnable { fail("タイムアウト（" + stage.label + "）") }
 
     private fun finish(result: Result<String>) {
@@ -113,7 +114,8 @@ internal class KyodemoArchiveBrowserFallback(private val host: Activity) {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     if (permitted(request.url.toString())) return false
                     if (request.isForMainFrame && web === view)
-                        handler.post { if (web === view) fail("対象外のリダイレクト") }
+                        handler.post { if (web === view) fail("対象外のリダイレクト / " +
+                            KyodemoSession.routeDiagnostic(request.url.toString())) }
                     return true
                 }
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
@@ -130,18 +132,42 @@ internal class KyodemoArchiveBrowserFallback(private val host: Activity) {
                 }
                 override fun onPageFinished(view: WebView, finishedUrl: String) {
                     if (web !== view || view.url != finishedUrl || reading) return
-                    if (!permitted(finishedUrl)) { fail("対象外のページ"); return }
+                    if (!permitted(finishedUrl)) {
+                        fail("対象外のページ / " + KyodemoSession.routeDiagnostic(finishedUrl))
+                        return
+                    }
                     when (stage) {
-                        Stage.HOME -> navigate(view, Stage.SHARE, KyodemoSession.SHARE_PAGE)
-                        Stage.SHARE -> html(view) { body ->
-                            val own = KyodemoSession.ownShareUrl(body)
-                            if (own.isEmpty()) { fail("自分のセッション用URLが見つかりません"); return@html }
-                            ownShare = own
-                            navigate(view, Stage.APPLY, own)
+                        Stage.HOME -> navigate(view, Stage.SHARE, KyodemoSession.SETTINGS_PAGE)
+                        Stage.SHARE -> {
+                            if (!KyodemoSession.isSettingsPage(finishedUrl)) {
+                                fail("設定ページに到達できません / " + KyodemoSession.routeDiagnostic(finishedUrl))
+                                return
+                            }
+                            html(view) { body ->
+                                if (!KyodemoSession.isSettingsPage(view.url.orEmpty())) {
+                                    fail("設定ページが変化しました")
+                                    return@html
+                                }
+                                val own = KyodemoSession.ownShareUrl(body)
+                                if (own.isEmpty()) {
+                                    if (!triedShareTab) {
+                                        triedShareTab = true
+                                        navigate(view, Stage.SHARE, KyodemoSession.SHARE_PAGE)
+                                    } else fail("自分のセッション用URLが見つかりません")
+                                    return@html
+                                }
+                                ownShare = own
+                                navigate(view, Stage.APPLY, own)
+                            }
                         }
                         Stage.APPLY -> {
                             // Chromium handles all Set-Cookie processing and redirects in
                             // this same WebView. Do not transfer a raw token to HttpTransport.
+                            if (KyodemoSession.validShareUrl(finishedUrl)) {
+                                // Do not treat an unconsumed share link as successful setup.
+                                fail("セッション用URLの適用後に画面が遷移しません")
+                                return
+                            }
                             ownShare = null
                             CookieManager.getInstance().flush()
                             if (needsMenu) navigate(view, Stage.MENU, menuUrl)
