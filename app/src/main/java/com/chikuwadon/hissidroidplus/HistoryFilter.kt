@@ -22,7 +22,9 @@ data class HistoryFilter(
     fun active(): Boolean = board.isNotEmpty() || id.isNotEmpty() || from.isNotEmpty() || to.isNotEmpty()
     fun matches(entry: SearchHistory.Entry): Boolean {
         if (!entry.board.contains(board, ignoreCase = true)) return false
-        if (needle.isNotEmpty() && !entry.id.replace(ID_PREFIX, "").contains(needle)) return false
+        if (entry.isArchive) {
+            if (id.isNotEmpty() && !entry.archiveTitle.contains(id, ignoreCase = true)) return false
+        } else if (needle.isNotEmpty() && !entry.id.replace(ID_PREFIX, "").contains(needle)) return false
         if (from.isEmpty() && to.isEmpty()) return true
         val date = if (byPostDate) entry.effectiveDate() else
             Instant.ofEpochMilli(entry.viewedAt).atZone(TOKYO).toLocalDate()

@@ -35,27 +35,24 @@ internal object KyodemoLinkDialog {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
             isSaveEnabled = false
-            setSingleLine(false)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or
-                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            minLines = 3
-            maxLines = 4
-            gravity = android.view.Gravity.TOP or android.view.Gravity.START
-            setPadding(dp(host, 12), dp(host, 10), dp(host, 12), dp(host, 10))
-            minHeight = dp(host, 96)
+            setSingleLine(true)
+            minHeight = dp(host, 48)
         }
-        panel.addView(input, LinearLayout.LayoutParams(-1, -2))
-        panel.addView(ThemedMenu.formLabel(host, "共有URLには利用者情報が含まれます。他人に公開しないでください。"))
+        panel.addView(input, LinearLayout.LayoutParams(-1, dp(host, 48)))
         val paste = ThemedMenu.formAction(host, "貼り付け")
-        panel.addView(paste, LinearLayout.LayoutParams(-1, dp(host, 44)))
+        panel.addView(paste, LinearLayout.LayoutParams(-1, dp(host, 40)))
         paste.setOnClickListener {
             val clipboard = host.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
             val item = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
             val value = item?.text?.toString().orEmpty()
             if (value.length <= 256) input.setText(value)
         }
-        val status = ThemedMenu.formLabel(host, "")
+        val status = ThemedMenu.formLabel(host, "").apply { visibility = View.GONE }
         panel.addView(status)
+        fun showStatus(value: String) {
+            status.text = value
+            status.visibility = if (value.isEmpty()) View.GONE else View.VISIBLE
+        }
         val buttons = LinearLayout(host)
         val close = ThemedMenu.formAction(host, "閉じる")
         val apply = ThemedMenu.formAction(host, "連携する")
@@ -76,7 +73,7 @@ internal object KyodemoLinkDialog {
             if (busy) return@setOnClickListener
             val token = KyodemoSession.shareToken(input.text.toString().trim())
             if (token.isEmpty()) {
-                status.text = "Kyodemoの正しい共有URLを入力してください"
+                showStatus("Kyodemoの正しい共有URLを入力してください")
                 return@setOnClickListener
             }
             busy = true
@@ -87,7 +84,7 @@ internal object KyodemoLinkDialog {
             dialog.setCancelable(false)
             dialog.setCanceledOnTouchOutside(false)
             close.isEnabled = false
-            status.text = "連携中…"
+            showStatus("連携中…")
             KyodemoCookieControl.initialize(host)
             KyodemoCookieControl.setLinked(host, false)
             changed()
@@ -100,7 +97,7 @@ internal object KyodemoLinkDialog {
                         return@start
                     }
                     if (KyodemoSession.shouldRetryLink(number, result.count, result.retryable)) {
-                        status.text = "連携状態を再確認中…"
+                        showStatus("連携状態を再確認中…")
                         attempt(number + 1)
                         return@start
                     }
@@ -108,8 +105,8 @@ internal object KyodemoLinkDialog {
                 busy = false
                 KyodemoCookieControl.setLinked(host, count > 0)
                 changed()
-                status.text = if (count > 0) "連携しました（対象板 " + count + "板）"
-                    else "連携を確認できませんでした。共有URLとKyodemoの利用状態を確認してください。"
+                showStatus(if (count > 0) "連携しました（対象板 " + count + "板）"
+                    else "連携を確認できませんでした。共有URLとKyodemoの利用状態を確認してください。")
                 input.isEnabled = count <= 0
                 paste.isEnabled = count <= 0
                 apply.isEnabled = count <= 0

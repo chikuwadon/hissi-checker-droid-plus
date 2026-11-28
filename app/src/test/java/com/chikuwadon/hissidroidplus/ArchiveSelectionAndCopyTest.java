@@ -43,10 +43,10 @@ public class ArchiveSelectionAndCopyTest {
         assertTrue(a.contains("元スレッドURLを確認できませんでした"));
         assertTrue(a.contains("2 -> original"));
         assertTrue(a.contains("entry.copy(originalUrl = original"));
-        assertTrue(a.contains("ThreadOpener.open(host, original, false)"));
+        assertTrue(a.contains("ThreadOpener.open(host, original, false"));
         assertTrue(a.contains("検索サービスのページを外部ブラウザで開きますか？"));
         assertTrue(a.contains("検索サービスのページで開く"));
-        assertTrue(a.contains("BrowserLauncher.open(host, servicePage(entry))"));
+        assertTrue(a.contains("BrowserLauncher.open(host, target)"));
         assertTrue(a.contains("ArchiveOriginalLink.resolveOther(entry.url)"));
     }
     @Test public void nukoNativeUsesScopedRealBrowserUaAndReportsEmptyBody() throws Exception {

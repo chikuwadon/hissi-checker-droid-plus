@@ -151,21 +151,23 @@ object ThreadOpener {
             false
         }
 
-    private fun openInReader(activity: Activity, url: String, pkg: String, edge: Boolean) {
-        if (!edge && launch(activity, viewIntent(url, pkg))) return
-        if (launch(activity, directThreadIntent(url, pkg, RES_LIST))) return
-        if (launch(activity, directThreadIntent(url, pkg, OPEN_URL))) return
+    private fun openInReader(activity: Activity, url: String, pkg: String, edge: Boolean, opened: () -> Unit) {
+        if (!edge && launch(activity, viewIntent(url, pkg))) { opened(); return }
+        if (launch(activity, directThreadIntent(url, pkg, RES_LIST))) { opened(); return }
+        if (launch(activity, directThreadIntent(url, pkg, OPEN_URL))) { opened(); return }
         val label = readerLabel(pkg)
         ThemedMenu.choose(activity, "スレッドを開く",
             arrayOf("URLをコピーして" + label + "を開く", "他のアプリで開く", "外部ブラウザで開く"),
             -1
         ) { which ->
-            if (which == 0 && !copyAndLaunchReader(activity, url, pkg)) {
-                Toast.makeText(activity, label + "を起動できませんでした", Toast.LENGTH_LONG).show()
+            if (which == 0) {
+                if (!copyAndLaunchReader(activity, url, pkg))
+                    Toast.makeText(activity, label + "を起動できませんでした", Toast.LENGTH_LONG).show()
+                // Copy-only fallback does not open the thread itself.
             } else if (which == 1) {
-                ExternalThreadApps.open(activity, url)
+                ExternalThreadApps.open(activity, url, opened)
             } else if (which == 2) {
-                BrowserLauncher.open(activity, url)
+                if (BrowserLauncher.open(activity, url)) opened()
             }
         }
     }
@@ -173,9 +175,9 @@ object ThreadOpener {
     private fun modeForPackage(pkg: String): String =
         if (pkg == HAIAGARU) AppSettings.THREAD_HAIAGARU else AppSettings.THREAD_CHMATE
 
-    private fun chooseReader(activity: Activity, url: String, edge: Boolean, readers: List<String>) {
+    private fun chooseReader(activity: Activity, url: String, edge: Boolean, readers: List<String>, opened: () -> Unit) {
         if (readers.isEmpty()) {
-            ExternalThreadApps.open(activity, url)
+            ExternalThreadApps.open(activity, url, opened)
             return
         }
         val labels = Array(readers.size + 2) { index ->
@@ -192,14 +194,14 @@ object ThreadOpener {
             AppSettings.setThreadOpenMode(
                 activity, if (always) selection else AppSettings.THREAD_ASK
             )
-            if (which < readers.size) openInReader(activity, url, readers[which], edge)
-            else if (which == readers.size) ExternalThreadApps.open(activity, url)
-            else BrowserLauncher.open(activity, url)
+            if (which < readers.size) openInReader(activity, url, readers[which], edge, opened)
+            else if (which == readers.size) ExternalThreadApps.open(activity, url, opened)
+            else if (BrowserLauncher.open(activity, url)) opened()
         }
     }
 
-    @JvmStatic
-    fun open(activity: Activity, raw: String?, edge: Boolean) {
+    @JvmStatic @JvmOverloads
+    fun open(activity: Activity, raw: String?, edge: Boolean, opened: () -> Unit = {}) {
         if (!ExternalUrlPolicy.isWebUrl(raw)) return
         val source = raw ?: return
         val normalized = if (edge) EdgeThreadLink.original(source) else source
@@ -207,23 +209,23 @@ object ThreadOpener {
         if (accepted.isEmpty()) {
             // Unknown links are browser-only; do not hand arbitrary schemes or
             // unvalidated thread URLs to installed reader applications.
-            BrowserLauncher.open(activity, normalized)
+            if (BrowserLauncher.open(activity, normalized)) opened()
             return
         }
         val pm = activity.packageManager
         val readers = readerPackages(isMateInstalled(pm), isReaderInstalled(pm, HAIAGARU))
         val mode = AppSettings.threadOpenMode(activity)
         when {
-            mode == AppSettings.THREAD_BROWSER -> BrowserLauncher.open(activity, accepted)
-            mode == AppSettings.THREAD_OTHER -> ExternalThreadApps.open(activity, accepted)
+            mode == AppSettings.THREAD_BROWSER -> { if (BrowserLauncher.open(activity, accepted)) opened() }
+            mode == AppSettings.THREAD_OTHER -> ExternalThreadApps.open(activity, accepted, opened)
             mode == AppSettings.THREAD_CHMATE && MATE in readers ->
-                openInReader(activity, accepted, MATE, edge)
+                openInReader(activity, accepted, MATE, edge, opened)
             mode == AppSettings.THREAD_HAIAGARU && HAIAGARU in readers ->
-                openInReader(activity, accepted, HAIAGARU, edge)
-            readers.isEmpty() -> ExternalThreadApps.open(activity, accepted)
+                openInReader(activity, accepted, HAIAGARU, edge, opened)
+            readers.isEmpty() -> ExternalThreadApps.open(activity, accepted, opened)
             readers.size == 1 && mode == AppSettings.THREAD_ASK ->
-                openInReader(activity, accepted, readers[0], edge)
-            else -> chooseReader(activity, accepted, edge, readers)
+                openInReader(activity, accepted, readers[0], edge, opened)
+            else -> chooseReader(activity, accepted, edge, readers, opened)
         }
     }
 }

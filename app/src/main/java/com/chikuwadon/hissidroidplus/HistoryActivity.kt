@@ -80,22 +80,26 @@ internal class HistoryContent(
     private fun runOnUiThread(action: () -> Unit) = host.runOnUiThread { action() }
     private var restoredPosition: Pair<Int, Int>? = null
     private var filter: HistoryFilter
-        get() = screenState.filter
-        set(value) { screenState.filter = value }
+        get() = if (screenState.archive) screenState.archiveFilter else screenState.filter
+        set(value) { if (screenState.archive) screenState.archiveFilter = value else screenState.filter = value }
     @Volatile private var refreshGeneration = 0
     private var refreshing = false
     private lateinit var searchButton: ImageButton
+    private lateinit var switchButton: ImageButton
     private var totalCount = 0
     private var tab = 0
     private var sort: Int
-        get() = screenState.sort
-        set(value) { screenState.sort = value }
+        get() = if (screenState.archive) screenState.archiveSort else screenState.sort
+        set(value) { if (screenState.archive) screenState.archiveSort = value else screenState.sort = value }
     private var selection: Boolean
         get() = screenState.selection
         set(value) { screenState.selection = value }
     private var pendingConfirmationUrl: String? = null
     private val chosen get() = screenState.chosen
-    private val sorts = arrayOf("新しい順", "古い順", "板名順", "検索日順")
+    private val sorts get() = arrayOf("新しい順", "古い順", "板名順",
+        if (screenState.archive) "スレ作成日順" else "検索日順")
+    private fun collectionName(): String = (if (screenState.archive) "過去ログ" else "ID") +
+        (if (favoritesScreen) "お気に入り" else "履歴")
     private lateinit var recentTab: TextView
     private lateinit var favoriteTab: TextView
     private lateinit var sortLabel: TextView
@@ -127,6 +131,11 @@ internal class HistoryContent(
             filter = HistoryFilter(state?.getString("filter_board").orEmpty(), state?.getString("filter_id").orEmpty(),
                 state?.getString("filter_from").orEmpty(), state?.getString("filter_to").orEmpty(), state?.getBoolean("filter_post_date") ?: false)
             sort = state?.getInt("navigation_sort") ?: 0
+            screenState.archiveFilter = HistoryFilter(state?.getString("archive_filter_board").orEmpty(),
+                state?.getString("archive_filter_title").orEmpty(), state?.getString("archive_filter_from").orEmpty(),
+                state?.getString("archive_filter_to").orEmpty(), state?.getBoolean("archive_filter_date") ?: false)
+            screenState.archiveSort = state?.getInt("archive_sort") ?: 0
+            screenState.archive = state?.getBoolean("archive_mode") ?: false
             screenState.initialized = true
         }
         val root = LinearLayout(host).apply {
@@ -146,7 +155,9 @@ internal class HistoryContent(
         back.visibility = View.GONE
         back.setOnClickListener { if (!handleBack()) host.finish() }
         TouchFeedback.foreground(back, 10)
-        toolbarTitle = AppBar.title(host, if (favoritesScreen) "お気に入り" else "履歴", false)
+        toolbarTitle = AppBar.title(host, collectionName(), false).apply {
+            setAutoSizeTextTypeUniformWithConfiguration(11, 20, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        }
         toolbar.addView(toolbarTitle, LinearLayout.LayoutParams(0, -2, 1f))
         sortLabel = text("新しい順 ▾", 13, getColor(R.color.accent)).apply {
             gravity = Gravity.CENTER
@@ -159,6 +170,18 @@ internal class HistoryContent(
                 sort = index
                 refresh()
             }
+        }
+        switchButton = AppBar.action(host, AppBar.Icon.SWITCH, "IDと過去ログを切り替え")
+        toolbar.addView(switchButton, LinearLayout.LayoutParams(dp(44), dp(48)))
+        switchButton.setOnClickListener {
+            if (refreshing || selection || pendingFavorites.isNotEmpty()) return@setOnClickListener
+            screenState.archive = !screenState.archive
+            chosen.clear()
+            rows.clear()
+            favoriteUrls.clear()
+            totalCount = 0
+            restoredPosition = 0 to 0
+            refresh()
         }
         searchButton = AppBar.action(host, AppBar.Icon.SEARCH, "履歴内検索")
         toolbar.addView(searchButton, LinearLayout.LayoutParams(dp(48), dp(48)))
@@ -249,6 +272,10 @@ internal class HistoryContent(
                 toggleSelection(entry.url)
                 return@setOnItemClickListener
             }
+            if (screenState.archive) {
+                ArchiveHistory.open(host, entry) { ArchiveHistory.record(host, entry) }
+                return@setOnItemClickListener
+            }
             try {
                 CheckerQuery.parseUrl(entry.url)
             } catch (_: Exception) {
@@ -272,17 +299,24 @@ internal class HistoryContent(
                 pendingConfirmationUrl = null
                 if (!isFinishing && !isDestroyed) adapter.notifyDataSetChanged()
             }
+            val archive = screenState.archive
             if (tab == 0) {
                 ThemedMenu.confirm(
                     host, "履歴の削除", "この履歴を削除しますか？\nお気に入り登録は維持されます。",
-                    "削除", Runnable { changeHistory { SearchHistory.deleteRecent(host, entry.url) } },
+                    "削除", Runnable { changeHistory {
+                        if (archive) ArchiveHistory.deleteRecents(host, setOf(entry.url))
+                        else SearchHistory.deleteRecent(host, entry.url)
+                    } },
                     clearPending
                 )
             } else {
                 ThemedMenu.confirm(
                     host, "お気に入りの解除", "お気に入り登録を解除しますか？",
                     "解除", Runnable {
-                        changeHistory { SearchHistory.removeFavorite(host, entry.url) }
+                        changeHistory {
+                            if (archive) ArchiveHistory.removeFavorites(host, setOf(entry.url))
+                            else SearchHistory.removeFavorite(host, entry.url)
+                        }
                     }, clearPending
                 )
             }
@@ -302,6 +336,7 @@ internal class HistoryContent(
         if (refreshing || chosen.isEmpty()) return
         val selected = HashSet(chosen)
         val favorite = favoritesScreen
+        val archive = screenState.archive
         ThemedMenu.confirm(host, if (favorite) "選択したお気に入りの解除" else "選択した履歴の削除",
             if (favorite) "選択した${selected.size}件のお気に入りを解除しますか？\n通常履歴は維持されます。"
             else "選択した${selected.size}件を削除しますか？\nお気に入りは維持されます。",
@@ -310,7 +345,10 @@ internal class HistoryContent(
                 selection = false
                 updateSelectionUi()
                 changeHistory {
-                    if (favorite) SearchHistory.removeFavorites(host, selected)
+                    if (archive) {
+                        if (favorite) ArchiveHistory.removeFavorites(host, selected)
+                        else ArchiveHistory.deleteRecents(host, selected)
+                    } else if (favorite) SearchHistory.removeFavorites(host, selected)
                     else SearchHistory.deleteRecents(host, selected)
                 }
             })
@@ -319,6 +357,7 @@ internal class HistoryContent(
     private fun confirmClear() {
         if (refreshing) return
         val favorite = favoritesScreen
+        val archive = screenState.archive
         ThemedMenu.confirm(host, if (favorite) "お気に入りの全解除" else "履歴の全削除",
             if (favorite) "お気に入りをすべて解除しますか？\n通常履歴は残ります。"
             else "通常履歴をすべて削除しますか？\nお気に入りは残ります。",
@@ -327,7 +366,10 @@ internal class HistoryContent(
                 selection = false
                 updateSelectionUi()
                 changeHistory {
-                    if (favorite) SearchHistory.clearFavorites(host)
+                    if (archive) {
+                        if (favorite) ArchiveHistory.clearFavorites(host)
+                        else ArchiveHistory.clearRecents(host)
+                    } else if (favorite) SearchHistory.clearFavorites(host)
                     else SearchHistory.clearRecents(host)
                 }
             })
@@ -335,12 +377,19 @@ internal class HistoryContent(
 
     fun save(outState: Bundle) {
         outState.putInt("navigation_tab", tab)
-        outState.putInt("navigation_sort", sort)
-        outState.putString("filter_board", filter.board)
-        outState.putString("filter_id", filter.id)
-        outState.putString("filter_from", filter.from)
-        outState.putString("filter_to", filter.to)
-        outState.putBoolean("filter_post_date", filter.byPostDate)
+        outState.putInt("navigation_sort", screenState.sort)
+        outState.putString("filter_board", screenState.filter.board)
+        outState.putString("filter_id", screenState.filter.id)
+        outState.putString("filter_from", screenState.filter.from)
+        outState.putString("filter_to", screenState.filter.to)
+        outState.putBoolean("filter_post_date", screenState.filter.byPostDate)
+        outState.putBoolean("archive_mode", screenState.archive)
+        outState.putInt("archive_sort", screenState.archiveSort)
+        outState.putString("archive_filter_board", screenState.archiveFilter.board)
+        outState.putString("archive_filter_title", screenState.archiveFilter.id)
+        outState.putString("archive_filter_from", screenState.archiveFilter.from)
+        outState.putString("archive_filter_to", screenState.archiveFilter.to)
+        outState.putBoolean("archive_filter_date", screenState.archiveFilter.byPostDate)
         if (::list.isInitialized) {
             val position = restoredPosition
             outState.putInt("history_position", position?.first ?: list.firstVisiblePosition)
@@ -371,13 +420,16 @@ internal class HistoryContent(
         refreshing = true
         updateSelectionUi()
         val requestedTab = tab
+        val requestedArchive = screenState.archive
         val requestedSort = sort
         val requestedFilter = filter
         SearchHistory.runAsync {
             // Superseded requests need not queue another full database scan.
             if (generation != refreshGeneration) return@runAsync
             try {
-                val snapshot = SearchHistory.screenSnapshot(host, requestedTab != 0, requestedFilter, requestedSort)
+                val snapshot = if (requestedArchive)
+                    ArchiveHistory.screenSnapshot(host, requestedTab != 0, requestedFilter, requestedSort)
+                else SearchHistory.screenSnapshot(host, requestedTab != 0, requestedFilter, requestedSort)
                 runOnUiThread {
                     if (isFinishing || isDestroyed || generation != refreshGeneration) return@runOnUiThread
                     refreshing = false
@@ -416,11 +468,13 @@ internal class HistoryContent(
         if (favoritesScreen || selection || pendingFavorites.containsKey(entry.url)) return
         if (refreshing) return
         val desired = !favoriteUrls.contains(entry.url)
+        val archive = screenState.archive
         pendingFavorites[entry.url] = desired
         adapter.notifyDataSetChanged()
         SearchHistory.runAsync {
             val success = try {
-                SearchHistory.setFavorite(host, entry, desired)
+                if (archive) ArchiveHistory.setFavorite(host, entry, desired)
+                else SearchHistory.setFavorite(host, entry, desired)
                 true
             } catch (_: Exception) { false }
             runOnUiThread {
@@ -464,15 +518,16 @@ internal class HistoryContent(
             }
         }
         val boardInput = field("板名（部分一致）", filter.board)
-        val idInput = field("ID（部分一致・大文字小文字を区別）", filter.id)
+        val idInput = field(if (screenState.archive) "スレタイ（部分一致）" else "ID（部分一致・大文字小文字を区別）", filter.id)
+        val dateHeading = if (screenState.archive) "スレ作成日" else "投稿対象日"
         var byPostDate = filter.byPostDate
-        val dateMode = ThemedMenu.formButton(host, if (byPostDate) "投稿対象日" else "検索履歴の記録日")
+        val dateMode = ThemedMenu.formButton(host, if (byPostDate) dateHeading else "検索履歴の記録日")
         content.addView(ThemedMenu.formLabel(host, "期間の基準"))
         content.addView(dateMode, LinearLayout.LayoutParams(-1, dp(44)))
         dateMode.setOnClickListener {
-            ThemedMenu.choose(host, "期間の基準", arrayOf("検索履歴の記録日", "投稿対象日"), if (byPostDate) 1 else 0) {
+            ThemedMenu.choose(host, "期間の基準", arrayOf("検索履歴の記録日", dateHeading), if (byPostDate) 1 else 0) {
                 byPostDate = it == 1
-                dateMode.text = if (byPostDate) "投稿対象日" else "検索履歴の記録日"
+                dateMode.text = if (byPostDate) dateHeading else "検索履歴の記録日"
             }
         }
         var from = filter.from
@@ -543,11 +598,15 @@ internal class HistoryContent(
         menuButton.visibility = View.VISIBLE
         AppBar.setIcon(host, menuButton, if (selection) AppBar.Icon.DONE else AppBar.Icon.SELECT, selection)
         menuButton.contentDescription = if (selection) "完了" else "複数選択"
+        switchButton.visibility = if (selection) View.GONE else View.VISIBLE
+        switchButton.isEnabled = !refreshing && pendingFavorites.isEmpty()
+        AppBar.setIcon(host, switchButton, AppBar.Icon.SWITCH, screenState.archive)
+        switchButton.contentDescription = if (screenState.archive) "IDに切り替え" else "過去ログに切り替え"
         searchButton.visibility = if (selection) View.GONE else View.VISIBLE
         AppBar.setIcon(host, searchButton, AppBar.Icon.SEARCH, filter.active())
         searchButton.contentDescription = if (filter.active()) "履歴内検索（絞り込み中）" else "履歴内検索"
         val count = if (filter.active()) "${rows.size}/$totalCount" else totalCount.toString()
-        toolbarTitle.text = if (selection) (if (favoritesScreen) "お気に入りを選択" else "履歴を選択") else (if (tab == 0) "履歴" else "お気に入り") + " ($count)"
+        toolbarTitle.text = if (selection) collectionName() + "を選択" else collectionName() + " ($count)"
         selectionActions.visibility = if (selection) View.VISIBLE else View.GONE
         selectedActions.text = getString(R.string.history_selected_count, chosen.size)
         deleteSelected.isEnabled = !refreshing && chosen.isNotEmpty()
@@ -621,7 +680,16 @@ internal class HistoryContent(
                 if (checked) R.color.accent else R.color.text_secondary
             ))
             holder.title.text = entry.title()
-            holder.detail.text = entry.detail()
+            holder.detail.text = android.text.SpannableString(entry.detail()).apply {
+                if (!entry.isArchive && entry.displayId().isNotEmpty()) {
+                    val start = indexOf("  ID:").takeIf { it >= 0 }?.plus(5) ?: -1
+                    val end = start + entry.displayId().length
+                    if (start >= 0 && end <= length) {
+                        setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        setSpan(android.text.style.ForegroundColorSpan(getColor(R.color.accent)), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                }
+            }
             val showStar = !favoritesScreen && !selection
             holder.star.visibility = if (showStar) View.VISIBLE else View.GONE
             if (showStar) {

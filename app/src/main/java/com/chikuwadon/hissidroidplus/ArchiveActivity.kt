@@ -278,15 +278,21 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         list.setOnItemClickListener { _, _, position, _ ->
             state.result?.items?.getOrNull(position)?.let { entry ->
                 val original = entry.originalUrl
+                val provider = state.provider
+                val board = state.submitted?.boardName.orEmpty()
+                fun opened(url: String) {
+                    ArchiveHistory.fromThread(provider, entry, board, url)?.let { ArchiveHistory.record(host, it) }
+                }
                 when {
-                    ThreadOpener.validated5chThreadUrl(original).isNotEmpty() -> ThreadOpener.open(host, original, false)
-                    ThreadOpener.validatedThreadUrl(original).isNotEmpty() -> ThreadOpener.open(host, original, true)
-                    ThreadOpener.validated5chThreadUrl(entry.url).isNotEmpty() -> ThreadOpener.open(host, entry.url, false)
-                    ThreadOpener.validatedThreadUrl(entry.url).isNotEmpty() -> ThreadOpener.open(host, entry.url, true)
+                    ThreadOpener.validated5chThreadUrl(original).isNotEmpty() -> ThreadOpener.open(host, original, false) { opened(original) }
+                    ThreadOpener.validatedThreadUrl(original).isNotEmpty() -> ThreadOpener.open(host, original, true) { opened(original) }
+                    ThreadOpener.validated5chThreadUrl(entry.url).isNotEmpty() -> ThreadOpener.open(host, entry.url, false) { opened(entry.url) }
+                    ThreadOpener.validatedThreadUrl(entry.url).isNotEmpty() -> ThreadOpener.open(host, entry.url, true) { opened(entry.url) }
                     state.provider == ArchiveProvider.OTHER_KYODEMO -> withOtherOriginal(entry) { resolved ->
-                        if (resolved.isNotEmpty()) openOtherOriginal(resolved) else showUnresolved(entry)
+                        if (resolved.isNotEmpty()) openOtherOriginal(resolved) { opened(resolved) }
+                        else showUnresolved(entry, ::opened)
                     }
-                    else -> showUnresolved(entry)
+                    else -> showUnresolved(entry, ::opened)
                 }
             }
         }
@@ -435,16 +441,19 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         return entry.url
     }
 
-    private fun showUnresolved(entry: ArchiveThread) {
+    private fun showUnresolved(entry: ArchiveThread, opened: (String) -> Unit = {}) {
         ThemedMenu.confirm(host, "元スレッドURLを確認できませんでした",
             "検索サービスのページを外部ブラウザで開きますか？", "開く",
-            Runnable { BrowserLauncher.open(host, servicePage(entry)) })
+            Runnable {
+                val target = servicePage(entry)
+                if (BrowserLauncher.open(host, target)) opened(target)
+            })
     }
 
-    private fun openOtherOriginal(original: String) {
+    private fun openOtherOriginal(original: String, opened: () -> Unit = {}) {
         // Only known board thread formats are handed to configured readers.
-        if (ThreadOpener.validatedOtherThreadUrl(original).isNotEmpty()) ThreadOpener.open(host, original, false)
-        else BrowserLauncher.open(host, original)
+        if (ThreadOpener.validatedOtherThreadUrl(original).isNotEmpty()) ThreadOpener.open(host, original, false, opened)
+        else if (BrowserLauncher.open(host, original)) opened()
     }
 
     private fun withOtherOriginal(entry: ArchiveThread, action: (String) -> Unit) {
@@ -467,9 +476,28 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
     }
 
     private fun showCopyMenu(entry: ArchiveThread) {
-        ThemedMenu.choose(host, "操作", arrayOf("スレタイとURLをコピー", "スレタイをコピー", "URLをコピー", "検索サービスのページで開く"), -1) { index ->
+        ThemedMenu.choose(host, "操作", arrayOf("スレタイとURLをコピー", "スレタイをコピー", "URLをコピー", "検索サービスのページで開く", "お気に入りに登録"), -1) { index ->
+            if (index == 4) {
+                val provider = state.provider
+                val board = state.submitted?.boardName.orEmpty()
+                fun favorite(target: String) {
+                    val item = ArchiveHistory.fromThread(provider, entry, board, target)
+                    if (item == null) Toast.makeText(host, "スレッドURLを確認できませんでした", Toast.LENGTH_SHORT).show()
+                    else ArchiveHistory.addFavorite(host, item) { success ->
+                        host.runOnUiThread {
+                            if (!disposed) Toast.makeText(host, if (success) "お気に入りに登録しました" else "登録に失敗しました", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                if (state.provider == ArchiveProvider.OTHER_KYODEMO && entry.originalUrl.isEmpty())
+                    withOtherOriginal(entry) { favorite(it.ifBlank { entry.url }) }
+                else favorite(entry.originalUrl.ifBlank { entry.url })
+                return@choose
+            }
             if (index == 3) {
-                BrowserLauncher.open(host, servicePage(entry))
+                val target = servicePage(entry)
+                if (BrowserLauncher.open(host, target))
+                    ArchiveHistory.fromThread(state.provider, entry, state.submitted?.boardName.orEmpty(), target)?.let { ArchiveHistory.record(host, it) }
                 return@choose
             }
             fun copy(original: String) {

@@ -225,7 +225,10 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
             }
         }
         caption(body, "履歴管理")
-        var currentLimit = SearchHistory.limit(this)
+        fun retentionControls(archive: Boolean) {
+        val historyName = if (archive) "過去ログ履歴" else "ID履歴"
+        fun readLimit() = if (archive) ArchiveHistory.limit(host) else SearchHistory.limit(host)
+        var currentLimit = readLimit()
         var pendingLimit = currentLimit
         var saving = false
         val limitLabel = TextView(this).apply {
@@ -253,7 +256,7 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
             progress = HistoryRetention.toProgress(currentLimit)
             progressTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.accent))
             thumbTintList = progressTintList
-            contentDescription = "履歴の保存件数"
+            contentDescription = historyName + "の保存件数"
         }
         body.addView(slider, LinearLayout.LayoutParams(-1, dp(48)))
         val applyLimit = ThemedMenu.formButton(this, "保存件数を適用").apply {
@@ -270,7 +273,7 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
         })
         fun updateLimitUi() {
             currentLabel.text = "現在：${HistoryRetention.label(currentLimit)}"
-            limitLabel.text = "履歴の保存件数：${HistoryRetention.label(pendingLimit)}"
+            limitLabel.text = historyName + "の保存件数：${HistoryRetention.label(pendingLimit)}"
             applyLimit.isEnabled = !saving && pendingLimit != currentLimit
             applyLimit.alpha = if (applyLimit.isEnabled) 1f else 0.4f
             slider.isEnabled = !saving
@@ -281,10 +284,10 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
             val apply = Runnable {
                 saving = true
                 updateLimitUi()
-                SearchHistory.updateLimit(this, requested) { success ->
+                val completed: (Boolean) -> Unit = { success ->
                     runOnUiThread {
                         if (isFinishing || isDestroyed) return@runOnUiThread
-                        currentLimit = SearchHistory.limit(this)
+                        currentLimit = readLimit()
                         pendingLimit = currentLimit
                         saving = false
                         slider.progress = HistoryRetention.toProgress(currentLimit)
@@ -292,9 +295,11 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
                         Toast.makeText(this, if (success) "保存件数を更新しました" else "保存件数の更新に失敗しました", Toast.LENGTH_SHORT).show()
                     }
                 }
+                if (archive) ArchiveHistory.updateLimit(host, requested, completed)
+                else SearchHistory.updateLimit(host, requested, completed)
             }
             if (HistoryRetention.reduced(currentLimit, requested)) {
-                ThemedMenu.confirm(this, "履歴の保存件数",
+                ThemedMenu.confirm(this, historyName + "の保存件数",
                     "上限を超える古い履歴は削除されます。お気に入りは削除されません。", "適用", apply)
             } else apply.run()
         }
@@ -307,6 +312,9 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
             override fun onStopTrackingTouch(seekBar: SeekBar) = Unit
         })
         updateLimitUi()
+        }
+        retentionControls(false)
+        retentionControls(true)
         caption(body, "アプリ情報")
         row(body, "このアプリについて") { ThemedMenu.showAbout(this) }
     }

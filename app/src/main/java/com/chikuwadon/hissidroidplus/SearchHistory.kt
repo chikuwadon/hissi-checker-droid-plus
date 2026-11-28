@@ -54,25 +54,30 @@ object SearchHistory {
     private val ID_PREFIX = Regex("(?i)^ID\\s*[:：]\\s*")
 
     /** Fields and JSON keys deliberately remain compatible with the Java version. */
-    class Entry(
+    class Entry @JvmOverloads constructor(
         @JvmField val url: String,
         @JvmField val site: String,
         @JvmField val board: String,
         @JvmField val date: String,
         @JvmField val id: String,
         @JvmField val viewedAt: Long,
-        @JvmField val posts: Int
+        @JvmField val posts: Int,
+        @JvmField val archiveTitle: String = ""
     ) {
-        fun title(): String = (if (site == "edge") "エッヂ" else "5ch") +
+        val isArchive: Boolean get() = archiveTitle.isNotEmpty()
+        fun displayId(): String = id.replaceFirst(ID_PREFIX, "")
+        fun title(): String = if (isArchive) archiveTitle else (if (site == "edge") "エッヂ" else "5ch") +
             " / " + (if (board.isEmpty()) "不明な板" else board)
 
         fun effectiveDate(): String {
+            if (isArchive) return ArchiveHistory.dateKey(date)
             if (date.matches(DAY)) return date
             val matched = RESULT_DAY.matcher(url)
             return if (matched.find()) matched.group(1) else date
         }
 
         fun detail(): String {
+            if (isArchive) return listOf(board, date, "レス: " + posts).filter { it.isNotBlank() }.joinToString("  ")
             val day = effectiveDate()
             val label = if (day.matches(DAY)) {
                 day.substring(0, 4) + "/" + day.substring(4, 6) + "/" + day.substring(6)

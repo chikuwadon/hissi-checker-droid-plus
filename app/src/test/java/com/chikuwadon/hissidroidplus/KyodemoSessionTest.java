@@ -38,9 +38,10 @@ public class KyodemoSessionTest {
         assertFalse(browser.contains("evaluateJavascript(script)"));
         assertFalse(browser.contains("addJavascriptInterface"));
         assertFalse(browser.contains("FLAG_SECURE"));
-        assertTrue(browser.contains("共有URLには利用者情報が含まれます"));
-        assertTrue(browser.contains("minLines = 3"));
-        assertTrue(browser.contains("minHeight = dp(host, 96)"));
+        assertFalse(browser.contains("共有URLには利用者情報が含まれます"));
+        assertTrue(browser.contains("setSingleLine(true)"));
+        assertTrue(browser.contains("minHeight = dp(host, 48)"));
+        assertTrue(browser.contains("visibility = View.GONE"));
         assertTrue(browser.contains("view.loadUrl(KyodemoSession.HOME)"));
         assertTrue(browser.contains("KyodemoSession.shouldRetryLink(number, result.count, result.retryable)"));
         String archive = java.nio.file.Files.readString(root.resolve("ArchiveActivity.kt"));

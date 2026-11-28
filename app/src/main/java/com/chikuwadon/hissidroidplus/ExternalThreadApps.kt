@@ -77,23 +77,23 @@ object ExternalThreadApps {
             false
         }
 
-    @JvmStatic
-    fun open(activity: Activity, canonical: String) {
+    @JvmStatic @JvmOverloads
+    fun open(activity: Activity, canonical: String, opened: () -> Unit = {}) {
         val readers = find(activity.packageManager, canonical, activity.packageName)
         if (readers.size == 1) {
-            if (launch(activity, explicit(readers[0]))) return
+            if (launch(activity, explicit(readers[0]))) { opened(); return }
         } else if (readers.size > 1) {
             val extras = Array(readers.size - 1) { index -> explicit(readers[index + 1]) }
             val chooser = Intent.createChooser(explicit(readers[0]), "スレッドを開くアプリ")
             chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, extras)
-            if (launch(activity, chooser)) return
+            if (launch(activity, chooser)) { opened(); return }
         }
         if (Build.VERSION.SDK_INT >= 30) {
             for (url in urlVariants(canonical)) {
                 val nonBrowser = view(url).addFlags(Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER)
-                if (launch(activity, nonBrowser)) return
+                if (launch(activity, nonBrowser)) { opened(); return }
             }
         }
-        BrowserLauncher.open(activity, canonical)
+        if (BrowserLauncher.open(activity, canonical)) opened()
     }
 }
