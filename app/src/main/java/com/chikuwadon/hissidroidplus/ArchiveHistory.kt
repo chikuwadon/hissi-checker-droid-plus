@@ -65,10 +65,65 @@ object ArchiveHistory {
         return uri.toASCIIString()
     }
 
+    /** Derive the actual board network and board name from the saved thread, not
+     * the archive search service. Also supports records from older app versions. */
+    @JvmStatic fun boardLabel(providerName: String, stored: String, url: String): String {
+        val provider = ArchiveProvider.entries.firstOrNull { it.name == providerName }
+        val uri = runCatching { URI.create(url) }.getOrNull()
+        val host = uri?.host.orEmpty().lowercase(java.util.Locale.ROOT)
+        val path = uri?.rawPath.orEmpty()
+        val code = Regex("^/(?:sdemo/r|r/-|test/read\\.cgi|bbs/read\\.cgi)/([A-Za-z0-9_]{1,60})/").find(path)?.groupValues?.get(1).orEmpty()
+        val kyodemo = host == "www.kyodemo.net" || host == "kyodemo.net"
+        val service = if (kyodemo) KyodemoOtherBoards.serviceFor(code) else null
+        val network = when {
+            provider == ArchiveProvider.EDGE_ARCHIVE || provider == ArchiveProvider.EDGE_KYODEMO -> "エッヂ"
+            provider == ArchiveProvider.FIVECH_KYODEMO || provider == ArchiveProvider.FIVECH_NUKO -> "5ch"
+            host == "bbs.punipuni.eu" -> "ぷにぷに"
+            host == "bbs.jpnkn.com" -> "JPNKN"
+            host == "kenmo.org" || host == "00c.org" -> "オルグ"
+            host == "jbbs.shitaraba.net" -> "したらば"
+            host == "machi.to" || host == "www.machi.to" -> "まちBBS"
+            service != null -> service.label
+            else -> host.ifBlank { "その他" }
+        }
+        // The stored label of new records already includes a verified network.
+        if (stored.contains(" / ")) {
+            val prefix = stored.substringBefore(" / ")
+            if (prefix in KyodemoOtherBoards.services.map { it.label } + listOf("5ch", "エッヂ") || prefix == network)
+                return stored
+        }
+        val otherCode = when (network) {
+            "ぷにぷに" -> "e_p_" + code
+            "JPNKN" -> "e_j_" + code
+            "オルグ" -> "e_o_" + code
+            else -> ""
+        }
+        val knownCode = if (service != null) code else otherCode
+        val knownService = KyodemoOtherBoards.serviceFor(knownCode)
+        val knownName = knownService?.let { s -> KyodemoOtherBoards.knownBoards(s).firstOrNull { it.code == knownCode }?.name }.orEmpty()
+        val searchServiceName = ArchiveProvider.entries.any { it.label == stored }
+        val label = if (provider == ArchiveProvider.EDGE_ARCHIVE || provider == ArchiveProvider.EDGE_KYODEMO) {
+            if (code == "e_e_liveedge" || code.isEmpty()) "liveedge" else code
+        } else if (stored.isNotBlank() && !searchServiceName) stored
+        else knownName.ifBlank { code.ifBlank { "不明な板" } }
+        return "$network / $label"
+    }
+
+    /** Archive menu order is independent of persisted legacy sort IDs. */
+    @JvmStatic fun sortModes(): IntArray = intArrayOf(0, 1, 4, 5, 2, 3)
+    @JvmStatic fun sortLabels(): Array<String> = arrayOf("新しい順", "古い順", "レス数が多い順", "レス数が少ない順", "板名順", "スレ作成日順")
+    @JvmStatic fun sorted(source: List<SearchHistory.Entry>, mode: Int): List<SearchHistory.Entry> = when (mode) {
+        4 -> source.sortedWith(compareByDescending<SearchHistory.Entry> { it.posts }.thenByDescending { it.viewedAt }.thenBy { it.url })
+        5 -> source.sortedWith(compareBy<SearchHistory.Entry> { it.posts }.thenByDescending { it.viewedAt }.thenBy { it.url })
+        2 -> source.sortedWith(compareBy<SearchHistory.Entry> { boardLabel(it.site, it.board, it.url).lowercase(java.util.Locale.ROOT) }.thenByDescending { it.viewedAt }.thenBy { it.url })
+        else -> SearchHistory.sorted(source, mode)
+    }
+
     @JvmStatic fun fromThread(provider: ArchiveProvider, thread: ArchiveThread, board: String, target: String): SearchHistory.Entry? {
         val url = threadUrl(target)
         if (url.isEmpty() || thread.title.isBlank()) return null
-        return SearchHistory.Entry(url, provider.name, thread.board.ifBlank { board }.ifBlank { provider.label },
+        val label = boardLabel(provider.name, thread.board.ifBlank { board }, thread.url)
+        return SearchHistory.Entry(url, provider.name, label,
             thread.date, "", System.currentTimeMillis(), thread.replies, thread.title)
     }
 
@@ -113,7 +168,7 @@ object ArchiveHistory {
             if (it.moveToFirst()) it.getInt(0) else 0
         }
         val matched = if (filter.active()) source.filter { filter.matches(it) } else source
-        return SearchHistory.ScreenSnapshot(if (sort == 0) matched else SearchHistory.sorted(matched, sort),
+        return SearchHistory.ScreenSnapshot(if (sort == 0) matched else sorted(matched, sort),
             recentCount, keys.size, keys, source.size)
     }
     fun record(context: Context, entry: SearchHistory.Entry) {

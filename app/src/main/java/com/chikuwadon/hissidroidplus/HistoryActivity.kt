@@ -96,8 +96,9 @@ internal class HistoryContent(
         set(value) { screenState.selection = value }
     private var pendingConfirmationUrl: String? = null
     private val chosen get() = screenState.chosen
-    private val sorts get() = arrayOf("新しい順", "古い順", "板名順",
-        if (screenState.archive) "スレ作成日順" else "検索日順")
+    private val sorts get() = if (screenState.archive) ArchiveHistory.sortLabels()
+        else arrayOf("新しい順", "古い順", "板名順", "検索日順")
+    private val sortModes get() = if (screenState.archive) ArchiveHistory.sortModes() else intArrayOf(0, 1, 2, 3)
     private fun collectionName(): String = (if (screenState.archive) "過去ログ" else "ID") +
         (if (favoritesScreen) "お気に入り" else "履歴")
     private lateinit var recentTab: TextView
@@ -167,7 +168,7 @@ internal class HistoryContent(
         TouchFeedback.foreground(sortLabel)
         sortLabel.setOnClickListener {
             ThemedMenu.showOverflow(host, sortLabel, sorts) { index ->
-                sort = index
+                sort = sortModes[index]
                 refresh()
             }
         }
@@ -593,7 +594,7 @@ internal class HistoryContent(
     private fun updateSelectionUi() {
         recentTab.setTextColor(getColor(if (tab == 0) R.color.accent else R.color.text_secondary))
         favoriteTab.setTextColor(getColor(if (tab == 1) R.color.accent else R.color.text_secondary))
-        sortLabel.text = getString(R.string.history_sort_label, sorts[sort])
+        sortLabel.text = getString(R.string.history_sort_label, sorts[sortModes.indexOf(sort).coerceAtLeast(0)])
         sortLabel.visibility = if (selection) View.GONE else View.VISIBLE
         menuButton.visibility = View.VISIBLE
         AppBar.setIcon(host, menuButton, if (selection) AppBar.Icon.DONE else AppBar.Icon.SELECT, selection)

@@ -77,7 +77,8 @@ object SearchHistory {
         }
 
         fun detail(): String {
-            if (isArchive) return listOf(board, date, "レス: " + posts).filter { it.isNotBlank() }.joinToString("  ")
+            if (isArchive) return listOf(date, "レス: " + posts, ArchiveHistory.boardLabel(site, board, url))
+                .filter { it.isNotBlank() }.joinToString("  ")
             val day = effectiveDate()
             val label = if (day.matches(DAY)) {
                 day.substring(0, 4) + "/" + day.substring(4, 6) + "/" + day.substring(6)
