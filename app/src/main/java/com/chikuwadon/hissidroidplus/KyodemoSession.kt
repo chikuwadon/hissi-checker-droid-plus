@@ -59,6 +59,16 @@ object KyodemoSession {
             (if (u.rawFragment != null) " (フラグメントあり)" else "")
     }
 
+    enum class ApplyCompletion { SAME_URL, RETURNED_TO_SITE, REJECTED }
+
+    /** Completion is not authorization. The requested board and actual search results
+     * must still be validated even when the site returns to its home page. */
+    @JvmStatic fun applyCompletion(finished: String, own: String): ApplyCompletion {
+        if (!validShareUrl(own) || !validSetupUrl(finished)) return ApplyCompletion.REJECTED
+        if (validShareUrl(finished)) return if (finished == own) ApplyCompletion.SAME_URL else ApplyCompletion.REJECTED
+        return ApplyCompletion.RETURNED_TO_SITE
+    }
+
     @JvmStatic fun shareUrl(token: String): String {
         require(tokenPattern.matches(token))
         return SHARE_PREFIX + token

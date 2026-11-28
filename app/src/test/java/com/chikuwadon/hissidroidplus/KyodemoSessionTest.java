@@ -64,4 +64,22 @@ public class KyodemoSessionTest {
         assertEquals("別オリジンまたは不正なURL", KyodemoSession.routeDiagnostic("https://evil.example/sdemo/c"));
         assertEquals(SELF, KyodemoSession.ownShareUrl("<div id='tab-c-u'><textarea id='copy-url'>" + SELF + "</textarea></div>"));
     }
+
+    @Test public void completedSelfShareDoesNotRequireRedirect() {
+        assertEquals(KyodemoSession.ApplyCompletion.SAME_URL, KyodemoSession.applyCompletion(SELF, SELF));
+        assertEquals(KyodemoSession.ApplyCompletion.RETURNED_TO_SITE, KyodemoSession.applyCompletion(KyodemoSession.HOME, SELF));
+        assertEquals(KyodemoSession.ApplyCompletion.RETURNED_TO_SITE, KyodemoSession.applyCompletion(KyodemoSession.SETTINGS_PAGE, SELF));
+        assertEquals(KyodemoSession.ApplyCompletion.REJECTED, KyodemoSession.applyCompletion(SELF.replace("synthetic_session_for_test_123", "different_session_for_test_123"), SELF));
+        assertEquals(KyodemoSession.ApplyCompletion.REJECTED, KyodemoSession.applyCompletion("https://evil.example/sdemo/", SELF));
+        assertEquals(KyodemoSession.ApplyCompletion.REJECTED, KyodemoSession.applyCompletion(KyodemoSession.HOME, ""));
+    }
+    @Test public void completionStillRequiresLiveBoardAndSearchValidation() throws Exception {
+        String source = java.nio.file.Files.readString(java.nio.file.Paths.get(
+            "src/main/java/com/chikuwadon/hissidroidplus/KyodemoArchiveBrowserFallback.kt"));
+        assertFalse(source.contains("セッション用URLの適用後に画面が遷移しません"));
+        assertTrue(source.contains("KyodemoSession.applyCompletion(finishedUrl, ownShare.orEmpty())"));
+        assertTrue(source.contains("if (needsMenu) navigate(view, Stage.MENU, menuUrl)"));
+        assertTrue(source.contains("menu.boards.none { it.code == boardCode }"));
+        assertTrue(source.contains("if (!matchesSearch(finishedUrl, url))"));
+    }
 }

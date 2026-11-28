@@ -31,6 +31,7 @@ internal class KyodemoArchiveBrowserFallback(private val host: Activity) {
     @Volatile private var ownShare: String? = null
     private var reading = false
     private var triedShareTab = false
+    private var applyOutcome = "未確認"
     private val timeout = Runnable { fail("タイムアウト（" + stage.label + "）") }
 
     private fun finish(result: Result<String>) {
@@ -163,11 +164,18 @@ internal class KyodemoArchiveBrowserFallback(private val host: Activity) {
                         Stage.APPLY -> {
                             // Chromium handles all Set-Cookie processing and redirects in
                             // this same WebView. Do not transfer a raw token to HttpTransport.
-                            if (KyodemoSession.validShareUrl(finishedUrl)) {
-                                // Do not treat an unconsumed share link as successful setup.
-                                fail("セッション用URLの適用後に画面が遷移しません")
+                            // A completed HTTP 200 at the app's own share URL may also
+                            // set cookies. A changed address is not evidence of success,
+                            // and an unchanged address is not evidence of failure.
+                            val completion = KyodemoSession.applyCompletion(finishedUrl, ownShare.orEmpty())
+                            if (completion == KyodemoSession.ApplyCompletion.REJECTED) {
+                                fail("初期化ページが不正です")
                                 return
                             }
+                            applyOutcome = if (completion == KyodemoSession.ApplyCompletion.SAME_URL)
+                                "同一URLで読込完了" else "読込後に画面遷移"
+                            // Leave the identifier only in this short-lived WebView.
+                            // Verify the result against the actual menu / search response.
                             ownShare = null
                             CookieManager.getInstance().flush()
                             if (needsMenu) navigate(view, Stage.MENU, menuUrl)
@@ -176,18 +184,18 @@ internal class KyodemoArchiveBrowserFallback(private val host: Activity) {
                         Stage.MENU -> {
                             val current = URI.create(finishedUrl)
                             if (current.rawPath.trimEnd('/') == "/sdemo") {
-                                fail("掲示板一覧を開けません"); return
+                                fail("掲示板一覧を開けません（初期化: " + applyOutcome + "）"); return
                             }
                             html(view) { body ->
                                 val menu = KyodemoOtherBoards.parse(service, service.root, body)
                                 if (menu.boards.none { it.code == boardCode }) {
-                                    fail("セッション初期化後も対象板が表示されません")
+                                    fail("セッション初期化後も対象板が表示されません（" + applyOutcome + " / 取得板数=" + menu.boards.size + "）")
                                 } else navigate(view, Stage.SEARCH, url)
                             }
                         }
                         Stage.SEARCH -> {
                             if (!matchesSearch(finishedUrl, url)) {
-                                fail("初期化後も検索条件が失われました"); return
+                                fail("初期化後も検索条件が失われました（" + applyOutcome + "）"); return
                             }
                             html(view) { body ->
                                 if (!matchesSearch(view.url, url)) { fail("検索条件が変化しました"); return@html }
