@@ -1340,6 +1340,9 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
             state.message = when (it) {
                 is KyodemoBoardUnavailableException -> KyodemoSession.unavailableMessage(KyodemoCookieControl.linked(host))
                 is KyodemoArchiveFormatException -> "Kyodemoの検索結果を取得できませんでした。時間をおいて再検索してください。"
+                is java.net.SocketTimeoutException -> if (requested == ArchiveProvider.EDGE_ARCHIVE)
+                    "エッヂの過去ログ（3代目）の通信がタイムアウトしました。時間をおいて再検索してください。"
+                    else "取得できませんでした: " + (it.message ?: "通信エラー")
                 else -> "取得できませんでした: " + (it.message ?: "通信エラー")
             }
             refresh()
