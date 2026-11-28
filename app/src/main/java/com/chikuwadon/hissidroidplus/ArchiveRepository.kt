@@ -92,9 +92,13 @@ object ArchiveRepository {
         val target = ArchiveExternalSearch.url(provider, query, page)
         if (provider == ArchiveProvider.OTHER_KYODEMO) return searchOther(target, query, page, nukoUserAgent)
         val charset = if (provider == ArchiveProvider.EDGE_ARCHIVE) StandardCharsets.UTF_8 else java.nio.charset.Charset.forName("windows-31j")
-        val html = if (provider == ArchiveProvider.FIVECH_NUKO)
-            HttpTransport.getForNuko(target, charset, nukoUserAgent)
-        else HttpTransport.get(target, charset)
+        val started = System.nanoTime()
+        val html = when (provider) {
+            ArchiveProvider.EDGE_ARCHIVE -> HttpTransport.getForEdgeArchive(target, charset)
+            ArchiveProvider.FIVECH_NUKO -> HttpTransport.getForNuko(target, charset, nukoUserAgent)
+            else -> HttpTransport.get(target, charset)
+        }
+        val received = System.nanoTime()
         if (provider == ArchiveProvider.FIVECH_NUKO && html.isEmpty())
             throw NukoPageFormatException("ぬこのHTTP応答本文が空です / " + HttpTransport.lastDiagnostic())
         val result = when (provider) {
@@ -108,7 +112,12 @@ object ArchiveRepository {
                 throw NukoPageFormatException(failure.message.orEmpty() + " / " + HttpTransport.lastDiagnostic())
             }
         }
-        return filterRange(result, query)
+        val filtered = filterRange(result, query)
+        if (provider == ArchiveProvider.EDGE_ARCHIVE) android.util.Log.i("HissiArchiveTiming",
+            "EDGE_ARCHIVE fetchMs=" + (received - started) / 1_000_000 +
+                " parseMs=" + (System.nanoTime() - received) / 1_000_000 +
+                " rows=" + filtered.items.size)
+        return filtered
     }
 
     private fun searchOther(formUrl: String, query: ArchiveQuery, page: Int, browserUa: String): ArchivePage {
@@ -164,7 +173,7 @@ object ArchiveRepository {
     }
 
     fun fetchForm(): ArchiveFormOptions =
-        parseForm(HttpTransport.get(ArchiveProvider.EDGE_ARCHIVE.url, StandardCharsets.UTF_8))
+        parseForm(HttpTransport.getForEdgeArchive(ArchiveProvider.EDGE_ARCHIVE.url, StandardCharsets.UTF_8))
             ?: throw IOException("サイトの検索条件を取得できませんでした")
 
     @JvmStatic
@@ -199,12 +208,12 @@ object ArchiveRepository {
             val name = matched.groupValues[1].trim()
             val replies = matched.groupValues[2].replace(",", "").toIntOrNull() ?: continue
             if (name.isEmpty()) continue
-            val canonical = EdgeThreadLink.original(uri.toString())
-            if (ThreadOpener.validatedThreadUrl(canonical).isEmpty()) continue
+            val canonical = ThreadOpener.validatedThreadUrl(uri.toString())
+            if (canonical.isEmpty()) continue
             val time = date.find(anchor.nextElementSibling()?.text().orEmpty())?.value
                 ?: anchor.parent()?.takeIf { it.select("a[href]").size == 1 }?.let { date.find(it.text())?.value }
                 ?: ""
-            threads.putIfAbsent(canonical, ArchiveThread(name, canonical, replies, time))
+            threads.putIfAbsent(canonical, ArchiveThread(name, canonical, replies, time, originalUrl = canonical))
         }
         if (total > 0 && threads.isEmpty()) throw IOException("スレッド一覧を解析できませんでした")
         return ArchivePage(threads.values.toList(), total, page, hasNext && threads.isNotEmpty(), formOptions(doc))

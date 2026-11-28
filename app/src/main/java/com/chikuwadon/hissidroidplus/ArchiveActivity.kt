@@ -1258,6 +1258,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         invalidateKyodemoPages()
         rememberPosition()
         val requested = state.provider
+        val searchStarted = System.nanoTime()
         val sessionRevision = KyodemoCookieControl.revision()
         if (!fresh) {
             state.pages.get(requested, query, page)?.let {
@@ -1271,12 +1272,14 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         if (requested == ArchiveProvider.OTHER_KYODEMO) HttpTransport.enableWebViewCookies()
         refresh()
         worker.execute {
+            val workerStarted = System.nanoTime()
             val outcome = runCatching {
                 val fetched = ArchiveRepository.search(requested, query, page, browserUa)
                 if (requested == ArchiveProvider.FIVECH_NUKO) android.util.Log.i("HissiArchive",
                     "Nuko native success / " + HttpTransport.lastDiagnostic() + " / rows=" + fetched.items.size)
                 resolveOriginalLinks(requested, fetched)
             }
+            val workerDone = System.nanoTime()
             host.runOnUiThread {
                 if (disposed || host.isFinishing || host.isDestroyed || request != generation) return@runOnUiThread
                 if (requested in setOf(ArchiveProvider.EDGE_KYODEMO, ArchiveProvider.FIVECH_KYODEMO, ArchiveProvider.OTHER_KYODEMO) &&
@@ -1309,7 +1312,17 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
                             }
                         }
                     }
-                } else finishLoad(request, requested, query, fresh, outcome)
+                } else {
+                    val uiStarted = System.nanoTime()
+                    finishLoad(request, requested, query, fresh, outcome)
+                    if (requested == ArchiveProvider.EDGE_ARCHIVE) android.util.Log.i("HissiArchiveTiming",
+                        "EDGE_ARCHIVE queueMs=" + (workerStarted - searchStarted) / 1_000_000 +
+                            " workerMs=" + (workerDone - workerStarted) / 1_000_000 +
+                            " uiWaitMs=" + (uiStarted - workerDone) / 1_000_000 +
+                            " uiUpdateMs=" + (System.nanoTime() - uiStarted) / 1_000_000 +
+                            " totalMs=" + (System.nanoTime() - searchStarted) / 1_000_000 +
+                            " success=" + outcome.isSuccess)
+                }
             }
         }
     }
@@ -1339,7 +1352,9 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         if (requested == ArchiveProvider.OTHER_KYODEMO) return result.copy(items = result.items.map { entry ->
             entry.copy(originalUrl = ArchiveOriginalLink.kyodemoOther(entry.url))
         })
-        if (requested == ArchiveProvider.EDGE_ARCHIVE || requested == ArchiveProvider.EDGE_KYODEMO) {
+        // The native third-generation parser already validated and stored original URLs.
+        if (requested == ArchiveProvider.EDGE_ARCHIVE) return result
+        if (requested == ArchiveProvider.EDGE_KYODEMO) {
             return result.copy(items = result.items.map { entry ->
                 val original = ThreadOpener.validatedThreadUrl(entry.url)
                 entry.copy(originalUrl = original)

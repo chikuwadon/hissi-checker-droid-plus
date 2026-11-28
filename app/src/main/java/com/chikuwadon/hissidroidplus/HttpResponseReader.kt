@@ -20,6 +20,23 @@ object HttpResponseReader {
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException("通信を中断しました")
     }
 
+    /** Bound both compressed bytes and decompressed bytes. Reject unsupported
+     * encodings instead of silently parsing binary data as HTML. */
+    @JvmStatic
+    @Throws(IOException::class)
+    fun readEncoded(input: InputStream, limit: Int, expectedLength: Long, encoding: String?): ByteArray {
+        return when (encoding.orEmpty().trim().lowercase(java.util.Locale.ROOT)) {
+            "", "identity" -> read(input, limit, expectedLength)
+            "gzip", "x-gzip" -> {
+                val packed = read(input, limit, expectedLength)
+                java.util.zip.GZIPInputStream(java.io.ByteArrayInputStream(packed)).use {
+                    read(it, limit, -1)
+                }
+            }
+            else -> throw IOException("未対応のContent-Encoding")
+        }
+    }
+
     @JvmStatic
     @Throws(IOException::class)
     fun read(input: InputStream, limit: Int, expectedLength: Long): ByteArray {

@@ -111,4 +111,24 @@ public class HttpResponseReaderTest {
         assertEquals("HTTP=503", b.get());
         assertEquals("未取得", diagnostics.get());
     }
+
+    private byte[] gzip(byte[] raw) throws Exception {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.GZIPOutputStream z = new java.util.zip.GZIPOutputStream(out)) { z.write(raw); }
+        return out.toByteArray();
+    }
+    @Test public void archiveGzipAndIdentityProduceIdenticalBytes() throws Exception {
+        byte[] raw = "<html>検索結果：0件</html>".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] packed = gzip(raw);
+        assertArrayEquals(raw, HttpResponseReader.readEncoded(new ByteArrayInputStream(packed), 1024, packed.length, "gzip"));
+        assertArrayEquals(raw, HttpResponseReader.readEncoded(new ByteArrayInputStream(raw), 1024, raw.length, null));
+        assertArrayEquals(raw, HttpResponseReader.readEncoded(new ByteArrayInputStream(raw), 1024, raw.length, "identity"));
+    }
+    @Test public void compressedAndExpandedLimitsAndMalformedEncodingAreRejected() throws Exception {
+        byte[] packed = gzip(new byte[2048]);
+        assertThrows(IOException.class, () -> HttpResponseReader.readEncoded(new ByteArrayInputStream(packed), 1024, packed.length, "gzip"));
+        assertThrows(IOException.class, () -> HttpResponseReader.readEncoded(new ByteArrayInputStream(packed), 4, packed.length, "gzip"));
+        assertThrows(IOException.class, () -> HttpResponseReader.readEncoded(new ByteArrayInputStream(new byte[]{1,2,3}), 1024, 3, "gzip"));
+        assertThrows(IOException.class, () -> HttpResponseReader.readEncoded(new ByteArrayInputStream(new byte[]{1,2,3}), 1024, 3, "br"));
+    }
 }

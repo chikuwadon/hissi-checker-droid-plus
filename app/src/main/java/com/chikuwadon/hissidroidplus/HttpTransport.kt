@@ -45,6 +45,16 @@ object HttpTransport {
     @Throws(IOException::class)
     fun get(url: String, charset: Charset): String = request(url, null, charset, 10_000, 15_000)
 
+    /** Compression is opt-in for the third-generation Edge archive only. */
+    @JvmStatic
+    @Throws(IOException::class)
+    fun getForEdgeArchive(url: String, charset: Charset): String {
+        val target = URL(url)
+        require(target.protocol == "https" && target.host.equals("eddiarchive3rd.boy.jp", true) &&
+            target.path == "/" && target.userInfo == null && target.port == -1)
+        return request(url, null, charset, 10_000, 15_000, edgeArchiveCompression = true)
+    }
+
     /** Use the device's real WebView UA for this provider only; no global UA change. */
     @JvmStatic
     @Throws(IOException::class)
@@ -78,8 +88,10 @@ object HttpTransport {
     @Throws(IOException::class)
     private fun request(
         url: String, payload: String?, charset: Charset, connectMs: Int, readMs: Int,
-        nukoUserAgent: String? = null, archiveNoCache: Boolean = false
+        nukoUserAgent: String? = null, archiveNoCache: Boolean = false,
+        edgeArchiveCompression: Boolean = false
     ): String {
+        val started = System.nanoTime()
         diagnostics.set("HTTP応答未取得")
         finalUrl.remove()
         val redirectTrace = ArrayList<String>()
@@ -106,7 +118,9 @@ object HttpTransport {
                 connection.setRequestProperty(
                     "Accept", "text/html,application/xhtml+xml,application/json;q=0.8,*/*;q=0.6"
                 )
-                connection.setRequestProperty("Accept-Encoding", "identity")
+                val compressedArchive = edgeArchiveCompression &&
+                    target.host.equals("eddiarchive3rd.boy.jp", true) && target.path == "/"
+                connection.setRequestProperty("Accept-Encoding", if (compressedArchive) "gzip" else "identity")
                 val isKyodemo = target.host.equals("kyodemo.net", true) ||
                     target.host.equals("www.kyodemo.net", true)
                 if (isKyodemo) {
@@ -133,6 +147,7 @@ object HttpTransport {
                     }
                 }
                 val status = connection.responseCode
+                val headersAt = System.nanoTime()
                 finalUrl.set(target.toExternalForm())
                 val contentType = connection.contentType
                 diagnostics.set("HTTP=" + status + " / 形式=" +
@@ -174,8 +189,11 @@ object HttpTransport {
                 if (status != 200) throw IOException("HTTP " + status)
                 if (connection.contentLengthLong > LIMIT) throw IOException("HTMLが大きすぎます")
                 val data = connection.inputStream.use { input ->
-                    HttpResponseReader.read(input, LIMIT, connection.contentLengthLong)
+                    if (compressedArchive) HttpResponseReader.readEncoded(input, LIMIT,
+                        connection.contentLengthLong, connection.contentEncoding)
+                    else HttpResponseReader.read(input, LIMIT, connection.contentLengthLong)
                 }
+                val bodyAt = System.nanoTime()
                 var chosen = charset
                 val headerCharset = contentType?.let { CHARSET.matcher(it) }
                 val hasHeaderCharset = headerCharset?.find() == true
@@ -206,6 +224,12 @@ object HttpTransport {
                 if (decoded.startsWith(HissiHtmlDecoder.FALLBACK_MARKER)) {
                     decoded = decoded.substring(HissiHtmlDecoder.FALLBACK_MARKER.length)
                 }
+                if (compressedArchive) android.util.Log.i("HissiArchiveTiming",
+                    "EDGE_ARCHIVE headersMs=" + (headersAt - started) / 1_000_000 +
+                        " bodyMs=" + (bodyAt - headersAt) / 1_000_000 +
+                        " decodeMs=" + (System.nanoTime() - bodyAt) / 1_000_000 +
+                        " gzip=" + connection.contentEncoding.orEmpty().equals("gzip", true) +
+                        " decodedBytes=" + data.size + " redirects=" + redirects)
                 return decoded
             } catch (error: IOException) {
                 diagnostics.set(diagnostics.get() + " / 通信失敗")

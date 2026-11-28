@@ -41,6 +41,7 @@ public class ArchiveRepositoryTest {
         assertEquals(12, t.getReplies());
         assertEquals("2026/11/26 12:01:02", t.getDate());
         assertEquals("https://bbs.eddibb.cc/test/read.cgi/liveedge/1795681839/", t.getUrl());
+        assertEquals(t.getUrl(), t.getOriginalUrl());
     }
     @Test public void zeroResultsAreNotAnErrorButUnknownMarkupIs() throws Exception {
         assertEquals(0, ArchiveRepository.parse("<p>検索結果：0件</p>", 1).getItems().size());
