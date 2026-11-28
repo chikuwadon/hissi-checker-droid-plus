@@ -37,15 +37,25 @@ class ArchiveFragment : Fragment() {
 }
 
 class SettingsFragment : Fragment() {
+    private var content: SettingsContent? = null
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?): View {
         val host = requireActivity()
         val root = LinearLayout(host).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(host.getColor(R.color.surface))
         }
-        val content = SettingsContent(host)
-        content.populate(content.build(root, null))
+        val screen = SettingsContent(host)
+        content = screen
+        screen.populate(screen.build(root, null))
         return root
+    }
+    override fun onResume() {
+        super.onResume()
+        content?.resume()
+    }
+    override fun onDestroyView() {
+        content = null
+        super.onDestroyView()
     }
 }
 

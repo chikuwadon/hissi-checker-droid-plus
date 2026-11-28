@@ -59,7 +59,7 @@ object KyodemoCookieControl {
         for (host in hosts) for (path in paths) {
             val url = "https://" + host + path
             for (name in cookieNames(manager.getCookie(url))) {
-                val expired = name + "=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=" + path
+                val expired = name + "=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; Path=" + path
                 manager.setCookie(url, expired)
                 manager.setCookie(url, expired + "; Domain=kyodemo.net")
                 if (host == "www.kyodemo.net") manager.setCookie(url, expired + "; Domain=www.kyodemo.net")

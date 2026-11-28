@@ -13,15 +13,26 @@ import android.widget.Toast
 
 /** Settings previously accessible only through the home overflow menu. */
 class SettingsActivity : MainSectionActivity() {
+    private var content: SettingsContent? = null
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         val body = screen(null, MainNavigation.Destination.SETTINGS)
-        SettingsContent(this).populate(body)
+        content = SettingsContent(this).also { it.populate(body) }
+    }
+    override fun onResume() {
+        super.onResume()
+        content?.resume()
+    }
+    override fun onDestroy() {
+        content = null
+        super.onDestroy()
     }
 }
 
 /** One implementation for the hosted SettingsFragment and compatibility activity. */
 internal class SettingsContent(host: Activity) : SectionContent(host) {
+    private var refreshKyodemo: (() -> Unit)? = null
+    fun resume() { refreshKyodemo?.invoke() }
     fun populate(body: LinearLayout) = with(host) {
         caption(body, "外観")
         row(body, "テーマ") {
@@ -157,6 +168,7 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
                     KyodemoLinkDialog.clear(host, ::updateKyodemoRows)
                 })
         }
+        refreshKyodemo = ::updateKyodemoRows
         updateKyodemoRows()
         body.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = updateKyodemoRows()

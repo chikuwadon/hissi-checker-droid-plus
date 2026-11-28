@@ -66,7 +66,10 @@ internal object KyodemoLinkDialog {
         dialog.setOnDismissListener {
             input.setText("")
             browser?.close()
-            if (browser != null) busy = false
+            if (browser != null) {
+                busy = false
+                if (!host.isFinishing && !host.isDestroyed) changed()
+            }
             browser = null
         }
         apply.setOnClickListener {

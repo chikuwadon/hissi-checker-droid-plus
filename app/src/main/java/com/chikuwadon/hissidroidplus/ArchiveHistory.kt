@@ -115,7 +115,10 @@ object ArchiveHistory {
     @JvmStatic fun sorted(source: List<SearchHistory.Entry>, mode: Int): List<SearchHistory.Entry> = when (mode) {
         4 -> source.sortedWith(compareByDescending<SearchHistory.Entry> { it.posts }.thenByDescending { it.viewedAt }.thenBy { it.url })
         5 -> source.sortedWith(compareBy<SearchHistory.Entry> { it.posts }.thenByDescending { it.viewedAt }.thenBy { it.url })
-        2 -> source.sortedWith(compareBy<SearchHistory.Entry> { boardLabel(it.site, it.board, it.url).lowercase(java.util.Locale.ROOT) }.thenByDescending { it.viewedAt }.thenBy { it.url })
+        2 -> source.map { it to boardLabel(it.site, it.board, it.url).lowercase(java.util.Locale.ROOT) }
+            .sortedWith(compareBy<Pair<SearchHistory.Entry, String>> { it.second }
+                .thenByDescending { it.first.viewedAt }.thenBy { it.first.url })
+            .map { it.first }
         else -> SearchHistory.sorted(source, mode)
     }
 

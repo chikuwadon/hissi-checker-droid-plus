@@ -41,6 +41,7 @@ class ArchiveScreenState : ViewModel() {
     var message = ""
     var form: ArchiveFormOptions? = null
     val pages = ArchivePageCache()
+    var kyodemoRevision = KyodemoCookieControl.revision()
 }
 
 class ArchiveActivity : MainSectionActivity() {
@@ -99,7 +100,6 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
     private val otherMenuCache = mutableMapOf<String, KyodemoOtherBoards.Menu>()
     private val otherSearchCache = mutableMapOf<String, KyodemoOtherBoards.SearchIndex>()
     private var nukoBrowser: NukoBrowserFallback? = null
-    private var kyodemoRevision = KyodemoCookieControl.revision() 
     private var menuRevision = -1
     private val nukoUserAgent by lazy { runCatching { android.webkit.WebSettings.getDefaultUserAgent(host) }.getOrDefault("") }
     private var resolvedBoardAddresses: Map<String, String> = emptyMap()
@@ -408,8 +408,8 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
 
     private fun invalidateKyodemoPages() {
         val current = KyodemoCookieControl.revision()
-        if (kyodemoRevision != current) {
-            kyodemoRevision = current
+        if (state.kyodemoRevision != current) {
+            state.kyodemoRevision = current
             state.pages.clearKyodemo()
         }
     }
@@ -662,6 +662,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         if (loading || disposed || !otherBoards()) return
         loading = true
         val request = ++generation
+        val sessionRevision = KyodemoCookieControl.revision()
         refresh()
         message.text = "板一覧を取得中…"
         worker.execute {
@@ -671,6 +672,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
                 if (disposed || host.isFinishing || host.isDestroyed || request != generation) return@runOnUiThread
                 loading = false
                 refresh()
+                if (sessionRevision != KyodemoCookieControl.revision()) return@runOnUiThread
                 if (!boardButton.isShown || !host.hasWindowFocus() || !otherBoards()) return@runOnUiThread
                 loaded.onSuccess { menu ->
                     val entries = menu.categories + menu.boards.map { KyodemoOtherBoards.Item(it.code, it.name) }
@@ -697,6 +699,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         if (loading || disposed || !otherBoards()) return
         loading = true
         val request = ++generation
+        val sessionRevision = KyodemoCookieControl.revision()
         refresh()
         message.text = "下位カテゴリを含む板一覧を取得中…"
         worker.execute {
@@ -712,6 +715,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
                 if (disposed || host.isFinishing || host.isDestroyed || request != generation) return@runOnUiThread
                 loading = false
                 refresh()
+                if (sessionRevision != KyodemoCookieControl.revision()) return@runOnUiThread
                 if (!boardButton.isShown || !host.hasWindowFocus() || !otherBoards()) return@runOnUiThread
                 loaded.onSuccess { index ->
                     if (!index.complete) Toast.makeText(host, "一部の下位カテゴリを取得できませんでした。取得済みの範囲で検索できます", Toast.LENGTH_LONG).show()
@@ -1254,6 +1258,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         invalidateKyodemoPages()
         rememberPosition()
         val requested = state.provider
+        val sessionRevision = KyodemoCookieControl.revision()
         if (!fresh) {
             state.pages.get(requested, query, page)?.let {
                 displayPage(query, it)
@@ -1274,6 +1279,14 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
             }
             host.runOnUiThread {
                 if (disposed || host.isFinishing || host.isDestroyed || request != generation) return@runOnUiThread
+                if (requested in setOf(ArchiveProvider.EDGE_KYODEMO, ArchiveProvider.FIVECH_KYODEMO, ArchiveProvider.OTHER_KYODEMO) &&
+                    sessionRevision != KyodemoCookieControl.revision()) {
+                    loading = false
+                    invalidateKyodemoPages()
+                    state.message = "Kyodemoの利用状態が変更されました。再検索してください。"
+                    refresh()
+                    return@runOnUiThread
+                }
                 val failure = outcome.exceptionOrNull()
                 if (requested == ArchiveProvider.FIVECH_NUKO && failure is NukoPageFormatException) {
                     android.util.Log.w("HissiArchive", "Nuko native: " + failure.message)
