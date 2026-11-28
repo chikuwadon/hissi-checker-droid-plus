@@ -41,7 +41,12 @@ public class SharedBoardSearchAndSettingsTest {
         String hosted = source("HostedSections.kt");
         assertTrue(shell.contains("if (title != null) root.addView(AppBar.title(host, title)"));
         assertTrue(settings.contains("screen(null, MainNavigation.Destination.SETTINGS)"));
-        assertTrue(hosted.contains("content.populate(content.build(root, null))"));
+        String settingsFragment = hosted.substring(hosted.indexOf("class SettingsFragment"), hosted.indexOf("open class HistoryFragment"));
+        assertTrue(settingsFragment.contains("val screen = SettingsContent(host)"));
+        assertTrue(settingsFragment.contains("content = screen"));
+        assertTrue(settingsFragment.contains("screen.populate(screen.build(root, null))"));
+        assertTrue(settingsFragment.contains("content?.resume()"));
+        assertTrue(settings.contains("content?.resume()"));
         assertTrue(shell.contains("MainNavigation.attach(this, root, destination)"));
         assertTrue(settings.contains("caption(body, \"外観\")"));
     }
