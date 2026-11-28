@@ -53,6 +53,9 @@ public final class MainNavigationContractTest {
         assertFalse(activity.contains("HttpTransport.getForVerification("));
         assertTrue(activity.contains("ArchiveRepository.search(requested, query, page, browserUa)"));
         assertTrue(archive.contains("HttpTransport.getForNuko(target, charset, nukoUserAgent)"));
-        assertTrue(archive.contains("else HttpTransport.get(target, charset)"));
+        assertTrue(archive.contains("ArchiveProvider.EDGE_ARCHIVE -> HttpTransport.getForEdgeArchive(target, charset)"));
+        assertTrue(archive.contains("ArchiveProvider.FIVECH_NUKO -> HttpTransport.getForNuko(target, charset, nukoUserAgent)"));
+        assertTrue(archive.contains("else -> HttpTransport.get(target, charset)"));
+        assertFalse(activity.contains("HttpTransport.getForEdgeArchive("));
     }
 }
