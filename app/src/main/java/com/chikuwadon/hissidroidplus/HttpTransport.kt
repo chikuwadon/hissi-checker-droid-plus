@@ -64,6 +64,21 @@ object HttpTransport {
         return request(url, null, charset, 10_000, 15_000, browserUserAgent)
     }
 
+    /** Fetch only the site's own session setup pages, in the app's CookieManager jar.
+     * Do not return or record a raw session URL in diagnostics. */
+    @JvmStatic
+    @Throws(IOException::class)
+    fun getForKyodemoSession(url: String, charset: Charset, browserUserAgent: String): String {
+        if (!KyodemoSession.validSetupUrl(url)) throw IOException("Kyodemo / 初期化先が不正です")
+        return try {
+            request(url, null, charset, 10_000, 15_000, browserUserAgent, true)
+        } catch (_: IOException) {
+            throw IOException("Kyodemo / セッション初期化通信失敗 / " + lastDiagnostic())
+        } finally {
+            finalUrl.remove()
+        }
+    }
+
     @JvmStatic
     @Throws(IOException::class)
     fun post(url: String, data: String, charset: Charset): String =
@@ -78,7 +93,7 @@ object HttpTransport {
     @Throws(IOException::class)
     private fun request(
         url: String, payload: String?, charset: Charset, connectMs: Int, readMs: Int,
-        nukoUserAgent: String? = null
+        nukoUserAgent: String? = null, sessionSetup: Boolean = false
     ): String {
         diagnostics.set("HTTP応答未取得")
         finalUrl.remove()
@@ -91,6 +106,8 @@ object HttpTransport {
             HttpResponseReader.checkInterrupted()
             val target = URL(current)
             validate(target)
+            if (sessionSetup && !KyodemoSession.validSetupUrl(current))
+                throw IOException("Kyodemo / 初期化先が不正です")
             val connection = target.openConnection() as HttpURLConnection
             try {
                 connection.connectTimeout = connectMs
@@ -128,7 +145,7 @@ object HttpTransport {
                     }
                 }
                 val status = connection.responseCode
-                finalUrl.set(target.toExternalForm())
+                if (!sessionSetup) finalUrl.set(target.toExternalForm())
                 val contentType = connection.contentType
                 diagnostics.set("HTTP=" + status + " / 形式=" +
                     (contentType?.replace(Regex("[\r\n]"), " ") ?: "未指定") +
@@ -159,6 +176,8 @@ object HttpTransport {
                         ?: throw IOException("Redirect without Location")
                     val next = URL(target, location)
                     validate(next)
+                    if (sessionSetup && !KyodemoSession.validSetupUrl(next.toExternalForm()))
+                        throw IOException("Kyodemo / 初期化時の転送先が不正です")
                     if (isKyodemo) redirectTrace.add(status.toString() + ":" + archiveRoute(next))
                     current = next.toExternalForm()
                     if (status == 301 || status == 302 || status == 303) form = null

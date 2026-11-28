@@ -114,11 +114,14 @@ object ArchiveRepository {
     private fun searchOther(formUrl: String, query: ArchiveQuery, page: Int, browserUa: String): ArchivePage {
         val charset = java.nio.charset.Charset.forName("windows-31j")
         val compact = ArchiveExternalSearch.kyodemoPageLink(formUrl)
+        var initialized = false
         // Prefer the site-generated paging link; try the observed form URL once on format failure.
         // HTTP access-denied / transport errors do not trigger another request.
         val diagnostics = ArrayList<String>()
         var failure: IOException? = null
-        for (target in listOf(compact, formUrl).distinct()) {
+        val targets = java.util.ArrayDeque(listOf(compact, formUrl).distinct())
+        while (targets.isNotEmpty()) {
+            val target = targets.removeFirst()
             val html = HttpTransport.getForKyodemoArchive(target, charset, browserUa)
             try {
                 val final = HttpTransport.lastFinalUrl()
@@ -130,9 +133,21 @@ object ArchiveRepository {
                 failure = error
                 diagnostics.add(error.message.orEmpty() + " / " + HttpTransport.lastDiagnostic())
                 val finalPath = runCatching { URI.create(HttpTransport.lastFinalUrl()).path }.getOrNull()
-                // A top-page redirect is not a count/encoding error. Do not repeat the same
-                // board request; let the browser visit the site's actual category menu.
-                if (finalPath?.trimEnd('/') == "/sdemo") break
+                // A new Kyodemo session may redirect an otherwise valid board to its top page.
+                // Reopen the share URL issued by this app's own session once, never an imported URL.
+                if (finalPath?.trimEnd('/') == "/sdemo") {
+                    if (initialized) break
+                    initialized = true
+                    try {
+                        KyodemoSession.initialize(browserUa)
+                    } catch (setup: IOException) {
+                        diagnostics.add(setup.message.orEmpty())
+                        failure = setup
+                        break
+                    }
+                    targets.clear()
+                    targets.add(formUrl)
+                }
             }
         }
         throw KyodemoArchiveFormatException(diagnostics.joinToString(" / 再試行: "),
