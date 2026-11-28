@@ -79,7 +79,19 @@ public class KyodemoSessionTest {
         assertFalse(source.contains("セッション用URLの適用後に画面が遷移しません"));
         assertTrue(source.contains("KyodemoSession.applyCompletion(finishedUrl, ownShare.orEmpty())"));
         assertTrue(source.contains("if (needsMenu) navigate(view, Stage.MENU, menuUrl)"));
-        assertTrue(source.contains("menu.boards.none { it.code == boardCode }"));
+        assertTrue(source.contains("menu.boards.any { it.code == boardCode }"));
+        assertTrue(source.contains("Menu contents are advisory only"));
+        assertTrue(source.contains("KyodemoSession.responseShape(body)"));
         assertTrue(source.contains("if (!matchesSearch(finishedUrl, url))"));
+    }
+
+    @Test public void responseShapeDoesNotExposeSessionData() {
+        String secret = "synthetic_private_value";
+        String result = KyodemoSession.responseShape("<title>"+secret+"</title><form action='/"+secret+"'><input value='"+secret+"'></form><a href='/"+secret+"'>"+secret+"</a><meta http-equiv='refresh' content='0;url=/"+secret+"'><div id='k'><div class='d-buttons'></div></div>");
+        assertTrue(result.contains("フォーム=1"));
+        assertTrue(result.contains("リンク=1"));
+        assertTrue(result.contains("自動転送=あり"));
+        assertTrue(result.contains("板一覧要素=1"));
+        assertFalse(result.contains(secret));
     }
 }

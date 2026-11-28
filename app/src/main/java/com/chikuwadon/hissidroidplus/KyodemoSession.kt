@@ -74,6 +74,15 @@ object KyodemoSession {
         return SHARE_PREFIX + token
     }
 
+    /** Structural diagnostics only: no titles, form values, URLs or text. */
+    @JvmStatic fun responseShape(html: String): String {
+        val doc = Jsoup.parse(html)
+        return "HTML=" + html.length + "字 / フォーム=" + doc.select("form").size +
+            " / リンク=" + doc.select("a[href]").size +
+            " / 自動転送=" + (if (doc.select("meta[http-equiv=refresh]").isNotEmpty()) "あり" else "なし") +
+            " / 板一覧要素=" + doc.select("#k .d-buttons").size
+    }
+
     @JvmStatic fun ownShareUrl(html: String): String {
         val fields = Jsoup.parse(html, SETTINGS_PAGE).select("textarea#copy-url")
         if (fields.size != 1) return ""

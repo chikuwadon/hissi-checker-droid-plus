@@ -32,6 +32,9 @@ internal class KyodemoArchiveBrowserFallback(private val host: Activity) {
     private var reading = false
     private var triedShareTab = false
     private var applyOutcome = "未確認"
+    private var menuOutcome = "未確認"
+    private var initialCookies: String? = null
+    private fun diagnostics() = "初期化: " + applyOutcome + " / 板一覧: " + menuOutcome
     private val timeout = Runnable { fail("タイムアウト（" + stage.label + "）") }
 
     private fun finish(result: Result<String>) {
@@ -46,6 +49,7 @@ internal class KyodemoArchiveBrowserFallback(private val host: Activity) {
         val view = web
         web = null
         ownShare = null
+        initialCookies = null
         view?.stopLoading()
         view?.destroy()
     }
@@ -158,6 +162,7 @@ internal class KyodemoArchiveBrowserFallback(private val host: Activity) {
                                     return@html
                                 }
                                 ownShare = own
+                                initialCookies = CookieManager.getInstance().getCookie(KyodemoSession.HOME)
                                 navigate(view, Stage.APPLY, own)
                             }
                         }
@@ -174,28 +179,45 @@ internal class KyodemoArchiveBrowserFallback(private val host: Activity) {
                             }
                             applyOutcome = if (completion == KyodemoSession.ApplyCompletion.SAME_URL)
                                 "同一URLで読込完了" else "読込後に画面遷移"
-                            // Leave the identifier only in this short-lived WebView.
-                            // Verify the result against the actual menu / search response.
-                            ownShare = null
-                            CookieManager.getInstance().flush()
-                            if (needsMenu) navigate(view, Stage.MENU, menuUrl)
-                            else navigate(view, Stage.SEARCH, url)
+                            // Inspect only structural properties; never expose page text,
+                            // cookie values, or a session identifier in diagnostics.
+                            html(view) { body ->
+                                if (KyodemoSession.applyCompletion(view.url.orEmpty(), ownShare.orEmpty()) ==
+                                    KyodemoSession.ApplyCompletion.REJECTED) {
+                                    fail("初期化ページが変化しました")
+                                    return@html
+                                }
+                                val changed = initialCookies != CookieManager.getInstance().getCookie(KyodemoSession.HOME)
+                                initialCookies = null
+                                applyOutcome += " / Cookie変化=" + (if (changed) "あり" else "なし") +
+                                    " / " + KyodemoSession.responseShape(body)
+                                ownShare = null
+                                CookieManager.getInstance().flush()
+                                if (needsMenu) navigate(view, Stage.MENU, menuUrl)
+                                else navigate(view, Stage.SEARCH, url)
+                            }
                         }
                         Stage.MENU -> {
                             val current = URI.create(finishedUrl)
                             if (current.rawPath.trimEnd('/') == "/sdemo") {
-                                fail("掲示板一覧を開けません（初期化: " + applyOutcome + "）"); return
+                                menuOutcome = "トップに転送"
+                                navigate(view, Stage.SEARCH, url)
+                                return
                             }
                             html(view) { body ->
                                 val menu = KyodemoOtherBoards.parse(service, service.root, body)
-                                if (menu.boards.none { it.code == boardCode }) {
-                                    fail("セッション初期化後も対象板が表示されません（" + applyOutcome + " / 取得板数=" + menu.boards.size + "）")
-                                } else navigate(view, Stage.SEARCH, url)
+                                val hasBoard = menu.boards.any { it.code == boardCode }
+                                menuOutcome = "取得板数=" + menu.boards.size +
+                                    " / 対象板=" + (if (hasBoard) "あり" else "なし") +
+                                    " / " + KyodemoSession.responseShape(body)
+                                // Menu contents are advisory only. A missing listing is
+                                // not a reason to suppress the actual search request.
+                                navigate(view, Stage.SEARCH, url)
                             }
                         }
                         Stage.SEARCH -> {
                             if (!matchesSearch(finishedUrl, url)) {
-                                fail("初期化後も検索条件が失われました（" + applyOutcome + "）"); return
+                                fail("初期化後も検索条件が失われました（" + diagnostics() + "）"); return
                             }
                             html(view) { body ->
                                 if (!matchesSearch(view.url, url)) { fail("検索条件が変化しました"); return@html }
