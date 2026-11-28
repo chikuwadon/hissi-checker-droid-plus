@@ -22,7 +22,11 @@ public class UiThemeContractTest {
     @Test public void sectionAndHistoryShareToolbarTitle() throws Exception {
         assertTrue(source("MainSectionActivity.kt").contains("AppBar.title(host, title)"));
         String history = source("HistoryActivity.kt");
-        assertTrue(history.contains("AppBar.title(host, if (favoritesScreen)"));
+        assertTrue(history.contains("AppBar.title(host, collectionName(), false)"));
+        assertTrue(history.contains("private fun collectionName(): String = (if (screenState.archive) \"過去ログ\" else \"ID\")"));
+        assertTrue(history.contains("(if (favoritesScreen) \"お気に入り\" else \"履歴\")"));
+        assertTrue(history.contains("toolbarTitle.text = if (selection) collectionName() + \"を選択\" else collectionName() + \" ($count)\""));
+        assertTrue(history.contains("AppBar.Icon.SWITCH"));
         assertTrue(history.contains("AppBar.Icon.SEARCH"));
         assertTrue(history.contains("AppBar.Icon.SELECT"));
         assertTrue(history.contains("AppBar.Icon.DONE"));
