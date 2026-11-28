@@ -14,33 +14,36 @@ import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.net.URI
 import org.json.JSONTokener
-import org.json.JSONObject
 
 class KyodemoArchiveFormatException(message: String, cause: Throwable) : IOException(message, cause)
 
-/** Browser-compatible fallback for a successful native response that was not a search page.
- * Scoped to the requested board; never navigate outside the Kyodemo HTTPS origin. */
+/** Use one browser cookie jar for the entire app-owned session setup and search.
+ * Never import another browser's data or inject a script assembled from external values. */
 internal class KyodemoArchiveBrowserFallback(private val host: Activity) {
+    private enum class Stage(val label: String) {
+        HOME("トップ"), SHARE("セッション用URL取得"), APPLY("セッション初期化"),
+        MENU("掲示板一覧の確認"), SEARCH("過去ログ検索")
+    }
     private val handler = Handler(Looper.getMainLooper())
     private var web: WebView? = null
     private var callback: ((Result<String>) -> Unit)? = null
-    private var submittedForm = false
-    private var stage = "開始"
-    private var menuOpened = false
-    @Volatile private var boardOpened = false
-    private val timeout = Runnable { fail("タイムアウト（" + stage + "）") }
+    @Volatile private var stage = Stage.HOME
+    @Volatile private var ownShare: String? = null
+    private var reading = false
+    private val timeout = Runnable { fail("タイムアウト（" + stage.label + "）") }
 
     private fun finish(result: Result<String>) {
         val done = callback ?: return
         close()
         done(result)
     }
-    private fun fail(message: String) = finish(Result.failure(IOException("Kyodemo / WebView: " + message)))
+    private fun fail(message: String) = finish(Result.failure(IOException("Kyodemo / " + stage.label + ": " + message)))
     fun close() {
         callback = null
         handler.removeCallbacks(timeout)
         val view = web
         web = null
+        ownShare = null
         view?.stopLoading()
         view?.destroy()
     }
@@ -48,18 +51,46 @@ internal class KyodemoArchiveBrowserFallback(private val host: Activity) {
     fun load(url: String, done: (Result<String>) -> Unit) {
         callback = done
         val expected = runCatching { URI.create(url) }.getOrNull()
-        if (expected == null || !allowed(expected.toString(), expected.toString())) {
-            fail("接続先が不正です")
-            return
-        }
-        val fields = fields(expected)
-        val boardCode = boardRoot(expected).trimEnd('/').substringAfterLast('/')
-        val service = KyodemoOtherBoards.serviceFor(boardCode)
-        val menuUrl = service?.let { "https://www.kyodemo.net/sdemo/k/" + KyodemoOtherBoards.menuRoot(it) }
-        val useMenu = service?.root?.startsWith("e_") == true && menuUrl != null
-        if (fields["k"].isNullOrEmpty() || fields["kt"] != "k_") {
+        if (expected == null || !allowed(url, url) || !matchesSearch(url, url)) {
             fail("検索条件が不正です")
             return
+        }
+        val boardCode = boardRoot(expected).trimEnd('/').substringAfterLast('/')
+        val service = KyodemoOtherBoards.serviceFor(boardCode)
+        if (service == null) { fail("掲示板が不正です"); return }
+        val menuUrl = "https://www.kyodemo.net/sdemo/k/" + KyodemoOtherBoards.menuRoot(service)
+        val needsMenu = service.root.startsWith("e_")
+        fun setupPage(raw: String?): Boolean {
+            if (raw == null || !KyodemoSession.validSetupUrl(raw)) return false
+            return !KyodemoSession.validShareUrl(raw) || (stage == Stage.APPLY && raw == ownShare)
+        }
+        fun permitted(raw: String?): Boolean = when (stage) {
+            Stage.HOME, Stage.SHARE, Stage.APPLY -> setupPage(raw)
+            Stage.MENU -> isMenuRoute(raw, menuUrl)
+            Stage.SEARCH -> allowed(raw, url) || isMenuRoute(raw, menuUrl)
+        }
+        fun navigate(view: WebView, next: Stage, target: String) {
+            if (web !== view) return
+            stage = next
+            reading = false
+            view.loadUrl(target)
+        }
+        fun html(view: WebView, consume: (String) -> Unit) {
+            if (reading) return
+            reading = true
+            // Fixed script: never concatenate a URL, token, keyword, or other remote value.
+            view.evaluateJavascript("(function(){var h=document.documentElement.outerHTML;return h.length<=4194304?h:null;})()") { raw ->
+                if (web !== view) return@evaluateJavascript
+                reading = false
+                val body = runCatching {
+                    if (raw == null || raw.length > 16 * 1024 * 1024) throw IOException()
+                    val value = JSONTokener(raw).nextValue() as? String ?: throw IOException()
+                    if (value.length > 4194304) throw IOException()
+                    value
+                }.getOrNull()
+                if (body == null) fail("HTMLを取得できませんでした")
+                else consume(body)
+            }
         }
         try {
             val view = WebView(host)
@@ -75,31 +106,21 @@ internal class KyodemoArchiveBrowserFallback(private val host: Activity) {
                 loadsImagesAutomatically = false
                 blockNetworkImage = true
                 domStorageEnabled = true
+                cacheMode = WebSettings.LOAD_NO_CACHE
             }
             CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
-            fun permittedPage(raw: String?): Boolean =
-                allowed(raw, url) || (useMenu && !boardOpened && isMenuRoute(raw, menuUrl.orEmpty()))
             view.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                    if (permittedPage(request.url.toString())) return false
-                    if (request.isForMainFrame && web === view) {
-                        val route = route(request.url.toString())
-                        handler.post { if (web === view) fail("対象外のリダイレクト: " + route) }
-                    }
+                    if (permitted(request.url.toString())) return false
+                    if (request.isForMainFrame && web === view)
+                        handler.post { if (web === view) fail("対象外のリダイレクト") }
                     return true
                 }
-
-                override fun onPageStarted(view: WebView, startedUrl: String, favicon: android.graphics.Bitmap?) {
-                    if (web !== view) return
-                    stage = "読込中: " + route(startedUrl)
-                    if (!permittedPage(startedUrl)) fail("対象外のページ: " + route(startedUrl))
-                }
-
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                     val raw = request.url.toString()
-                    val permitted = if (request.isForMainFrame) permittedPage(raw)
+                    val permittedRequest = if (request.isForMainFrame) permitted(raw)
                         else ExternalUrlPolicy.isCheckerWebOrigin(raw)
-                    return if (permitted) null else WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
+                    return if (permittedRequest) null else WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
                 }
                 override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
                     if (web === view && request.isForMainFrame) fail("HTTP " + response.statusCode)
@@ -108,73 +129,53 @@ internal class KyodemoArchiveBrowserFallback(private val host: Activity) {
                     if (web === view && request.isForMainFrame) fail("通信エラー " + error.errorCode)
                 }
                 override fun onPageFinished(view: WebView, finishedUrl: String) {
-                    if (web !== view) return
-                    stage = "読込完了: " + route(finishedUrl)
-                    if (!permittedPage(finishedUrl) || !permittedPage(view.url)) {
-                        fail("対象外のページ: " + route(finishedUrl))
-                        return
-                    }
-                    if (useMenu && !boardOpened && isMenuRoute(view.url, menuUrl.orEmpty())) {
-                        val current = URI.create(view.url ?: return)
-                        val home = current.rawPath == "/sdemo/" || current.rawPath == "/sdemo"
-                        if (home && menuOpened) {
-                            fail("トップに戻されました。サイトの掲示板一覧を開けません")
-                            return
+                    if (web !== view || view.url != finishedUrl || reading) return
+                    if (!permitted(finishedUrl)) { fail("対象外のページ"); return }
+                    when (stage) {
+                        Stage.HOME -> navigate(view, Stage.SHARE, KyodemoSession.SHARE_PAGE)
+                        Stage.SHARE -> html(view) { body ->
+                            val own = KyodemoSession.ownShareUrl(body)
+                            if (own.isEmpty()) { fail("自分のセッション用URLが見つかりません"); return@html }
+                            ownShare = own
+                            navigate(view, Stage.APPLY, own)
                         }
-                        val target = if (home) menuUrl.orEmpty() else "https://www.kyodemo.net" + boardRoot(expected)
-                        if (home) menuOpened = true else boardOpened = true
-                        stage = if (home) "サイトの掲示板メニューを確認" else "サイトの対象板リンクを確認"
-                        val destination = JSONObject.quote(target)
-                        val script = "(function(){var t=new URL($destination);var a=Array.from(document.querySelectorAll('a[href]')).find(function(x){try{var u=new URL(x.href);return u.origin===t.origin&&u.pathname.replace(/\\/$/,'')===t.pathname.replace(/\\/$/,'')&&!u.search&&!u.hash;}catch(e){return false;}});if(!a)return false;a.click();return true;})()"
-                        view.evaluateJavascript(script) { raw ->
-                            if (web === view && raw != "true") fail(if (home) "サイトのメニューにその他の掲示板がありません" else "サイトのメニューに対象板がありません。外部ブラウザとのサイト設定・利用状態をご確認ください")
+                        Stage.APPLY -> {
+                            // Chromium handles all Set-Cookie processing and redirects in
+                            // this same WebView. Do not transfer a raw token to HttpTransport.
+                            ownShare = null
+                            CookieManager.getInstance().flush()
+                            if (needsMenu) navigate(view, Stage.MENU, menuUrl)
+                            else navigate(view, Stage.SEARCH, url)
                         }
-                        return
-                    }
-                    if (!matchesSearch(view.url, url)) {
-                        // If redirected to the board index on page 1, submit the actual site form once.
-                        // Do not silently drop date, sort or reply filters.
-                        if (submittedForm || pageNumber(expected) != 1 ||
-                            fields.keys.any { it !in setOf("bs", "kt", "fr", "to", "k") }) {
-                            fail("検索条件を保持できませんでした")
-                            return
+                        Stage.MENU -> {
+                            val current = URI.create(finishedUrl)
+                            if (current.rawPath.trimEnd('/') == "/sdemo") {
+                                fail("掲示板一覧を開けません"); return
+                            }
+                            html(view) { body ->
+                                val menu = KyodemoOtherBoards.parse(service, service.root, body)
+                                if (menu.boards.none { it.code == boardCode }) {
+                                    fail("セッション初期化後も対象板が表示されません")
+                                } else navigate(view, Stage.SEARCH, url)
+                            }
                         }
-                        submittedForm = true
-                        stage = "検索フォーム送信"
-                        val data = JSONObject(fields).toString()
-                        val action = JSONObject.quote("https://www.kyodemo.net" + boardRoot(expected))
-                        val script = "(function(){var v=$data;var a=$action;" +
-                            "var f=Array.from(document.forms).find(function(x){var u=new URL(x.action);var t=new URL(a);return u.origin===t.origin&&u.pathname.replace(/\\/$/,'')===t.pathname.replace(/\\/$/,'')&&x.method.toLowerCase()==='get'&&x.elements.namedItem('k')&&x.elements.namedItem('kt');});" +
-                            "if(!f)return false;for(var k in v){var e=f.elements.namedItem(k);if(!e)return false;e.value=v[k];if(e.value!==v[k])return false;}" +
-                            "var btn=f.querySelector('button[type=submit],input[type=submit]');if(btn){btn.click();}else{HTMLFormElement.prototype.submit.call(f);}return true;})()"
-                        view.evaluateJavascript(script) { raw ->
-                            if (web === view && raw != "true") fail("検索フォームを確認できませんでした")
+                        Stage.SEARCH -> {
+                            if (!matchesSearch(finishedUrl, url)) {
+                                fail("初期化後も検索条件が失われました"); return
+                            }
+                            html(view) { body ->
+                                if (!matchesSearch(view.url, url)) { fail("検索条件が変化しました"); return@html }
+                                CookieManager.getInstance().flush()
+                                finish(Result.success(body))
+                            }
                         }
-                        return
-                    }
-                    stage = "検索結果HTML取得"
-                    view.evaluateJavascript("(function(){var h=document.documentElement.outerHTML;return h.length<=4194304?h:null;})()") { raw ->
-                        if (web !== view) return@evaluateJavascript
-                        if (!matchesSearch(view.url, url)) { fail("検索条件が変化しました"); return@evaluateJavascript }
-                        val result = runCatching {
-                            if (raw == null || raw.length > 16 * 1024 * 1024) throw IOException("HTMLが大きすぎます")
-                            val html = JSONTokener(raw).nextValue() as? String ?: throw IOException("HTMLを取得できませんでした")
-                            if (html.length > 4194304) throw IOException("HTMLが大きすぎます")
-                            html
-                        }
-                        finish(result)
                     }
                 }
             }
-            handler.postDelayed(timeout, 25000)
-            // For ordinary first-page searches, start at the board itself, then submit
-            // its real GET form as a browser user would. Preserve all advanced filters.
-            val formOnly = pageNumber(expected) == 1 && fields.keys.all { it in setOf("bs", "kt", "fr", "to", "k") }
-            val startAtMenu = useMenu && formOnly
-            stage = if (startAtMenu) "サイトトップを開く" else if (formOnly) "掲示板を開く" else "検索リンクを開く"
-            view.loadUrl(if (startAtMenu) "https://www.kyodemo.net/sdemo/" else if (formOnly) "https://www.kyodemo.net" + boardRoot(expected) else url)
-        } catch (failure: RuntimeException) {
-            finish(Result.failure(IOException("Kyodemo / WebViewを開始できませんでした", failure)))
+            handler.postDelayed(timeout, 35000)
+            view.loadUrl(KyodemoSession.HOME)
+        } catch (_: RuntimeException) {
+            fail("ブラウザ方式を開始できませんでした")
         }
     }
 
@@ -190,11 +191,6 @@ internal class KyodemoArchiveBrowserFallback(private val host: Activity) {
             if (offset < 1 || (offset - 1) % 50 != 0L) return -1
             return ((offset - 1) / 50 + 1).takeIf { it <= ArchiveRepository.MAX_PAGE }?.toInt() ?: -1
         }
-        private fun route(raw: String?): String = runCatching {
-            val uri = URI.create(raw.orEmpty())
-            val path = uri.rawPath.orEmpty().take(120).replace(Regex("[^A-Za-z0-9_/.-]"), "?")
-            (uri.host ?: "?") + path + if (fields(uri)["k"].isNullOrEmpty()) " (検索条件なし)" else " (検索条件あり)"
-        }.getOrDefault("不明")
         private fun fields(uri: URI): Map<String, String> = runCatching {
             uri.rawQuery.orEmpty().split('&').filter { '=' in it }.associate {
                 it.substringBefore('=') to ArchiveExternalSearch.decodeKyodemoField(it.substringAfter('='))

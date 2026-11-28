@@ -23,4 +23,28 @@ public class KyodemoSessionTest {
         assertFalse(KyodemoSession.validShareUrl(SELF.replace("www.kyodemo.net", "user@www.kyodemo.net")));
         assertFalse(KyodemoSession.validShareUrl(SELF.replace("synthetic_session_for_test_123", "short")));
     }
+
+    @Test public void shareNavigationReconstructsOnlyValidatedToken() {
+        assertEquals(SELF, KyodemoSession.shareUrl(KyodemoSession.shareToken(SELF)));
+        assertEquals("", KyodemoSession.shareToken(SELF + "&other=value"));
+        assertThrows(IllegalArgumentException.class, () -> KyodemoSession.shareUrl("https://evil.example/"));
+    }
+    @Test public void fallbackUsesSameBrowserAndFixedJavascript() throws Exception {
+        String source = java.nio.file.Files.readString(java.nio.file.Paths.get(
+            "src/main/java/com/chikuwadon/hissidroidplus/KyodemoArchiveBrowserFallback.kt"));
+        assertTrue(source.contains("Stage.SHARE"));
+        assertTrue(source.contains("Stage.APPLY"));
+        assertTrue(source.contains("Stage.MENU"));
+        assertTrue(source.contains("WebSettings.LOAD_NO_CACHE"));
+        assertTrue(source.contains("CookieManager.getInstance().flush()"));
+        assertFalse(source.contains("evaluateJavascript(script)"));
+        assertFalse(source.contains("JSONObject.quote"));
+        assertFalse(source.contains("addJavascriptInterface"));
+        assertFalse(source.contains("HttpTransport.getForKyodemoSession"));
+        String settings = java.nio.file.Files.readString(java.nio.file.Paths.get(
+            "src/main/java/com/chikuwadon/hissidroidplus/SettingsActivity.kt"));
+        assertTrue(settings.contains("アプリ終了後も検索結果を保持"));
+        assertFalse(settings.contains("ID検索と過去ログ検索の直近の結果を端末内に保存"));
+        assertTrue(settings.contains("retainRow.addView(retain,"));
+    }
 }

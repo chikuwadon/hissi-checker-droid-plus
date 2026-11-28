@@ -1,17 +1,14 @@
 package com.chikuwadon.hissidroidplus
 
-import android.webkit.CookieManager
 import org.jsoup.Jsoup
-import java.io.IOException
 import java.net.URI
-import java.nio.charset.Charset
 
-/** Initialize only the app's own session, via the site's documented share-URL page.
- * Never import a user/browser URL, retain the share token or log its value. */
+/** Validate only URLs issued for the app's own session. Never import or log a share token. */
 object KyodemoSession {
-    private const val HOME = "https://www.kyodemo.net/sdemo/"
-    private const val SHARE_PAGE = "https://www.kyodemo.net/sdemo/c/r"
-    private val charset = Charset.forName("windows-31j")
+    const val HOME = "https://www.kyodemo.net/sdemo/"
+    const val SHARE_PAGE = "https://www.kyodemo.net/sdemo/c/r"
+    private const val SHARE_PREFIX = "https://www.kyodemo.net/sdemo/c/s?s="
+    private val tokenPattern = Regex("[A-Za-z0-9_-]{16,128}")
 
     private fun uri(raw: String): URI? = runCatching {
         URI.create(raw).takeIf {
@@ -20,40 +17,29 @@ object KyodemoSession {
         }
     }.getOrNull()
 
-    @JvmStatic fun validShareUrl(raw: String): Boolean {
-        val u = uri(raw) ?: return false
-        return u.rawPath == "/sdemo/c/s" &&
-            u.rawQuery.orEmpty().matches(Regex("s=[A-Za-z0-9_-]{16,128}"))
+    @JvmStatic fun validShareUrl(raw: String): Boolean = shareToken(raw).isNotEmpty()
+
+    @JvmStatic fun shareToken(raw: String): String {
+        val u = uri(raw) ?: return ""
+        if (u.rawPath != "/sdemo/c/s" || !u.rawQuery.orEmpty().startsWith("s=")) return ""
+        return u.rawQuery.orEmpty().removePrefix("s=").takeIf { tokenPattern.matches(it) }.orEmpty()
     }
 
     @JvmStatic fun validSetupUrl(raw: String): Boolean {
         val u = uri(raw) ?: return false
         return validShareUrl(raw) || (u.rawQuery == null &&
-            u.rawPath in setOf("/sdemo/", "/sdemo", "/sdemo/c/r", "/sdemo/c"))
+            u.rawPath in setOf("/sdemo/", "/sdemo", "/sdemo/c/r", "/sdemo/c", "/sdemo/c/"))
     }
 
-    /** Exact textarea observed in the supplied MHT; ignore all other links and forms. */
+    @JvmStatic fun shareUrl(token: String): String {
+        require(tokenPattern.matches(token))
+        return SHARE_PREFIX + token
+    }
+
     @JvmStatic fun ownShareUrl(html: String): String {
         val fields = Jsoup.parse(html, SHARE_PAGE).select("textarea#copy-url")
         if (fields.size != 1) return ""
-        return fields.first()!!.wholeText().trim().takeIf(::validShareUrl).orEmpty()
-    }
-
-    @JvmStatic @Synchronized @Throws(IOException::class)
-    fun initialize(browserUa: String) {
-        // Both reads and the self-share navigation use the same app-private cookie jar.
-        // Do not fabricate a token or use any value copied from another browser.
-        try {
-            HttpTransport.enableWebViewCookies()
-            HttpTransport.getForKyodemoSession(HOME, charset, browserUa)
-            val page = HttpTransport.getForKyodemoSession(SHARE_PAGE, charset, browserUa)
-            val own = ownShareUrl(page)
-            if (own.isEmpty()) throw IOException("Kyodemo / 自分のセッション用URLを確認できませんでした")
-            HttpTransport.getForKyodemoSession(own, charset, browserUa)
-            CookieManager.getInstance().flush()
-        } catch (_: RuntimeException) {
-            // Exception text can contain the share URL; do not expose it.
-            throw IOException("Kyodemo / セッション初期化に失敗しました")
-        }
+        val token = shareToken(fields.first()!!.wholeText().trim())
+        return if (token.isEmpty()) "" else shareUrl(token)
     }
 }

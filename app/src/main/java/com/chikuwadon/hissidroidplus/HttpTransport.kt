@@ -61,22 +61,7 @@ object HttpTransport {
         val target = URL(url)
         require(target.protocol == "https" && target.host.equals("www.kyodemo.net", true) &&
             target.path.matches(Regex("^/sdemo/b/[A-Za-z0-9_]{1,60}/(?:[0-9]+)?$")))
-        return request(url, null, charset, 10_000, 15_000, browserUserAgent)
-    }
-
-    /** Fetch only the site's own session setup pages, in the app's CookieManager jar.
-     * Do not return or record a raw session URL in diagnostics. */
-    @JvmStatic
-    @Throws(IOException::class)
-    fun getForKyodemoSession(url: String, charset: Charset, browserUserAgent: String): String {
-        if (!KyodemoSession.validSetupUrl(url)) throw IOException("Kyodemo / 初期化先が不正です")
-        return try {
-            request(url, null, charset, 10_000, 15_000, browserUserAgent, true)
-        } catch (_: IOException) {
-            throw IOException("Kyodemo / セッション初期化通信失敗 / " + lastDiagnostic())
-        } finally {
-            finalUrl.remove()
-        }
+        return request(url, null, charset, 10_000, 15_000, browserUserAgent, true)
     }
 
     @JvmStatic
@@ -93,7 +78,7 @@ object HttpTransport {
     @Throws(IOException::class)
     private fun request(
         url: String, payload: String?, charset: Charset, connectMs: Int, readMs: Int,
-        nukoUserAgent: String? = null, sessionSetup: Boolean = false
+        nukoUserAgent: String? = null, archiveNoCache: Boolean = false
     ): String {
         diagnostics.set("HTTP応答未取得")
         finalUrl.remove()
@@ -106,13 +91,15 @@ object HttpTransport {
             HttpResponseReader.checkInterrupted()
             val target = URL(current)
             validate(target)
-            if (sessionSetup && !KyodemoSession.validSetupUrl(current))
-                throw IOException("Kyodemo / 初期化先が不正です")
             val connection = target.openConnection() as HttpURLConnection
             try {
                 connection.connectTimeout = connectMs
                 connection.readTimeout = readMs
                 connection.instanceFollowRedirects = false
+                if (archiveNoCache) {
+                    connection.useCaches = false
+                    connection.setRequestProperty("Cache-Control", "no-cache")
+                }
                 if (requestUserAgent.isNotEmpty()) connection.setRequestProperty("User-Agent", requestUserAgent)
                 connection.setRequestProperty("Accept-Language", "ja-JP,ja;q=0.9,en-US;q=0.5")
                 connection.setRequestProperty(
@@ -145,7 +132,7 @@ object HttpTransport {
                     }
                 }
                 val status = connection.responseCode
-                if (!sessionSetup) finalUrl.set(target.toExternalForm())
+                finalUrl.set(target.toExternalForm())
                 val contentType = connection.contentType
                 diagnostics.set("HTTP=" + status + " / 形式=" +
                     (contentType?.replace(Regex("[\r\n]"), " ") ?: "未指定") +
@@ -176,8 +163,6 @@ object HttpTransport {
                         ?: throw IOException("Redirect without Location")
                     val next = URL(target, location)
                     validate(next)
-                    if (sessionSetup && !KyodemoSession.validSetupUrl(next.toExternalForm()))
-                        throw IOException("Kyodemo / 初期化時の転送先が不正です")
                     if (isKyodemo) redirectTrace.add(status.toString() + ":" + archiveRoute(next))
                     current = next.toExternalForm()
                     if (status == 301 || status == 302 || status == 303) form = null

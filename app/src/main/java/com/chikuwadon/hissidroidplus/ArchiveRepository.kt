@@ -114,7 +114,6 @@ object ArchiveRepository {
     private fun searchOther(formUrl: String, query: ArchiveQuery, page: Int, browserUa: String): ArchivePage {
         val charset = java.nio.charset.Charset.forName("windows-31j")
         val compact = ArchiveExternalSearch.kyodemoPageLink(formUrl)
-        var initialized = false
         // Prefer the site-generated paging link; try the observed form URL once on format failure.
         // HTTP access-denied / transport errors do not trigger another request.
         val diagnostics = ArrayList<String>()
@@ -133,21 +132,9 @@ object ArchiveRepository {
                 failure = error
                 diagnostics.add(error.message.orEmpty() + " / " + HttpTransport.lastDiagnostic())
                 val finalPath = runCatching { URI.create(HttpTransport.lastFinalUrl()).path }.getOrNull()
-                // A new Kyodemo session may redirect an otherwise valid board to its top page.
-                // Reopen the share URL issued by this app's own session once, never an imported URL.
-                if (finalPath?.trimEnd('/') == "/sdemo") {
-                    if (initialized) break
-                    initialized = true
-                    try {
-                        KyodemoSession.initialize(browserUa)
-                    } catch (setup: IOException) {
-                        diagnostics.add(setup.message.orEmpty())
-                        failure = setup
-                        break
-                    }
-                    targets.clear()
-                    targets.add(formUrl)
-                }
+                // A top redirect requires the browser's own cookie lifecycle, not a
+                // second identical HTTP request. Let the bounded WebView flow handle it.
+                if (finalPath?.trimEnd('/') == "/sdemo") break
             }
         }
         throw KyodemoArchiveFormatException(diagnostics.joinToString(" / 再試行: "),

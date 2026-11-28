@@ -77,21 +77,48 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
         body.addView(animationRow, LinearLayout.LayoutParams(-1, -2))
         body.addView(View(this).apply { setBackgroundColor(getColor(R.color.divider)) },
             LinearLayout.LayoutParams(-1, dp(1)))
-        val retain = CheckBox(this).apply {
-            text = "検索結果を保持"
+        val retainRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(52)
+            setPadding(dp(12), 0, dp(4), 0)
+            isFocusable = true
+            contentDescription = "アプリ終了後も検索結果を保持"
+            TouchFeedback.foreground(this)
+        }
+        val retainLabel = TextView(this).apply {
+            text = "アプリ終了後も検索結果を保持"
             textSize = 15f
             setTextColor(getColor(R.color.text_primary))
+        }
+        val retain = CheckBox(this).apply {
             buttonTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.accent))
             isChecked = AppSettings.keepSearchResults(host)
-            minHeight = dp(52)
-            setPadding(dp(12), 0, dp(12), 0)
+            minimumWidth = 0
+            minimumHeight = 0
+            setPadding(0, 0, 0, 0)
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             setOnCheckedChangeListener { _, enabled ->
                 AppSettings.setKeepSearchResults(host, enabled)
                 MainNavigation.refresh(host)
             }
         }
-        body.addView(retain, LinearLayout.LayoutParams(-1, -2))
-        body.addView(ThemedMenu.formLabel(host, "ID検索と過去ログ検索の直近の結果を端末内に保存し、アプリ終了後も復元します。OFFにすると保存済みの結果を削除します。"))
+        retainRow.addView(retainLabel, LinearLayout.LayoutParams(0, -2, 1f))
+        retainRow.addView(retain, LinearLayout.LayoutParams(dp(40), dp(48)))
+        retainRow.setOnClickListener { retain.isChecked = !retain.isChecked }
+        retainRow.accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = CheckBox::class.java.name
+                info.isCheckable = true
+                info.isChecked = retain.isChecked
+            }
+        }
+        body.addView(retainRow, LinearLayout.LayoutParams(-1, -2))
+        body.addView(View(this).apply { setBackgroundColor(getColor(R.color.divider)) },
+            LinearLayout.LayoutParams(-1, dp(1)))
         caption(body, "過去ログ検索")
         val placementLabels = arrayOf("画面上部", "画面下部")
         fun placementText(): String = "検索欄の位置：" + placementLabels[if (AppSettings.archiveSearchAtBottom(host)) 1 else 0]
