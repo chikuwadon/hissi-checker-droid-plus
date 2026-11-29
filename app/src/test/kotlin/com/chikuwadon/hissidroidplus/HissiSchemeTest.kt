@@ -65,4 +65,10 @@ class HissiSchemeTest {
         assertTrue(home.contains("searchHissiRecent(request.board, request.id)"))
         assertTrue(home.contains("openEdgeDirect(request.board, day, request.id, anyDate)"))
     }
+    @Test fun boundsCustomSchemeBeforeUriParsing() {
+        assertThrows(IllegalArgumentException::class.java) {
+            HissiScheme.parse("hissi:egg.5ch.io/android/" + "A".repeat(8192))
+        }
+    }
+
 }

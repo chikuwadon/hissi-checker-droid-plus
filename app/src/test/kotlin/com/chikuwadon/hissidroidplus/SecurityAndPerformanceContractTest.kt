@@ -118,4 +118,14 @@ class SecurityAndPerformanceContractTest {
         assertTrue(activity.contains("json.length > 12 * 1024 * 1024"))
         assertTrue(activity.contains("runOnUiThread {"))
     }
+    @Test fun postBodyRedirectsCannotCrossOriginsOrDowngradeTransport() {
+        val from = URL("https://www.kyodemo.net/sdemo/")
+        assertTrue(HttpTransport.samePostOrigin(from, URL("https://www.kyodemo.net/sdemo/b/android/")))
+        assertFalse(HttpTransport.samePostOrigin(from, URL("https://kyodemo.net/sdemo/")))
+        assertFalse(HttpTransport.samePostOrigin(from, URL("http://www.kyodemo.net/sdemo/")))
+        assertFalse(HttpTransport.samePostOrigin(from, URL("https://www.kyodemo.net:8443/sdemo/")))
+        assertFalse(HttpTransport.samePostOrigin(from, URL("https://menu.5ch.io/bbsmenu.json")))
+        assertTrue(code("HttpTransport.kt").contains("!samePostOrigin(target, next)"))
+    }
+
 }

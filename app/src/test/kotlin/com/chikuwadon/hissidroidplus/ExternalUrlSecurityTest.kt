@@ -60,4 +60,16 @@ class ExternalUrlSecurityTest {
         assertFalse(s.contains("addJavascriptInterface("))
         assertTrue(s.contains("if (view == null || fallbackView !== view) return\n        fallbackView = null"))
     }
+    @Test fun analysisWebViewHasTheSameOriginAndCookieGuardsAsResultFallback() {
+        val s = source("EdgeAnalysisActivity.kt")
+        assertTrue(s.contains("return !ExternalUrlPolicy.isCheckerWebOrigin(request.url.toString())"))
+        assertTrue(s.contains("!ExternalUrlPolicy.isCheckerWebOrigin(view.url)"))
+        assertTrue(s.contains("!ExternalUrlPolicy.isCheckerWebOrigin(currentWeb.url)"))
+        assertTrue(s.contains("mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW"))
+        assertTrue(s.contains("safeBrowsingEnabled = true"))
+        assertTrue(s.contains("setAcceptThirdPartyCookies(siteWeb, false)"))
+        assertTrue(s.contains("h.length<=4194304?h:null"))
+        assertFalse(s.contains("addJavascriptInterface("))
+    }
+
 }

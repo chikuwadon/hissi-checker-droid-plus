@@ -141,4 +141,30 @@ class CheckerQueryTest {
     @Test(expected = IllegalArgumentException::class) fun rejectsInvalidDate() {
         CheckerQuery.hissi("news4vip","20260230","xxx")
     }
+    @Test fun fivechIoSourceOverridesLegacyEdgeBoardHeuristic() {
+        val url = "https://egg.5ch.io/test/read.cgi/liveedge/1761342000/5"
+        assertEquals(CheckerQuery.Site.HISSI, CheckerQuery.sourceFromThreadUrl(url))
+        assertEquals(CheckerQuery.Site.HISSI, CheckerQuery.fromExternalPayload(url, null, "liveedge", "20261025", "AbC").site)
+        assertEquals(CheckerQuery.Site.HISSI, CheckerQuery.fromSharedText(url + "\n2026/10/25(日) ID:AbC").site)
+        assertNull(CheckerQuery.sourceFromThreadUrl("https://egg.5ch.io.evil.example/test/read.cgi/liveedge/1761342000/5"))
+    }
+
+    @Test fun rejectsOversizedExternalDataAndControlCharactersInIds() {
+        assertThrows(IllegalArgumentException::class.java) { CheckerQuery.fromSharedText("x".repeat(262145)) }
+        assertThrows(IllegalArgumentException::class.java) { CheckerQuery.parseUrl("https://hissi.org/read.php/android/" + "x".repeat(8192) + ".html") }
+        assertThrows(IllegalArgumentException::class.java) { CheckerQuery.hissi("android", "20261025", "\nAbC") }
+        assertThrows(IllegalArgumentException::class.java) { CheckerQuery.edgeSearch("liveedge", "20261025", "AbC\r") }
+        assertThrows(IllegalArgumentException::class.java) { CheckerQuery.parseUrl("https://hissi.org/read.php/" + "a".repeat(61) + "/x.html") }
+        assertEquals("Ab+/12", CheckerQuery.hissi("android", "20261025", " ID: Ab+/12 ").id)
+    }
+
+    @Test fun rejectsAmbiguousCheckerArgumentsButAcceptsUnrelatedParameters() {
+        val root = "https://www.kyodemo.net/sdemo/b/e_e_liveedge/"
+        for (query in listOf("bs=hi&k=id%3AA&k=id%3AB", "bs=hi&k=id%3AA&%6b=id%3AB",
+            "hi=abc&key=1792649855&date=20261022&date=20261023", "bs=hi&k=id%3AA&bs=other")) {
+            assertThrows(IllegalArgumentException::class.java) { CheckerQuery.parseUrl(root + "?" + query) }
+        }
+        assertEquals("A", CheckerQuery.parseUrl(root + "?bs=hi&k=id%3AA&unused=1").id)
+    }
+
 }

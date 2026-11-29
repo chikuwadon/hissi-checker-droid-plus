@@ -180,6 +180,8 @@ object HttpTransport {
                         ?: throw IOException("Redirect without Location")
                     val next = URL(target, location)
                     validate(next)
+                    if (form != null && (status == 307 || status == 308) &&
+                        !samePostOrigin(target, next)) throw IOException("POSTリダイレクト先が不正です")
                     if (isKyodemo) redirectTrace.add(status.toString() + ":" + archiveRoute(next))
                     current = next.toExternalForm()
                     if (status == 301 || status == 302 || status == 303) form = null
@@ -251,6 +253,12 @@ object HttpTransport {
             .filter { it in setOf("bs","kt","fr","to","k","j","r","rf","o1","o2","o3") }.distinct()
         return target.host + path + (if (keys.isEmpty()) " (検索条件なし)" else " (" + keys.joinToString(",") + ")")
     }
+
+    /** A method-preserving redirect must not transfer a form body to another origin. */
+    internal fun samePostOrigin(from: URL, to: URL): Boolean =
+        from.protocol.equals(to.protocol, true) && from.host.equals(to.host, true) &&
+            (if (from.port == -1) from.defaultPort else from.port) ==
+            (if (to.port == -1) to.defaultPort else to.port)
 
     /** Visible for reflection-backed allowlist tests, never allows arbitrary hosts. */
     @JvmStatic

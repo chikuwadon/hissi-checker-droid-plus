@@ -22,4 +22,14 @@ class HissiRetryPolicyTest {
         assertFalse(HissiRetryPolicy.shouldRetry("https://hissi.org/read.php/android/20261023/x.html",ConnectException()))
         assertFalse(HissiRetryPolicy.shouldRetry("http://hissi.org.evil.test/read.php/android/20261023/x.html",ConnectException()))
     }
+    @Test fun interruptedWorkerNeverRetriesEvenAfterSocketFailure() {
+        Thread.currentThread().interrupt()
+        try {
+            assertFalse(HissiRetryPolicy.shouldRetry(URL, SocketTimeoutException()))
+            assertTrue(Thread.currentThread().isInterrupted)
+        } finally {
+            Thread.interrupted()
+        }
+    }
+
 }
