@@ -36,6 +36,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Calendar
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -54,7 +55,9 @@ class HomeActivity : CheckerActivity() {
     private val selected = Calendar.getInstance()
     private val worker = Executors.newSingleThreadExecutor()
     private lateinit var prefs: SharedPreferences
-    private var busy = false
+    private val homeRequests = HomeRequestGate()
+    private val busy get() = homeRequests.busy
+    private var pendingHomeWork: Future<*>? = null
     private var finishAfterDeepLink = false
     private var boardGroups: List<BoardMenu.Category>? = null
     private var boardSource = ""
@@ -159,6 +162,7 @@ class HomeActivity : CheckerActivity() {
                 CheckerQuery.validateDate(date)
                 prefs.edit().putString("edge_board", code)
                     .putString("edge_last_id", user).apply()
+                cancelHomeWork()
                 // Resolve the site's real thread key without intermediate UI.
                 openEdgeDirect(code, date, user, edgeAnyDate.isChecked)
             } catch (bad: IllegalArgumentException) {
@@ -181,6 +185,7 @@ class HomeActivity : CheckerActivity() {
                 )
                 prefs.edit().putString("board", query.board)
                     .putString("last_id", query.id).apply()
+                cancelHomeWork()
                 if (hissiAnyDate.isChecked) {
                     searchHissiRecent(query.board, query.id)
                 } else {
@@ -199,6 +204,7 @@ class HomeActivity : CheckerActivity() {
                 if (query.site != CheckerQuery.Site.EDGE) {
                     throw IllegalArgumentException("エッヂのURLを指定してください")
                 }
+                cancelHomeWork()
                 startActivity(Intent(this, ResultActivity::class.java)
                     .setData(Uri.parse(query.url)))
             } catch (bad: IllegalArgumentException) {
@@ -253,6 +259,7 @@ class HomeActivity : CheckerActivity() {
         // A hidden navigation item remains accessible via an explicit result menu or Back.
         val target = destination
         if (target != activeDestination) {
+            cancelHomeWork()
             // Clear the outgoing editor before hiding its fragment, including Archive -> Home.
             currentFocus?.clearFocus()
             (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
@@ -295,6 +302,7 @@ class HomeActivity : CheckerActivity() {
 
     override fun onNewIntent(newIntent: Intent) {
         super.onNewIntent(newIntent)
+        cancelHomeWork()
         setIntent(newIntent)
         restoreResultOnResume = false
         if (newIntent.action == Intent.ACTION_VIEW &&
@@ -378,13 +386,30 @@ class HomeActivity : CheckerActivity() {
         calendar.get(Calendar.DAY_OF_MONTH)
     )
 
+    // UI-thread ownership. Canceling an operation also invalidates callbacks
+    // already posted to the main queue; interruption alone is insufficient.
+    private fun cancelHomeWork() {
+        homeRequests.invalidate()
+        pendingHomeWork?.cancel(true)
+        pendingHomeWork = null
+        finishAfterDeepLink = false
+        retainHostForDeepLink = false
+    }
+
+    private fun completeHomeWork(request: Long): Boolean {
+        if (!homeRequests.finish(request)) return false
+        pendingHomeWork = null
+        return !isFinishing && !isDestroyed
+    }
+
     /** Seven one-day lookups at most. Never traverse the whole archive. */
     private fun searchHissiRecent(code: String, user: String) {
         if (busy) return
-        busy = true
+        val request = homeRequests.begin()
         toast("5chの直近7日を検索中…")
-        worker.execute {
-            val found = HissiRecentSearch.find(
+        pendingHomeWork = worker.submit {
+            val found = try {
+                HissiRecentSearch.find(
                 code, user, LocalDate.now(ZoneId.of("Asia/Tokyo"))
             ) { boardName, day, idValue ->
                 val url = HissiAdapter.resultUrl(boardName, day, idValue)
@@ -394,10 +419,12 @@ class HomeActivity : CheckerActivity() {
                     throw IOException("取得ページの形式を確認できませんでした")
                 }
                 check.posts.isNotEmpty() || check.reportedPostCount > 0
+                }
+            } catch (failure: Exception) {
+                HissiRecentSearch.Result(null, failure.message ?: "通信・解析エラー", 0)
             }
             runOnUiThread {
-                busy = false
-                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (!completeHomeWork(request)) return@runOnUiThread
                 if (found.day != null) {
                     startActivity(Intent(this, ResultActivity::class.java)
                         .putExtra(ResultActivity.EXTRA_CONNECTED_ORIGIN, finishAfterDeepLink && !AppSettings.standalone(this))
@@ -417,9 +444,9 @@ class HomeActivity : CheckerActivity() {
 
     private fun openEdgeDirect(code: String, date: String, user: String, anyDate: Boolean) {
         if (busy) return
-        busy = true
+        val request = homeRequests.begin()
         toast("エッヂのIDを検索中…")
-        worker.execute {
+        pendingHomeWork = worker.submit {
             try {
                 val url = if (anyDate) EdgeSearchLink.searchUrlAnyDate(code, user)
                     else EdgeSearchLink.searchUrl(code, date, user)
@@ -434,6 +461,7 @@ class HomeActivity : CheckerActivity() {
                 var unverified: EdgeSearchResults.Item? = null
                 var inspected = 0
                 for (item in matches) {
+                    HttpResponseReader.checkInterrupted()
                     if (anyDate) {
                         chosen = item
                         break
@@ -459,8 +487,7 @@ class HomeActivity : CheckerActivity() {
                 val ready = chosen ?: unverified
                 val noMatches = matches.isNotEmpty() && ready == null
                 runOnUiThread {
-                    busy = false
-                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (!completeHomeWork(request)) return@runOnUiThread
                     if (ready != null) {
                         startActivity(Intent(this, ResultActivity::class.java)
                             .setData(Uri.parse(ready.checkerUrl))
@@ -479,8 +506,7 @@ class HomeActivity : CheckerActivity() {
                 }
             } catch (error: Exception) {
                 runOnUiThread {
-                    busy = false
-                    if (!isFinishing && !isDestroyed) {
+                    if (completeHomeWork(request)) {
                         toast("検索に失敗しました: " +
                             (error.message ?: "通信エラー"), Toast.LENGTH_LONG)
                     }
@@ -495,8 +521,8 @@ class HomeActivity : CheckerActivity() {
             showCategories(it, boardSource)
             return
         }
-        busy = true
-        worker.execute {
+        val request = homeRequests.begin()
+        pendingHomeWork = worker.submit {
             var groups: List<BoardMenu.Category>? = null
             var origin = "保存済みの5ch公式メニュー"
             try {
@@ -528,8 +554,7 @@ class HomeActivity : CheckerActivity() {
             val ready = groups
             val label = origin
             runOnUiThread {
-                busy = false
-                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (!completeHomeWork(request)) return@runOnUiThread
                 if (ready.isNullOrEmpty()) {
                     toast("板一覧を取得できませんでした。通信環境をご確認ください。板名は直接入力できます",
                         Toast.LENGTH_LONG)
@@ -570,13 +595,12 @@ class HomeActivity : CheckerActivity() {
 
     private fun refreshBoards() {
         if (busy) return
-        busy = true
+        val request = homeRequests.begin()
         toast("5ch公式メニューを更新中…")
-        worker.execute {
+        pendingHomeWork = worker.submit {
             val latest = fetchOfficialMenu()
             runOnUiThread {
-                busy = false
-                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (!completeHomeWork(request)) return@runOnUiThread
                 if (!latest.isNullOrEmpty()) {
                     boardGroups = latest
                     boardSource = "5ch公式メニュー（更新済み）"
@@ -724,7 +748,13 @@ class HomeActivity : CheckerActivity() {
         }
     }
 
+    override fun onStop() {
+        cancelHomeWork()
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        cancelHomeWork()
         MainNavigation.unregisterHome(this)
         worker.shutdownNow()
         super.onDestroy()

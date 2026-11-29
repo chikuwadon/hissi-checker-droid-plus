@@ -129,9 +129,9 @@ internal class HistoryContent(
         restoredPosition = state?.let { it.getInt("history_position") to it.getInt("history_offset") }
         tab = if (favoritesScreen) 1 else 0
         if (!screenState.initialized) {
-            filter = HistoryFilter(state?.getString("filter_board").orEmpty(), state?.getString("filter_id").orEmpty(),
+            screenState.filter = HistoryFilter(state?.getString("filter_board").orEmpty(), state?.getString("filter_id").orEmpty(),
                 state?.getString("filter_from").orEmpty(), state?.getString("filter_to").orEmpty(), state?.getBoolean("filter_post_date") ?: false)
-            sort = state?.getInt("navigation_sort") ?: 0
+            screenState.sort = state?.getInt("navigation_sort") ?: 0
             screenState.archiveFilter = HistoryFilter(state?.getString("archive_filter_board").orEmpty(),
                 state?.getString("archive_filter_title").orEmpty(), state?.getString("archive_filter_from").orEmpty(),
                 state?.getString("archive_filter_to").orEmpty(), state?.getBoolean("archive_filter_date") ?: false)
@@ -507,14 +507,20 @@ internal class HistoryContent(
     }
 
     private fun changeHistory(action: () -> Unit) {
+        // Block old row positions immediately, not only after the database write.
+        if (isDestroyed || isFinishing) return
+        refreshing = true
+        updateSelectionUi()
         SearchHistory.runAsync {
             try {
                 action()
                 runOnUiThread { if (!isFinishing && !isDestroyed) refresh() }
             } catch (_: Exception) {
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed)
+                    if (!isFinishing && !isDestroyed) {
                         Toast.makeText(host, "履歴の更新に失敗しました", Toast.LENGTH_SHORT).show()
+                        refresh()
+                    }
                 }
             }
         }

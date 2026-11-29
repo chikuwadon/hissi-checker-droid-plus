@@ -462,6 +462,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         if (loading || disposed) return
         loading = true
         val request = ++generation
+        val sessionRevision = KyodemoCookieControl.revision()
         refresh()
         message.text = "元スレッドURLを取得中…"
         worker.execute {
@@ -470,6 +471,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
                 if (disposed || host.isFinishing || host.isDestroyed || request != generation) return@runOnUiThread
                 loading = false
                 refresh()
+                if (sessionRevision != KyodemoCookieControl.revision()) return@runOnUiThread
                 if (list.isShown && host.hasWindowFocus()) action(original)
             }
         }
@@ -569,6 +571,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
     private fun restoreSavedPage() {
         loading = true
         val request = ++generation
+        val sessionRevision = KyodemoCookieControl.revision()
         refresh()
         worker.execute {
             val saved = SavedSearchResults.readArchive(host)
@@ -576,6 +579,8 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
                 if (disposed || host.isDestroyed || host.isFinishing || request != generation) return@runOnUiThread
                 loading = false
                 if (saved != null && AppSettings.keepSearchResults(host) &&
+                    (saved.provider !in setOf(ArchiveProvider.EDGE_KYODEMO, ArchiveProvider.FIVECH_KYODEMO, ArchiveProvider.OTHER_KYODEMO) ||
+                        sessionRevision == KyodemoCookieControl.revision()) &&
                     saved.provider == state.provider && saved.query.boardCode == state.draft.boardCode) {
                     state.draft = saved.query
                     keyword.setText(saved.query.keyword)

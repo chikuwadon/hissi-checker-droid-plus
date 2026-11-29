@@ -34,7 +34,7 @@ object KyodemoCookieControl {
     @JvmStatic fun linked(context: Context): Boolean =
         AppSettings.prefs(context).getBoolean("kyodemo_linked", false) &&
             !CookieManager.getInstance().getCookie(KyodemoSession.HOME).isNullOrBlank()
-    @JvmStatic fun setLinked(context: Context, value: Boolean) {
+    @JvmStatic @Synchronized fun setLinked(context: Context, value: Boolean) {
         AppSettings.prefs(context).edit().putBoolean("kyodemo_linked", value).apply()
         generation.incrementAndGet()
     }
@@ -54,20 +54,25 @@ object KyodemoCookieControl {
     @JvmStatic @Synchronized fun clear(context: Context): Boolean {
         initialize(context)
         setLinked(context, false)
-        val manager = CookieManager.getInstance()
-        val paths = scopes.toList().sortedByDescending { it.length }
-        for (host in hosts) for (path in paths) {
-            val url = "https://" + host + path
-            for (name in cookieNames(manager.getCookie(url))) {
-                val expired = name + "=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; Path=" + path
-                manager.setCookie(url, expired)
-                manager.setCookie(url, expired + "; Domain=kyodemo.net")
-                if (host == "www.kyodemo.net") manager.setCookie(url, expired + "; Domain=www.kyodemo.net")
+        try {
+            val manager = CookieManager.getInstance()
+            val paths = scopes.toList().sortedByDescending { it.length }
+            for (host in hosts) for (path in paths) {
+                val url = "https://" + host + path
+                for (name in cookieNames(manager.getCookie(url))) {
+                    val expired = name + "=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; Path=" + path
+                    manager.setCookie(url, expired)
+                    manager.setCookie(url, expired + "; Domain=kyodemo.net")
+                    if (host == "www.kyodemo.net") manager.setCookie(url, expired + "; Domain=www.kyodemo.net")
+                }
             }
+            manager.flush()
+            return hosts.all { host -> paths.all { path ->
+                manager.getCookie("https://" + host + path).isNullOrBlank()
+            } }
+        } finally {
+            // Requests started during deletion must not repopulate the cleared jar.
+            generation.incrementAndGet()
         }
-        manager.flush()
-        return hosts.all { host -> paths.all { path ->
-            manager.getCookie("https://" + host + path).isNullOrBlank()
-        } }
     }
 }

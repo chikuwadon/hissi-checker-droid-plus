@@ -26,4 +26,16 @@ class FinalQualityAuditTest {
         assertTrue(source("KyodemoCookieControl.kt").contains("Secure; Path="))
         assertFalse(source("KyodemoCookieControl.kt").contains(".removeAllCookies("))
     }
+    @Test fun cookieRevisionGuardsRestoreAndLinkResolutionAndChangesAtDeletionEnd() {
+        val a = source("ArchiveActivity.kt")
+        val restore = a.substring(a.indexOf("private fun restoreSavedPage()"), a.indexOf("private fun displayPage("))
+        val link = a.substring(a.indexOf("private fun withOtherOriginal("), a.indexOf("private fun showCopyMenu("))
+        assertTrue(restore.contains("sessionRevision == KyodemoCookieControl.revision()"))
+        assertTrue(link.contains("if (sessionRevision != KyodemoCookieControl.revision()) return@runOnUiThread"))
+        val c = source("KyodemoCookieControl.kt")
+        assertTrue(c.contains("@Synchronized fun setLinked"))
+        assertTrue(c.substring(c.indexOf("fun clear(context")).contains("} finally {"))
+        assertTrue(c.substring(c.indexOf("} finally {", c.indexOf("fun clear(context"))).contains("generation.incrementAndGet()"))
+    }
+
 }

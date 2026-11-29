@@ -56,4 +56,44 @@ class InteractionRegressionTest {
         assertTrue(a.contains("browser.isEnabled = !loading"))
         assertTrue(a.contains("BrowserLauncher.open(host, target)"))
     }
+    @Test fun homeRequestsRejectCanceledAndSupersededCompletions() {
+        val gate = HomeRequestGate()
+        val first = gate.begin()
+        assertTrue(gate.busy)
+        gate.invalidate()
+        assertFalse(gate.busy)
+        val next = gate.begin()
+        assertFalse(gate.finish(first))
+        assertTrue(gate.busy)
+        assertTrue(gate.finish(next))
+        assertFalse(gate.busy)
+        assertFalse(gate.finish(next))
+        val last = gate.begin()
+        gate.invalidate()
+        assertFalse(gate.finish(last))
+    }
+
+    @Test fun homeWorkIsCanceledAtNavigationIntentAndStop() {
+        val home = source("HomeActivity.kt")
+        assertTrue(home.contains("pendingHomeWork?.cancel(true)"))
+        assertTrue(home.contains("if (!homeRequests.finish(request)) return false"))
+        assertTrue(home.contains("if (target != activeDestination) {\n            cancelHomeWork()"))
+        assertTrue(home.contains("super.onNewIntent(newIntent)\n        cancelHomeWork()"))
+        assertTrue(home.contains("override fun onStop() {\n        cancelHomeWork()"))
+        assertEquals(4, Regex("pendingHomeWork = worker.submit").findAll(home).count())
+        assertFalse(home.contains("busy = false"))
+    }
+
+    @Test fun historyMutationLocksRowsUntilRefreshedEvenOnFailure() {
+        val h = source("HistoryActivity.kt")
+        val start = h.indexOf("private fun changeHistory(")
+        val end = h.indexOf("private fun showHistoryFilter()", start)
+        val mutation = h.substring(start, end)
+        assertTrue(mutation.indexOf("refreshing = true") in 0 until mutation.indexOf("SearchHistory.runAsync"))
+        assertTrue(mutation.contains("履歴の更新に失敗しました"))
+        assertTrue(mutation.contains("Toast.LENGTH_SHORT).show()\n                        refresh()"))
+        assertTrue(h.contains("screenState.filter = HistoryFilter(state?.getString"))
+        assertTrue(h.contains("screenState.sort = state?.getInt"))
+    }
+
 }
