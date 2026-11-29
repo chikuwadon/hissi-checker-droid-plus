@@ -97,8 +97,8 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
     private var bottomPlacement: Boolean? = null
     private lateinit var searchHistoryButton: View
     private var boardGroups: List<BoardMenu.Category>? = null
-    private val otherMenuCache = mutableMapOf<String, KyodemoOtherBoards.Menu>()
-    private val otherSearchCache = mutableMapOf<String, KyodemoOtherBoards.SearchIndex>()
+    private val otherMenuCache = BoundedLruMap<String, KyodemoOtherBoards.Menu>(128)
+    private val otherSearchCache = BoundedLruMap<String, KyodemoOtherBoards.SearchIndex>(16)
     private var nukoBrowser: NukoBrowserFallback? = null
     private var menuRevision = -1
     private val nukoUserAgent by lazy { runCatching { android.webkit.WebSettings.getDefaultUserAgent(host) }.getOrDefault("") }
@@ -115,6 +115,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
     private lateinit var browser: TextView
     private lateinit var list: ListView
     private val adapter = ThreadsAdapter()
+    private var displayedPage: ArchivePage? = null
 
     private fun archiveButton(label: String): TextView = ThemedMenu.formButton(host, label, outlined = false)
 
@@ -276,6 +277,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         }
         root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
         list.setOnItemClickListener { _, _, position, _ ->
+            if (loading || disposed) return@setOnItemClickListener
             state.result?.items?.getOrNull(position)?.let { entry ->
                 val original = entry.originalUrl
                 val provider = state.provider
@@ -297,6 +299,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
             }
         }
         list.setOnItemLongClickListener { _, _, position, _ ->
+            if (loading || disposed) return@setOnItemLongClickListener true
             val entry = state.result?.items?.getOrNull(position)
             if (entry == null) false else {
                 showCopyMenu(entry)
@@ -462,6 +465,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         if (loading || disposed) return
         loading = true
         val request = ++generation
+        val sessionRevision = KyodemoCookieControl.revision()
         refresh()
         message.text = "元スレッドURLを取得中…"
         worker.execute {
@@ -470,13 +474,19 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
                 if (disposed || host.isFinishing || host.isDestroyed || request != generation) return@runOnUiThread
                 loading = false
                 refresh()
+                if (sessionRevision != KyodemoCookieControl.revision()) return@runOnUiThread
                 if (list.isShown && host.hasWindowFocus()) action(original)
             }
         }
     }
 
     private fun showCopyMenu(entry: ArchiveThread) {
+        val menuPage = state.result ?: return
+        val menuGeneration = generation
+        val menuProvider = state.provider
         ThemedMenu.choose(host, "操作", arrayOf("スレタイとURLをコピー", "スレタイをコピー", "URLをコピー", "検索サービスのページで開く", "お気に入りに登録"), -1) { index ->
+            if (loading || disposed || generation != menuGeneration ||
+                state.result !== menuPage || state.provider != menuProvider) return@choose
             if (index == 4) {
                 val provider = state.provider
                 val board = state.submitted?.boardName.orEmpty()
@@ -569,6 +579,8 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
     private fun restoreSavedPage() {
         loading = true
         val request = ++generation
+        val readRevision = SavedSearchResults.readRevision(archive = true)
+        val sessionRevision = KyodemoCookieControl.revision()
         refresh()
         worker.execute {
             val saved = SavedSearchResults.readArchive(host)
@@ -576,24 +588,27 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
                 if (disposed || host.isDestroyed || host.isFinishing || request != generation) return@runOnUiThread
                 loading = false
                 if (saved != null && AppSettings.keepSearchResults(host) &&
+                    SavedSearchResults.canPublishRead(host, archive = true, revision = readRevision) &&
+                    (saved.provider !in setOf(ArchiveProvider.EDGE_KYODEMO, ArchiveProvider.FIVECH_KYODEMO, ArchiveProvider.OTHER_KYODEMO) ||
+                        sessionRevision == KyodemoCookieControl.revision()) &&
                     saved.provider == state.provider && saved.query.boardCode == state.draft.boardCode) {
                     state.draft = saved.query
                     keyword.setText(saved.query.keyword)
                     state.pages.put(saved.provider, saved.query, saved.page)
-                    displayPage(saved.query, ArchivePageCache.Cached(saved.page))
+                    displayPage(saved.query, ArchivePageCache.Cached(saved.page), persist = false)
                 } else refresh()
             }
         }
     }
 
-    private fun displayPage(query: ArchiveQuery, cached: ArchivePageCache.Cached) {
+    private fun displayPage(query: ArchiveQuery, cached: ArchivePageCache.Cached, persist: Boolean = true) {
         state.result = cached.result
         cached.result.form?.let { state.form = it }
         state.submitted = query
         state.message = ""
         refresh()
         restorePosition(cached.position)
-        SavedSearchResults.saveArchive(host, state.provider, query, cached.result)
+        if (persist) SavedSearchResults.saveArchive(host, state.provider, query, cached.result)
     }
 
     private fun readBoardGroups(): List<BoardMenu.Category> {
@@ -1420,7 +1435,11 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         pageJump.alpha = if (pageJump.isEnabled) 1f else 0.55f
         previous.alpha = if (previous.isEnabled) 1f else 0.45f
         next.alpha = if (next.isEnabled) 1f else 0.45f
-        adapter.notifyDataSetChanged()
+        // Progress/error text and button state alone do not change the rows.
+        if (displayedPage !== page) {
+            displayedPage = page
+            adapter.notifyDataSetChanged()
+        }
     }
 
     fun dispose() {
@@ -1434,6 +1453,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
     }
 
     private inner class ThreadsAdapter : BaseAdapter() {
+        private val metadataCache = BoundedLruMap<ArchiveThread, CharSequence>(64)
         override fun getCount() = state.result?.items?.size ?: 0
         override fun getItem(position: Int) = state.result!!.items[position]
         override fun getItemId(position: Int) = position.toLong()
@@ -1456,13 +1476,15 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
             }
             (row.getChildAt(1) as TextView).apply {
                 textSize = 12f * scale
-                val metadata = ArchiveExternalSearch.metadata(entry)
-                val numberStart = metadata.indexOf("レス: ") + "レス: ".length
-                text = android.text.SpannableString(metadata).apply {
-                    val end = numberStart + entry.replies.toString().length
-                    if (numberStart >= "レス: ".length && end <= length) {
-                        setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), numberStart, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                        setSpan(android.text.style.ForegroundColorSpan(host.getColor(R.color.accent)), numberStart, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                text = metadataCache.getOrPut(entry) {
+                    val metadata = ArchiveExternalSearch.metadata(entry)
+                    val numberStart = metadata.indexOf("レス: ") + "レス: ".length
+                    android.text.SpannableString(metadata).apply {
+                        val end = numberStart + entry.replies.toString().length
+                        if (numberStart >= "レス: ".length && end <= length) {
+                            setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), numberStart, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            setSpan(android.text.style.ForegroundColorSpan(host.getColor(R.color.accent)), numberStart, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        }
                     }
                 }
             }

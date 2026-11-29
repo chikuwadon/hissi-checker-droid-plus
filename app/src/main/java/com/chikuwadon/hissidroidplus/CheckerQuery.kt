@@ -22,6 +22,8 @@ class CheckerQuery private constructor(
     enum class Site { HISSI, EDGE }
 
     companion object {
+        private const val MAX_SHARED_LENGTH = 256 * 1024
+        private const val MAX_URL_LENGTH = 8192
         private val BOARD = Pattern.compile("[A-Za-z0-9_]{1,60}")
         private val HISSI_PATH = Pattern.compile("^/read\\.php/([A-Za-z0-9_]+)/[^?#]*\\.html$")
         private val SHARED_BOARD = Pattern.compile("(?:read\\.cgi|read\\.php)/([A-Za-z0-9_]+)/")
@@ -36,7 +38,7 @@ class CheckerQuery private constructor(
                 throw IllegalArgumentException("板名が不正です")
             }
             checkDate(date)
-            if (id == null || id.trim().isEmpty()) throw IllegalArgumentException("IDが不正です")
+            if (id == null || id.length > 256 || id.any { it.isISOControl() } || id.trim().isEmpty()) throw IllegalArgumentException("IDが不正です")
             val cleaned = id.trim().replaceFirst(Regex("(?i)^ID\\s*[:：]\\s*"), "").trim()
             if (cleaned.length > 80 || cleaned.isEmpty()) throw IllegalArgumentException("IDが不正です")
             return CheckerQuery(Site.HISSI, board, cleaned, date!!, "", "")
@@ -49,7 +51,7 @@ class CheckerQuery private constructor(
                 throw IllegalArgumentException("エッヂの板名が不正です")
             }
             checkDate(date)
-            if (id == null) throw IllegalArgumentException("エッヂのIDが不正です")
+            if (id == null || id.length > 256 || id.any { it.isISOControl() }) throw IllegalArgumentException("エッヂのIDが不正です")
             val cleaned = id.trim().replaceFirst(Regex("(?i)^ID\\s*[:：]\\s*"), "").trim()
             if (!cleaned.matches(Regex("[A-Za-z0-9+./_-]{1,64}"))) {
                 throw IllegalArgumentException("エッヂのIDが不正です")
@@ -63,7 +65,9 @@ class CheckerQuery private constructor(
         @JvmStatic
         fun parseUrl(input: String?): CheckerQuery {
             if (input == null) throw IllegalArgumentException("URLがありません")
+            require(input.length <= MAX_SHARED_LENGTH) { "共有データが長すぎます" }
             val url = findUrl(input)
+            require(url.length <= MAX_URL_LENGTH) { "URLが長すぎます" }
             val uri = try { URI.create(url) }
                 catch (error: Exception) { throw IllegalArgumentException("URLが不正です", error) }
             val host = uri.host
@@ -76,6 +80,7 @@ class CheckerQuery private constructor(
             ) {
                 val matched = HISSI_PATH.matcher(path)
                 if (!matched.matches()) throw IllegalArgumentException("hissi.orgの結果URLを指定してください")
+                require(BOARD.matcher(matched.group(1)).matches()) { "板名が不正です" }
                 return CheckerQuery(Site.HISSI, matched.group(1), "", "", "", url)
             }
             if ((host.equals("kyodemo.net", true) || host.equals("www.kyodemo.net", true)) &&
@@ -84,6 +89,8 @@ class CheckerQuery private constructor(
                 val matched = EDGE_PATH.matcher(path)
                 if (!matched.matches()) throw IllegalArgumentException("エッヂ用のURLではありません")
                 val name = matched.group(1)
+                require(BOARD.matcher(name).matches()) { "板名が不正です" }
+                validateCheckerArguments(uri.rawQuery)
                 val bs = arg(uri.rawQuery, "bs")
                 val search = arg(uri.rawQuery, "k")
                 if (bs == "hi" && search != null &&
@@ -115,7 +122,7 @@ class CheckerQuery private constructor(
         /** Identify the originating service by the true host, not a board name. */
         @JvmStatic
         fun sourceFromThreadUrl(input: String?): Site? {
-            if (input == null) return null
+            if (input == null || input.length > MAX_URL_LENGTH) return null
             return try {
                 val uri = URI.create(input.replace(Regex("[.,。]+$"), ""))
                 if (!uri.scheme.equals("http", true) && !uri.scheme.equals("https", true)) return null
@@ -129,7 +136,8 @@ class CheckerQuery private constructor(
                     path.matches(Regex("^/sdemo/r/e_e_[A-Za-z0-9_]+/[0-9]{10,20}(?:/.*)?$"))
                 ) return Site.EDGE
                 val lower = host.lowercase(Locale.ROOT)
-                if ((lower == "5ch.net" || lower.endsWith(".5ch.net") ||
+                if ((lower == "5ch.io" || lower.endsWith(".5ch.io") ||
+                    lower == "5ch.net" || lower.endsWith(".5ch.net") ||
                     lower == "2ch.net" || lower.endsWith(".2ch.net") ||
                     lower == "bbspink.com" || lower.endsWith(".bbspink.com")) &&
                     path.matches(Regex("^/test/read\\.cgi/[A-Za-z0-9_]+/[0-9]{10,20}(?:/.*)?$"))
@@ -160,6 +168,7 @@ class CheckerQuery private constructor(
         fun fromExternalPayload(
             data: String?, shared: String?, board: String?, date: String?, id: String?
         ): CheckerQuery {
+            require((data?.length ?: 0) <= MAX_SHARED_LENGTH && (shared?.length ?: 0) <= MAX_SHARED_LENGTH) { "共有データが長すぎます" }
             if (!data.isNullOrBlank()) {
                 return when (sourceFromThreadUrl(data.trim())) {
                     Site.EDGE -> edgeSearch(board, date, id)
@@ -180,6 +189,7 @@ class CheckerQuery private constructor(
         @JvmStatic
         fun fromSharedText(shared: String?): CheckerQuery {
             if (shared.isNullOrEmpty()) throw IllegalArgumentException("共有データがありません")
+            require(shared.length <= MAX_SHARED_LENGTH) { "共有データが長すぎます" }
             if (shared.contains("kyodemo.net/sdemo/b/") || shared.contains("hissi.org/read.php/")) {
                 return parseUrl(shared)
             }
@@ -204,6 +214,20 @@ class CheckerQuery private constructor(
             val matcher = URL.matcher(shared.replace("&amp;", "&"))
             if (!matcher.find()) throw IllegalArgumentException("URLが見つかりません")
             return matcher.group().replace(Regex("[.,。]+$"), "")
+        }
+
+        // Reject ambiguous repeated checker parameters before choosing either URL form.
+        private fun validateCheckerArguments(query: String?) {
+            val known = setOf("bs", "k", "hi", "key", "date", "c")
+            val seen = HashSet<String>()
+            for (segment in query.orEmpty().split('&')) {
+                val name = URLDecoder.decode(segment.substringBefore('='), StandardCharsets.UTF_8.name())
+                if (name in known) {
+                    require(seen.add(name)) { "検索条件が重複しています" }
+                    // The parser deliberately accepts only literal parameter names.
+                    require(name == segment.substringBefore('=')) { "検索条件名が不正です" }
+                }
+            }
         }
 
         private fun arg(query: String?, name: String): String? {

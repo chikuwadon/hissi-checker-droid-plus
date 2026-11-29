@@ -95,8 +95,11 @@ object KyodemoOtherBoards {
         require(maxMenus > 0 && maxMillis > 0)
         data class Node(val code: String, val parents: List<String>, val menu: Menu?)
         val pending = java.util.ArrayDeque<Node>()
-        val seen = HashSet<String>()
-        seen.addAll(ancestors)
+        // Reserve a category at enqueue time, not at dequeue time: shared child
+        // links cannot grow the pending queue with repeated nodes.
+        val scheduled = HashSet<String>()
+        scheduled.addAll(ancestors)
+        scheduled.add(root)
         val entries = LinkedHashMap<String, SearchEntry>()
         pending.add(Node(root, ancestors, initial))
         val start = System.nanoTime()
@@ -109,7 +112,6 @@ object KyodemoOtherBoards {
                 break
             }
             val node = pending.removeFirst()
-            if (!seen.add(node.code)) continue
             val menu = node.menu ?: try {
                 requests++
                 loader(node.code)
@@ -123,10 +125,10 @@ object KyodemoOtherBoards {
                     node.parents + node.code, false))
             }
             for (category in menu.categories) {
-                if (!category.code.startsWith(service.root) || category.code in seen) continue
-                entries.putIfAbsent("k:" + category.code, SearchEntry(category.code, category.label,
-                    node.parents + node.code, true))
-                pending.add(Node(category.code, node.parents + node.code, null))
+                if (!category.code.startsWith(service.root) || !scheduled.add(category.code)) continue
+                val path = node.parents + node.code
+                entries.putIfAbsent("k:" + category.code, SearchEntry(category.code, category.label, path, true))
+                pending.add(Node(category.code, path, null))
             }
         }
         return SearchIndex(entries.values.toList(), complete)

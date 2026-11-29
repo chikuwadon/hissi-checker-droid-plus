@@ -10,7 +10,7 @@ import java.net.SocketTimeoutException
 object HissiRetryPolicy {
     @JvmStatic
     fun shouldRetry(url: String?, failure: IOException): Boolean {
-        if (url == null || !url.startsWith("http://hissi.org/read.php/")) return false
+        if (Thread.currentThread().isInterrupted || url == null || !url.startsWith("http://hissi.org/read.php/")) return false
         var cause: Throwable? = failure
         while (cause != null) {
             if (cause is SocketTimeoutException ||

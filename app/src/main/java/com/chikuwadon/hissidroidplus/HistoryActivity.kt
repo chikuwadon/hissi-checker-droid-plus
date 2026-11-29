@@ -129,14 +129,15 @@ internal class HistoryContent(
         restoredPosition = state?.let { it.getInt("history_position") to it.getInt("history_offset") }
         tab = if (favoritesScreen) 1 else 0
         if (!screenState.initialized) {
-            filter = HistoryFilter(state?.getString("filter_board").orEmpty(), state?.getString("filter_id").orEmpty(),
+            screenState.filter = HistoryFilter(state?.getString("filter_board").orEmpty(), state?.getString("filter_id").orEmpty(),
                 state?.getString("filter_from").orEmpty(), state?.getString("filter_to").orEmpty(), state?.getBoolean("filter_post_date") ?: false)
-            sort = state?.getInt("navigation_sort") ?: 0
+            screenState.sort = state?.getInt("navigation_sort") ?: 0
             screenState.archiveFilter = HistoryFilter(state?.getString("archive_filter_board").orEmpty(),
                 state?.getString("archive_filter_title").orEmpty(), state?.getString("archive_filter_from").orEmpty(),
                 state?.getString("archive_filter_to").orEmpty(), state?.getBoolean("archive_filter_date") ?: false)
             screenState.archiveSort = state?.getInt("archive_sort") ?: 0
-            screenState.archive = state?.getBoolean("archive_mode") ?: false
+            val persistedMode = AppSettings.historyArchiveMode(host, favoritesScreen)
+            screenState.archive = state?.getBoolean("archive_mode", persistedMode) ?: persistedMode
             screenState.initialized = true
         }
         val root = LinearLayout(host).apply {
@@ -157,12 +158,24 @@ internal class HistoryContent(
         back.setOnClickListener { if (!handleBack()) host.finish() }
         TouchFeedback.foreground(back, 10)
         toolbarTitle = AppBar.title(host, collectionName(), false).apply {
-            setAutoSizeTextTypeUniformWithConfiguration(11, 20, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            // SingleLine enables horizontal scrolling by default. Disable it so
+            // native auto-size measures against the actual remaining toolbar width.
+            isSingleLine = true
+            setHorizontallyScrolling(false)
+            maxLines = 1
+            ellipsize = null
+            setAutoSizeTextTypeUniformWithConfiguration(6, 20, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }
-        toolbar.addView(toolbarTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        toolbar.addView(toolbarTitle, LinearLayout.LayoutParams(0, dp(48), 1f))
         sortLabel = text("新しい順 ▾", 13, getColor(R.color.accent)).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(8), 0, dp(8), 0)
+            isSingleLine = true
+            setHorizontallyScrolling(false)
+            maxLines = 1
+            ellipsize = null
+            maxWidth = dp(104)
+            setPadding(dp(4), 0, dp(4), 0)
+            setAutoSizeTextTypeUniformWithConfiguration(8, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }
         toolbar.addView(sortLabel, LinearLayout.LayoutParams(-2, dp(48)))
         TouchFeedback.foreground(sortLabel)
@@ -177,6 +190,7 @@ internal class HistoryContent(
         switchButton.setOnClickListener {
             if (refreshing || selection || pendingFavorites.isNotEmpty()) return@setOnClickListener
             screenState.archive = !screenState.archive
+            AppSettings.setHistoryArchiveMode(host, favoritesScreen, screenState.archive)
             chosen.clear()
             rows.clear()
             favoriteUrls.clear()
@@ -493,14 +507,20 @@ internal class HistoryContent(
     }
 
     private fun changeHistory(action: () -> Unit) {
+        // Block old row positions immediately, not only after the database write.
+        if (isDestroyed || isFinishing) return
+        refreshing = true
+        updateSelectionUi()
         SearchHistory.runAsync {
             try {
                 action()
                 runOnUiThread { if (!isFinishing && !isDestroyed) refresh() }
             } catch (_: Exception) {
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed)
+                    if (!isFinishing && !isDestroyed) {
                         Toast.makeText(host, "履歴の更新に失敗しました", Toast.LENGTH_SHORT).show()
+                        refresh()
+                    }
                 }
             }
         }
@@ -624,6 +644,7 @@ internal class HistoryContent(
     )
 
     private inner class EntriesAdapter : BaseAdapter() {
+        private val detailCache = BoundedLruMap<SearchHistory.Entry, CharSequence>(128)
         override fun getCount(): Int = rows.size
         override fun getItem(position: Int): Any = rows[position]
         override fun getItemId(position: Int): Long = position.toLong()
@@ -681,13 +702,16 @@ internal class HistoryContent(
                 if (checked) R.color.accent else R.color.text_secondary
             ))
             holder.title.text = entry.title()
-            holder.detail.text = android.text.SpannableString(entry.detail()).apply {
-                if (!entry.isArchive && entry.displayId().isNotEmpty()) {
-                    val start = indexOf("  ID:").takeIf { it >= 0 }?.plus(5) ?: -1
-                    val end = start + entry.displayId().length
-                    if (start >= 0 && end <= length) {
-                        setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                        setSpan(android.text.style.ForegroundColorSpan(getColor(R.color.accent)), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            holder.detail.text = detailCache.getOrPut(entry) {
+                android.text.SpannableString(entry.detail()).apply {
+                    val displayId = if (entry.isArchive) "" else entry.displayId()
+                    if (displayId.isNotEmpty()) {
+                        val start = indexOf("  ID:").takeIf { it >= 0 }?.plus(5) ?: -1
+                        val end = start + displayId.length
+                        if (start >= 0 && end <= length) {
+                            setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            setSpan(android.text.style.ForegroundColorSpan(getColor(R.color.accent)), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        }
                     }
                 }
             }

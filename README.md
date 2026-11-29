@@ -4,8 +4,8 @@
 
 **Hissi Checker Droid Plus**
 
-[![Latest Release](https://img.shields.io/badge/Release-v1.2.0-0D9488?style=flat-square)](https://github.com/chikuwadon/hissi-checker-droid-plus/releases/tag/v1.2.0)
-[![Download APK](https://img.shields.io/badge/Download-APK-0D9488?style=flat-square)](https://github.com/chikuwadon/hissi-checker-droid-plus/releases/download/v1.2.0/HissiCheckerDroidPlus-v1.2.0.apk)
+[![Latest Release](https://img.shields.io/badge/Release-v1.2.1-0D9488?style=flat-square)](https://github.com/chikuwadon/hissi-checker-droid-plus/releases/tag/v1.2.1)
+[![Download APK](https://img.shields.io/badge/Download-APK-0D9488?style=flat-square)](https://github.com/chikuwadon/hissi-checker-droid-plus/releases/download/v1.2.1/HissiCheckerDroidPlus-v1.2.1.apk)
 
 </div>
 
@@ -73,7 +73,7 @@
 | ぬこ / 5ch | 全板・板指定、完全一致、外部板も検索 |
 | Kyodemo / その他の掲示板 | まちBBS、ふたばちゃんねる、したらば、おーぷん2ch、いつもch、やる夫、JPNKN、ぷにぷに、オルグ、その他の板指定検索 |
 
-結果のアプリ内表示、ページ移動・ページ指定、長押しコピー、検索サービスのページを開く操作、外部ブラウザに対応します。その他の掲示板では元スレッドURLを確認できる場合に元の掲示板を開きます。詳細条件・外部ブラウザの右側の「Aa」から検索結果の文字サイズを70～160%（5%単位、初期値100%）でリアルタイム調整でき、再起動後も保持します。検索キーワード履歴は個別または一括削除できます。サイト側の取得上限や検索対象に依存するため、全期間・全スレッドの取得を保証するものではありません。
+結果のアプリ内表示、ページ移動・ページ指定（最大24ページのセッション内キャッシュ）、長押しコピー、検索サービスのページを開く操作、外部ブラウザに対応します。その他の掲示板では元スレッドURLを確認できる場合に元の掲示板を開きます。詳細条件・外部ブラウザの右側の「Aa」から検索結果の文字サイズを70～160%（5%単位、初期値100%）でリアルタイム調整でき、再起動後も保持します。検索キーワード履歴は個別または一括削除できます。サイト側の取得上限や検索対象に依存するため、全期間・全スレッドの取得を保証するものではありません。
 
 ### 検索結果の保持
 
@@ -85,7 +85,7 @@ ID検索履歴の保存件数は初期値100件で、設定から100～10,000件
 
 検索結果のお気に入りは履歴と別に管理されるため、履歴を削除しても残ります。5chの板のお気に入りも利用できます。
 
-履歴とお気に入りのヘッダーにある切替ボタンでIDと過去ログを切り替えられます。過去ログ履歴には検索結果から開いたスレッドを記録します。過去ログのお気に入りは履歴の星または検索結果の長押しから登録できます。
+履歴とお気に入りのヘッダーにある切替ボタンでIDと過去ログを切り替えられます。各画面で最後に選択した種類は再起動後も個別に保持します。過去ログ履歴には検索結果から開いたスレッドを記録します。過去ログのお気に入りは履歴の星または検索結果の長押しから登録できます。
 
 設定の履歴管理でID履歴・過去ログ履歴の保存件数を個別に指定できます。お気に入りには保存上限を適用しません。過去ログ履歴・お気に入りでは日付、レス数、掲示板 / 板を表示し、レス数順にも並べ替えられます。
 
@@ -133,7 +133,7 @@ JPNKN・オルグ・ぷにぷにが利用できない場合、設定の「Kyodem
 ## 動作環境
 
 - Android 8.0以降
-- 最新正式版：v1.2.0
+- 最新正式版：v1.2.1
 - アプリID：`com.chikuwadon.hissidroidplus`
 
 ## 利用上の注意
@@ -146,7 +146,7 @@ JPNKN・オルグ・ぷにぷにが利用できない場合、設定の「Kyodem
 
 ## 開発
 
-アプリ本体のソースコードはKotlinへの移行を完了しています（単体テストの一部はJava）。ソースからビルドする場合は、JDK 17、Android SDK 37.0（compileSdk 37、targetSdk 36）、Android Gradle Plugin 9.5.1、Gradle 9.9.2が必要です（Gradle Wrapperは同梱していません）。
+アプリ本体・単体テストのソースコードはKotlinに統一しています。ソースからビルドする場合は、JDK 17、Android SDK 37.0（compileSdk 37、targetSdk 36）、Android Gradle Plugin 9.5.1、Gradle 9.9.3が必要です（Gradle Wrapperは同梱していません）。
 
 ```bash
 gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug

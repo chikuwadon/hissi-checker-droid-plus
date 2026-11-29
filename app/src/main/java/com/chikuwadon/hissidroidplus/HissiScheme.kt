@@ -20,6 +20,7 @@ class HissiScheme private constructor(
     companion object {
         @JvmStatic
         fun parse(value: String?): HissiScheme {
+            require(value == null || value.length <= 8192) { "hissiリンクが長すぎます" }
             val uri = try {
                 URI.create(value ?: throw IllegalArgumentException("リンクがありません"))
             } catch (e: IllegalArgumentException) {

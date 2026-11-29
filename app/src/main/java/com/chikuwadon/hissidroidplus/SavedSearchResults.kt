@@ -19,6 +19,14 @@ object SavedSearchResults {
     private fun file(context: Context, name: String) = AtomicFile(File(context.noBackupFilesDir, name))
     fun hasId(context: Context) = AppSettings.keepSearchResults(context) && file(context, ID).baseFile.isFile
     fun hasArchive(context: Context) = AppSettings.keepSearchResults(context) && file(context, ARCHIVE).baseFile.isFile
+    // UI publication must check the same generation that existed before the
+    // background read, including time spent decoding and waiting on the UI queue.
+    fun readRevision(archive: Boolean): Long = synchronized(lock) {
+        if (archive) archiveGeneration else idGeneration
+    }
+    fun canPublishRead(context: Context, archive: Boolean, revision: Long): Boolean =
+        synchronized(lock) { isCurrent(context, if (archive) ARCHIVE else ID, revision) }
+
     fun clearAll(context: Context) = synchronized(lock) {
         idGeneration++
         archiveGeneration++
@@ -29,12 +37,18 @@ object SavedSearchResults {
         archiveGeneration++
         file(context, ARCHIVE).delete()
     }
+    // Called while holding lock; reject superseded work before expensive encoding as well as before writing.
+    private fun isCurrent(context: Context, name: String, generation: Long): Boolean =
+        AppSettings.keepSearchResults(context) &&
+            generation == (if (name == ID) idGeneration else archiveGeneration)
+
     private fun write(context: Context, name: String, generation: Long, encode: () -> JSONObject) {
         val app = context.applicationContext
         worker.execute {
+            if (!synchronized(lock) { isCurrent(app, name, generation) }) return@execute
             val bytes = runCatching { encode().put("version", 1).toString().toByteArray(Charsets.UTF_8) }.getOrNull()
             synchronized(lock) {
-                if (!AppSettings.keepSearchResults(app) || generation != (if (name == ID) idGeneration else archiveGeneration)) return@synchronized
+                if (!isCurrent(app, name, generation)) return@synchronized
                 val target = file(app, name)
                 if (bytes == null || bytes.size > LIMIT) { target.delete(); return@synchronized }
                 var stream: java.io.FileOutputStream? = null
@@ -49,14 +63,18 @@ object SavedSearchResults {
             }
         }
     }
-    private fun read(context: Context, name: String): JSONObject? = synchronized(lock) {
-        if (!AppSettings.keepSearchResults(context)) return@synchronized null
-        val target = file(context, name)
-        runCatching {
-            target.openRead().use { input ->
-                val bytes = HttpResponseReader.read(input, LIMIT, -1)
-                JSONObject(String(bytes, Charsets.UTF_8)).takeIf { it.getInt("version") == 1 }
-            }
+    private fun read(context: Context, name: String): JSONObject? {
+        val bytes = synchronized(lock) {
+            if (!AppSettings.keepSearchResults(context)) return null
+            runCatching {
+                file(context, name).openRead().use { input ->
+                    HttpResponseReader.read(input, LIMIT, -1)
+                }
+            }.getOrNull()
+        } ?: return null
+        // Parsing can be costly for a large result; never hold the file lock during it.
+        return runCatching {
+            JSONObject(String(bytes, Charsets.UTF_8)).takeIf { it.getInt("version") == 1 }
         }.getOrNull()
     }
     fun saveId(context: Context, snapshot: ResultScreenState.Snapshot) {

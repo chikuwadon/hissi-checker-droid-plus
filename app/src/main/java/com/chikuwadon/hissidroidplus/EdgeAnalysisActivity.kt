@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
@@ -146,21 +145,22 @@ class EdgeAnalysisActivity : CheckerActivity() {
             javaScriptEnabled = true
             allowFileAccess = false
             allowContentAccess = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            safeBrowsingEnabled = true
+            javaScriptCanOpenWindowsAutomatically = false
+            setSupportMultipleWindows(false)
             domStorageEnabled = true
             cacheMode = WebSettings.LOAD_NO_CACHE
             loadsImagesAutomatically = false
             blockNetworkImage = true
         }
         CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(siteWeb, false)
         siteWeb.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(
                 view: WebView, request: WebResourceRequest
             ): Boolean {
-                val requested: Uri = request.url
-                val host = requested.host
-                return !requested.scheme.equals("https", ignoreCase = true) ||
-                    !(host.equals("www.kyodemo.net", ignoreCase = true) ||
-                        host.equals("kyodemo.net", ignoreCase = true))
+                return !ExternalUrlPolicy.isCheckerWebOrigin(request.url.toString())
             }
 
             override fun onReceivedHttpError(
@@ -182,6 +182,8 @@ class EdgeAnalysisActivity : CheckerActivity() {
             }
 
             override fun onPageFinished(view: WebView, at: String) {
+                if (web !== view || !ExternalUrlPolicy.isCheckerWebOrigin(at) ||
+                    !ExternalUrlPolicy.isCheckerWebOrigin(view.url)) return
                 loaded = true
                 inspectPage()
             }
@@ -199,14 +201,16 @@ class EdgeAnalysisActivity : CheckerActivity() {
 
     private fun inspectPage() {
         val currentWeb = web ?: return
-        if (isFinishing || isDestroyed || parsingPage) return
+        if (isFinishing || isDestroyed || parsingPage ||
+            !ExternalUrlPolicy.isCheckerWebOrigin(currentWeb.url)) return
         parsingPage = true
         val requestedCycle = cycle
         currentWeb.evaluateJavascript(
-            "(function(){return document.documentElement.outerHTML})()"
+            "(function(){var h=document.documentElement.outerHTML;return h.length<=4194304?h:null;})()"
         ) { json ->
             if (json == null || json == "null" || json.length > 12 * 1024 * 1024 ||
-                isFinishing || isDestroyed
+                isFinishing || isDestroyed || web !== currentWeb ||
+                !ExternalUrlPolicy.isCheckerWebOrigin(currentWeb.url)
             ) {
                 parsingPage = false
                 return@evaluateJavascript
@@ -219,6 +223,9 @@ class EdgeAnalysisActivity : CheckerActivity() {
                         runOnUiThread {
                             parsingPage = false
                             if (isFinishing || isDestroyed || requestedCycle != cycle) {
+                                return@runOnUiThread
+                            }
+                            if (web !== currentWeb || !ExternalUrlPolicy.isCheckerWebOrigin(currentWeb.url)) {
                                 return@runOnUiThread
                             }
                             if (analysis.hasResult()) {
@@ -389,7 +396,8 @@ class EdgeAnalysisActivity : CheckerActivity() {
 
     private fun startSiteAnalysis() {
         val currentWeb = web ?: return
-        if (!loaded || started || refreshInProgress) return
+        if (!loaded || started || refreshInProgress ||
+            !ExternalUrlPolicy.isCheckerWebOrigin(currentWeb.url)) return
         started = true
         refreshNeeded = false
         runButton.text = "分析を実行中…"
@@ -405,8 +413,8 @@ class EdgeAnalysisActivity : CheckerActivity() {
             "a.click();return 'clicked';" +
             "})()"
         currentWeb.evaluateJavascript(script) { value ->
-            if (isFinishing || isDestroyed) return@evaluateJavascript
-            if (value?.contains("clicked") == true) {
+            if (isFinishing || isDestroyed || web !== currentWeb) return@evaluateJavascript
+            if (ExternalUrlPolicy.isCheckerWebOrigin(currentWeb.url) && value == "\"clicked\"") {
                 cycle++
                 val mark = cycle
                 // Read the DOM while the site processes its async analysis.

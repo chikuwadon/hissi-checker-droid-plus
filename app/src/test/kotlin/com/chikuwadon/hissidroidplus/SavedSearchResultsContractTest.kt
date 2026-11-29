@@ -1,0 +1,57 @@
+package com.chikuwadon.hissidroidplus
+import org.junit.Test
+import org.junit.Assert.*
+import java.nio.file.*
+import java.nio.charset.StandardCharsets
+class SavedSearchResultsContractTest {
+    private fun source(f: String): String {
+        return Files.readString(Paths.get("src/main/java/com/chikuwadon/hissidroidplus/" + f), StandardCharsets.UTF_8)
+    }
+    @Test fun snapshotsArePrivateBoundedAndDefaultOn() {
+        val s =  source("SavedSearchResults.kt")
+        assertTrue(s.contains("context.noBackupFilesDir"))
+        assertTrue(s.contains("AtomicFile"))
+        assertTrue(s.contains("8 * 1024 * 1024"))
+        assertTrue(s.contains("idGeneration++"))
+        assertTrue(s.contains("archiveGeneration++"))
+        assertTrue(source("AppSettings.kt").contains("getBoolean(KEEP_SEARCH_RESULTS, true)"))
+        assertTrue(source("AppSettings.kt").contains("if (!enabled) SavedSearchResults.clearAll(context)"))
+        assertTrue(source("SettingsActivity.kt").contains("検索結果を保持"))
+    }
+    @Test fun navigationRestoresWithoutNewSearch() {
+        assertTrue(source("ResultActivity.kt").contains("SavedSearchResults.readId(this)"))
+        assertTrue(source("ResultActivity.kt").contains("SavedSearchResults.saveId(this"))
+        assertTrue(source("MainNavigation.kt").contains("SavedSearchResults.hasId(a)"))
+        assertTrue(source("MainNavigation.kt").contains("consumeRestoreToken"))
+        assertTrue(source("ArchiveActivity.kt").contains("SavedSearchResults.readArchive(host)"))
+        assertTrue(source("ArchiveActivity.kt").contains("SavedSearchResults.saveArchive(host"))
+    }
+    @Test fun obsoleteWritesAreSkippedAndRestorationDoesNotRewriteSnapshots() {
+        val s = source("SavedSearchResults.kt")
+        val encode = s.indexOf("val bytes = runCatching { encode()")
+        assertTrue(s.indexOf("if (!synchronized(lock) { isCurrent(app, name, generation) }) return@execute") in 0 until encode)
+        assertTrue(s.indexOf("if (!isCurrent(app, name, generation)) return@synchronized", encode) > encode)
+        val read = s.indexOf("private fun read(")
+        val unlock = s.indexOf("} ?: return null", read)
+        assertTrue(unlock > read && s.indexOf("JSONObject(String(bytes, Charsets.UTF_8))", unlock) > unlock)
+        val archive = source("ArchiveActivity.kt")
+        assertTrue(archive.contains("displayPage(saved.query, ArchivePageCache.Cached(saved.page), persist = false)"))
+        assertTrue(archive.contains("if (persist) SavedSearchResults.saveArchive"))
+    }
+
+    @Test fun bothRestorationPathsRejectReadInvalidatedBeforeUiPublication() {
+        val store = source("SavedSearchResults.kt")
+        assertTrue(store.contains("fun readRevision(archive: Boolean): Long = synchronized(lock)"))
+        assertTrue(store.contains("if (archive) archiveGeneration else idGeneration"))
+        assertTrue(store.contains("synchronized(lock) { isCurrent(context, if (archive) ARCHIVE else ID, revision) }"))
+        val result = source("ResultActivity.kt")
+        val idRead = result.indexOf("SavedSearchResults.readId(this)")
+        assertTrue(result.indexOf("SavedSearchResults.readRevision(archive = false)") in 0 until idRead)
+        assertTrue(result.indexOf("SavedSearchResults.canPublishRead(this, archive = false, revision = readRevision)", idRead) > idRead)
+        val archive = source("ArchiveActivity.kt")
+        val archiveRead = archive.indexOf("SavedSearchResults.readArchive(host)")
+        assertTrue(archive.indexOf("SavedSearchResults.readRevision(archive = true)") in 0 until archiveRead)
+        assertTrue(archive.indexOf("SavedSearchResults.canPublishRead(host, archive = true, revision = readRevision)", archiveRead) > archiveRead)
+    }
+
+}

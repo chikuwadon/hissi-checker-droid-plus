@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   java-kotlin:
-    name: Analyze Java and Kotlin (manual Gradle 9.9)
+    name: Analyze Java and Kotlin (manual Gradle 9.9.3)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -30,7 +30,7 @@ jobs:
           packages: ''
       - uses: gradle/actions/setup-gradle@v6.4.1
         with:
-          gradle-version: '9.9.2'
+          gradle-version: '9.9.3'
       - name: Install Android SDK
         shell: bash
         run: |
@@ -44,7 +44,7 @@ jobs:
         with:
           languages: java-kotlin
           build-mode: manual
-      - name: Compile Kotlin app and Java unit tests
+      - name: Compile Kotlin app and unit tests
         shell: bash
         run: bash tools/gradle-retry.sh --no-daemon --no-build-cache --rerun-tasks :app:assembleDebug :app:testDebugUnitTest
       - name: Analyze compiled Kotlin and Java source

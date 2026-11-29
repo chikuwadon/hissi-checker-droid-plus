@@ -86,6 +86,17 @@ object AppSettings {
         prefs(context).edit().putBoolean(TAB_ANIMATIONS, enabled).apply()
     }
 
+    // History and favorites remember their own ID/archive collection independently.
+    internal fun historyArchiveModeKey(favoritesScreen: Boolean): String =
+        if (favoritesScreen) "favorites_archive_mode" else "history_archive_mode"
+
+    fun historyArchiveMode(context: Context, favoritesScreen: Boolean): Boolean =
+        prefs(context).getBoolean(historyArchiveModeKey(favoritesScreen), false)
+
+    fun setHistoryArchiveMode(context: Context, favoritesScreen: Boolean, archive: Boolean) {
+        prefs(context).edit().putBoolean(historyArchiveModeKey(favoritesScreen), archive).apply()
+    }
+
     @JvmStatic
     fun archiveSearchAtBottom(context: Context): Boolean =
         prefs(context).getBoolean(ARCHIVE_SEARCH_BOTTOM, false)

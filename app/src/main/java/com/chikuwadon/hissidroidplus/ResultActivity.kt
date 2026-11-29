@@ -240,11 +240,12 @@ class ResultActivity : CheckerActivity() {
                 showSavedResult(retained)
                 return
             }
+            val readRevision = SavedSearchResults.readRevision(archive = false)
             worker.execute {
                 val saved = SavedSearchResults.readId(this)
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
-                    if (saved != null && AppSettings.keepSearchResults(this)) showSavedResult(saved)
+                    if (saved != null && SavedSearchResults.canPublishRead(this, archive = false, revision = readRevision)) showSavedResult(saved)
                     else {
                         MainNavigation.rememberDestination(this, MainNavigation.Destination.HOME)
                         toast("保存された検索結果がありません")

@@ -19,6 +19,8 @@ object ArchiveProviderParser {
     private val nukoCount = Regex("検索結果\\s*[:：]?\\s*\\(\\s*([0-9,]+)\\s*スレ")
     private fun normalizedNukoText(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFKC)
     private val kyodemoPath = Regex("^/sdemo/r/([A-Za-z0-9_]{1,60})/(\\d{10})/?$")
+    private val otherThreadPath = Regex("^/sdemo/r/([A-Za-z0-9_]{1,60})/(\\d{1,20})/?$")
+    private val otherReplyCount = Regex("^\\s*([0-9,]+)(?:\\s|$)")
     private val nukoPath = Regex("^/r/-/([A-Za-z0-9_]{1,60})/(\\d{10})/?$")
     private val titleCount = Regex("^(.*?)\\s*\\(([0-9,]+)\\)\\s*$")
     private val resultNumber = Regex("^\\s*\\d+[:：]\\s*")
@@ -47,8 +49,14 @@ object ArchiveProviderParser {
 
     private fun parseKyodemo(html: String, page: Int, code: String, name: String, other: Boolean = false): ArchivePage {
         val doc = Jsoup.parse(html, "https://www.kyodemo.net/sdemo/")
-        val summary = doc.clone().apply { select("article.panel-block, h2.cltitle, script, style").remove() }
-        val summaryText = Normalizer.normalize(summary.text(), Normalizer.Form.NFKC)
+        // The normal count header is sufficient on most pages. Only clone the
+        // document for the fallback that must exclude untrusted thread titles.
+        val summary by lazy(LazyThreadSafetyMode.NONE) {
+            doc.clone().apply { select("article.panel-block, h2.cltitle, script, style").remove() }
+        }
+        val summaryText by lazy(LazyThreadSafetyMode.NONE) {
+            Normalizer.normalize(summary.text(), Normalizer.Form.NFKC)
+        }
         val countText = doc.selectFirst("small.d-scnt")?.text()?.let { Normalizer.normalize(it, Normalizer.Form.NFKC) }
         val count = countText?.let { kyodemoCount.find(it) ?: if (other) otherCount.find(it) else null }
             ?: kyodemoCount.find(summaryText) ?: if (other) otherCount.find(summaryText) else null
@@ -61,13 +69,13 @@ object ArchiveProviderParser {
         val rows = LinkedHashMap<String, ArchiveThread>()
         for (anchor in doc.select("article.panel-block a[href]")) {
             val uri = safeUri(anchor.absUrl("href"), "www.kyodemo.net") ?: continue
-            val path = (if (other) Regex("^/sdemo/r/([A-Za-z0-9_]{1,60})/(\\d{1,20})/?$") else kyodemoPath).matchEntire(uri.path.orEmpty()) ?: continue
+            val path = (if (other) otherThreadPath else kyodemoPath).matchEntire(uri.path.orEmpty()) ?: continue
             if (uri.rawQuery != null || path.groupValues[1] != code) continue
             val title = anchor.selectFirst("h2.cltitle")?.wholeText()?.replaceFirst(resultNumber, "")?.trim().orEmpty()
             val row = anchor.closest("article.panel-block") ?: anchor
             val replies = (anchor.selectFirst("small.right_i b") ?: row.selectFirst(".right_i b"))
                 ?.text()?.replace(",", "")?.toIntOrNull()
-                ?: if (other) Regex("^\\s*([0-9,]+)(?:\\s|$)").find(row.selectFirst(".right_i")?.text().orEmpty())
+                ?: if (other) otherReplyCount.find(row.selectFirst(".right_i")?.text().orEmpty())
                     ?.groupValues?.get(1)?.replace(",", "")?.toIntOrNull() else null
             if (replies == null) continue
             if (title.isBlank()) continue
