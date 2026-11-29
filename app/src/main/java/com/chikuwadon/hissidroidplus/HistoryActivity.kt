@@ -105,6 +105,7 @@ internal class HistoryContent(
     private lateinit var favoriteTab: TextView
     private lateinit var sortLabel: TextView
     private lateinit var toolbarTitle: TextView
+    private lateinit var toolbarCount: TextView
     private lateinit var menuButton: ImageButton
     private lateinit var selectedActions: TextView
     private lateinit var deleteSelected: TextView
@@ -157,13 +158,30 @@ internal class HistoryContent(
         back.visibility = View.GONE
         back.setOnClickListener { if (!handleBack()) host.finish() }
         TouchFeedback.foreground(back, 10)
-        toolbarTitle = AppBar.title(host, collectionName(), false).apply {
-            setAutoSizeTextTypeUniformWithConfiguration(11, 20, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        val titleGroup = LinearLayout(host).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        toolbar.addView(toolbarTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        toolbarTitle = AppBar.title(host, collectionName(), false).apply {
+            isSingleLine = false
+            maxLines = 2
+            ellipsize = null
+            includeFontPadding = false
+            setAutoSizeTextTypeUniformWithConfiguration(10, 20, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        }
+        toolbarCount = text("", 13, getColor(R.color.text_secondary)).apply {
+            isSingleLine = true
+            includeFontPadding = false
+            setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        }
+        titleGroup.addView(toolbarTitle, LinearLayout.LayoutParams(-1, 0, 1f))
+        titleGroup.addView(toolbarCount, LinearLayout.LayoutParams(-1, dp(18)))
+        toolbar.addView(titleGroup, LinearLayout.LayoutParams(0, dp(52), 1f))
         sortLabel = text("新しい順 ▾", 13, getColor(R.color.accent)).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(8), 0, dp(8), 0)
+            maxWidth = dp(88)
+            maxLines = 2
+            setPadding(dp(4), 0, dp(4), 0)
         }
         toolbar.addView(sortLabel, LinearLayout.LayoutParams(-2, dp(48)))
         TouchFeedback.foreground(sortLabel)
@@ -609,7 +627,9 @@ internal class HistoryContent(
         AppBar.setIcon(host, searchButton, AppBar.Icon.SEARCH, filter.active())
         searchButton.contentDescription = if (filter.active()) "履歴内検索（絞り込み中）" else "履歴内検索"
         val count = if (filter.active()) "${rows.size}/$totalCount" else totalCount.toString()
-        toolbarTitle.text = if (selection) collectionName() + "を選択" else collectionName() + " ($count)"
+        toolbarTitle.text = if (selection) collectionName() + "を選択" else collectionName()
+        toolbarCount.text = "($count)"
+        toolbarCount.visibility = if (selection) View.GONE else View.VISIBLE
         selectionActions.visibility = if (selection) View.VISIBLE else View.GONE
         selectedActions.text = getString(R.string.history_selected_count, chosen.size)
         deleteSelected.isEnabled = !refreshing && chosen.isNotEmpty()

@@ -25,13 +25,27 @@ class UiThemeContractTest {
         assertTrue(history.contains("AppBar.title(host, collectionName(), false)"))
         assertTrue(history.contains("private fun collectionName(): String = (if (screenState.archive) \"過去ログ\" else \"ID\")"))
         assertTrue(history.contains("(if (favoritesScreen) \"お気に入り\" else \"履歴\")"))
-        assertTrue(history.contains("toolbarTitle.text = if (selection) collectionName() + \"を選択\" else collectionName() + \" (\$count)\""))
+        assertTrue(history.contains("toolbarTitle.text = if (selection) collectionName() + \"を選択\" else collectionName()"))
+        assertTrue(history.contains("toolbarCount.text = \"(\$count)\""))
+        assertTrue(history.contains("toolbarCount.visibility = if (selection) View.GONE else View.VISIBLE"))
         assertTrue(history.contains("AppBar.Icon.SWITCH"))
         assertTrue(history.contains("AppBar.Icon.SEARCH"))
         assertTrue(history.contains("AppBar.Icon.SELECT"))
         assertTrue(history.contains("AppBar.Icon.DONE"))
         assertTrue(history.contains("dp(56)"))
     }
+    @Test fun historyToolbarReservesSeparateCountAndBoundsLongSortLabels() {
+        val history = source("HistoryActivity.kt")
+        assertTrue(history.contains("titleGroup.addView(toolbarTitle, LinearLayout.LayoutParams(-1, 0, 1f))"))
+        assertTrue(history.contains("titleGroup.addView(toolbarCount, LinearLayout.LayoutParams(-1, dp(18)))"))
+        assertTrue(history.contains("toolbar.addView(titleGroup, LinearLayout.LayoutParams(0, dp(52), 1f))"))
+        assertTrue(history.contains("maxWidth = dp(88)"))
+        assertTrue(history.contains("maxLines = 2"))
+        assertTrue(history.contains("ellipsize = null"))
+        assertTrue(history.contains("ThemedMenu.showOverflow(host, sortLabel, sorts)"))
+        assertFalse(history.contains("collectionName() + \" (\$count)\""))
+    }
+
     @Test fun homeAndHistoryUseSharedThemedCalendar() {
         assertFalse(source("HomeActivity.kt").contains("DatePickerDialog"))
         val history =  source("HistoryActivity.kt")

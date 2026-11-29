@@ -32,8 +32,19 @@ class ArchiveExternalSearchTest {
         assertEquals(ArchiveRepository.url(query, 1), ArchiveExternalSearch.url(ArchiveProvider.EDGE_ARCHIVE, query))
     }
 
+    @Test fun metadataSpacingMatchesArchiveHistory() {
+        val url = "https://n2ch.net/r/-/android/1795102868/?guid=ON"
+        val date = "2026/11/26 12:01:02"
+        val board = "5ch / Android"
+        val entry = SearchHistory.Entry(url, "FIVECH_NUKO", board, date, "", 1L, 128, "title")
+        val thread = ArchiveThread("title", url, 128, date, board)
+        assertEquals("2026/11/26 12:01:02  レス: 128  5ch / Android", ArchiveExternalSearch.metadata(thread))
+        assertEquals(entry.detail(), ArchiveExternalSearch.metadata(thread))
+        assertEquals("レス: 128  5ch / Android", ArchiveExternalSearch.metadata("", 128, board))
+    }
+
     @Test fun threadMetadataShowsDateBeforeReplyCount() {
-        assertEquals("2026/11/26 12:01:02　レス: 128",
+        assertEquals("2026/11/26 12:01:02  レス: 128",
             ArchiveExternalSearch.metadata(ArchiveThread("title", "url", 128, "2026/11/26 12:01:02")))
         assertEquals("レス: 128",
             ArchiveExternalSearch.metadata(ArchiveThread("title", "url", 128, "")))

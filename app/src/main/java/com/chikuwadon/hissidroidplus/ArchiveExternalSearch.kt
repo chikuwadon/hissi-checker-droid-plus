@@ -97,6 +97,9 @@ object ArchiveExternalSearch {
     }
 
     @JvmStatic
-    fun metadata(entry: ArchiveThread): String =
-        listOfNotNull(entry.date.takeIf { it.isNotBlank() }, "レス: " + entry.replies, entry.board.takeIf { it.isNotBlank() }).joinToString("　")
+    fun metadata(entry: ArchiveThread): String = metadata(entry.date, entry.replies, entry.board)
+
+    // Match the history row's compact spacing without changing provider board labels.
+    fun metadata(date: String, replies: Int, board: String): String =
+        listOf(date, "レス: " + replies, board).filter { it.isNotBlank() }.joinToString("  ")
 }
