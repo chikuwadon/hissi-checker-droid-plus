@@ -136,7 +136,8 @@ internal class HistoryContent(
                 state?.getString("archive_filter_title").orEmpty(), state?.getString("archive_filter_from").orEmpty(),
                 state?.getString("archive_filter_to").orEmpty(), state?.getBoolean("archive_filter_date") ?: false)
             screenState.archiveSort = state?.getInt("archive_sort") ?: 0
-            screenState.archive = state?.getBoolean("archive_mode") ?: false
+            val persistedMode = AppSettings.historyArchiveMode(host, favoritesScreen)
+            screenState.archive = state?.getBoolean("archive_mode", persistedMode) ?: persistedMode
             screenState.initialized = true
         }
         val root = LinearLayout(host).apply {
@@ -177,6 +178,7 @@ internal class HistoryContent(
         switchButton.setOnClickListener {
             if (refreshing || selection || pendingFavorites.isNotEmpty()) return@setOnClickListener
             screenState.archive = !screenState.archive
+            AppSettings.setHistoryArchiveMode(host, favoritesScreen, screenState.archive)
             chosen.clear()
             rows.clear()
             favoriteUrls.clear()

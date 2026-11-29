@@ -68,9 +68,14 @@ class ArchivePageCacheTest {
 
     @Test fun defaultCacheIsBoundedAndFilteringDoesNotChangeServerRange() {
         val cache =  ArchivePageCache()
-        for (i in 1..13) cache.put(provider, query, page(i))
-        assertEquals(12, cache.size())
-        assertNull(cache.get(provider, query, 1))
+        for (i in 1..24) cache.put(provider, query, page(i))
+        assertEquals(24, cache.size())
+        assertNotNull(cache.get(provider, query, 1))
+        cache.put(provider, query, page(25))
+        assertEquals(24, cache.size())
+        assertNull(cache.get(provider, query, 2))
+        assertNotNull(cache.get(provider, query, 1))
+        assertNotNull(cache.get(provider, query, 25))
         val filtered =  ArchiveRepository.filterRange(page(3),
             ArchiveQuery("Android", "", "100", "", "", "200"))
         assertEquals(101L, filtered.firstIndex)

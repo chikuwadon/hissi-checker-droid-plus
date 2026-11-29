@@ -1,7 +1,7 @@
 package com.chikuwadon.hissidroidplus
 
 /** Session-scoped, access-ordered cache. All access stays on the UI owner thread. */
-class ArchivePageCache @JvmOverloads constructor(private val capacity: Int = 12) {
+class ArchivePageCache @JvmOverloads constructor(private val capacity: Int = 24) {
     init { require(capacity > 0) }
     private data class Key(val provider: ArchiveProvider, val query: ArchiveQuery, val page: Int)
     data class Position(val index: Int, val offset: Int)

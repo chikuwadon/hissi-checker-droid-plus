@@ -40,6 +40,20 @@ class ArchiveHistoryTest {
         assertFalse(a.contains("SearchHistory.clearFavorites"))
     }
 
+    @Test fun historyAndFavoritesRememberIndependentCollectionModes() {
+        assertEquals("history_archive_mode", AppSettings.historyArchiveModeKey(false))
+        assertEquals("favorites_archive_mode", AppSettings.historyArchiveModeKey(true))
+        assertNotEquals(AppSettings.historyArchiveModeKey(false), AppSettings.historyArchiveModeKey(true))
+        val p = java.nio.file.Paths.get("src/main/java/com/chikuwadon/hissidroidplus")
+        val settings = java.nio.file.Files.readString(p.resolve("AppSettings.kt"))
+        val ui = java.nio.file.Files.readString(p.resolve("HistoryActivity.kt"))
+        assertTrue(settings.contains("getBoolean(historyArchiveModeKey(favoritesScreen), false)"))
+        assertTrue(settings.contains("putBoolean(historyArchiveModeKey(favoritesScreen), archive).apply()"))
+        assertTrue(ui.contains("AppSettings.historyArchiveMode(host, favoritesScreen)"))
+        assertTrue(ui.contains("state?.getBoolean(\"archive_mode\", persistedMode) ?: persistedMode"))
+        assertTrue(ui.contains("AppSettings.setHistoryArchiveMode(host, favoritesScreen, screenState.archive)"))
+    }
+
     @Test fun archiveMetadataUsesBoardNetworkAndDateFirst() {
         val old =  SearchHistory.Entry(
             "https://bbs.eddibb.cc/test/read.cgi/liveedge/1795102868/",
