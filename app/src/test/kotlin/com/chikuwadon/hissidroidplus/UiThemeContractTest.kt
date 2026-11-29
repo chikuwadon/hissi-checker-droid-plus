@@ -25,25 +25,35 @@ class UiThemeContractTest {
         assertTrue(history.contains("AppBar.title(host, collectionName(), false)"))
         assertTrue(history.contains("private fun collectionName(): String = (if (screenState.archive) \"過去ログ\" else \"ID\")"))
         assertTrue(history.contains("(if (favoritesScreen) \"お気に入り\" else \"履歴\")"))
-        assertTrue(history.contains("toolbarTitle.text = if (selection) collectionName() + \"を選択\" else collectionName()"))
-        assertTrue(history.contains("toolbarCount.text = \"(\$count)\""))
-        assertTrue(history.contains("toolbarCount.visibility = if (selection) View.GONE else View.VISIBLE"))
+        assertTrue(history.contains("toolbarTitle.text = if (selection) collectionName() + \"を選択\" else collectionName() + \" (\$count)\""))
         assertTrue(history.contains("AppBar.Icon.SWITCH"))
         assertTrue(history.contains("AppBar.Icon.SEARCH"))
         assertTrue(history.contains("AppBar.Icon.SELECT"))
         assertTrue(history.contains("AppBar.Icon.DONE"))
         assertTrue(history.contains("dp(56)"))
     }
-    @Test fun historyToolbarReservesSeparateCountAndBoundsLongSortLabels() {
+    @Test fun historyToolbarFitsTitleCountAndSortOnOneLine() {
         val history = source("HistoryActivity.kt")
-        assertTrue(history.contains("titleGroup.addView(toolbarTitle, LinearLayout.LayoutParams(-1, 0, 1f))"))
-        assertTrue(history.contains("titleGroup.addView(toolbarCount, LinearLayout.LayoutParams(-1, dp(18)))"))
-        assertTrue(history.contains("toolbar.addView(titleGroup, LinearLayout.LayoutParams(0, dp(52), 1f))"))
-        assertTrue(history.contains("maxWidth = dp(88)"))
-        assertTrue(history.contains("maxLines = 2"))
-        assertTrue(history.contains("ellipsize = null"))
+        val titleStart = history.indexOf("toolbarTitle = AppBar.title")
+        val sortStart = history.indexOf("sortLabel = text", titleStart)
+        val sortEnd = history.indexOf("TouchFeedback.foreground(sortLabel)", sortStart)
+        assertTrue(titleStart >= 0 && sortStart > titleStart && sortEnd > sortStart)
+        val title = history.substring(titleStart, sortStart)
+        val sort = history.substring(sortStart, sortEnd)
+        for (part in listOf(title, sort)) {
+            assertTrue(part.contains("isSingleLine = true"))
+            assertTrue(part.contains("maxLines = 1"))
+            assertTrue(part.contains("setHorizontallyScrolling(false)"))
+            assertTrue(part.contains("ellipsize = null"))
+            assertFalse(part.contains("maxLines = 2"))
+        }
+        assertTrue(title.contains("setAutoSizeTextTypeUniformWithConfiguration(6, 20, 1"))
+        assertTrue(title.contains("toolbar.addView(toolbarTitle, LinearLayout.LayoutParams(0, dp(48), 1f))"))
+        assertTrue(sort.contains("maxWidth = dp(104)"))
+        assertTrue(sort.contains("setAutoSizeTextTypeUniformWithConfiguration(8, 13, 1"))
         assertTrue(history.contains("ThemedMenu.showOverflow(host, sortLabel, sorts)"))
-        assertFalse(history.contains("collectionName() + \" (\$count)\""))
+        assertFalse(history.contains("toolbarCount"))
+        assertFalse(history.contains("titleGroup"))
     }
 
     @Test fun homeAndHistoryUseSharedThemedCalendar() {
