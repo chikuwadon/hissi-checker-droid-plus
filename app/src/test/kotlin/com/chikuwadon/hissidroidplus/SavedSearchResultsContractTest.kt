@@ -26,4 +26,17 @@ class SavedSearchResultsContractTest {
         assertTrue(source("ArchiveActivity.kt").contains("SavedSearchResults.readArchive(host)"))
         assertTrue(source("ArchiveActivity.kt").contains("SavedSearchResults.saveArchive(host"))
     }
+    @Test fun obsoleteWritesAreSkippedAndRestorationDoesNotRewriteSnapshots() {
+        val s = source("SavedSearchResults.kt")
+        val encode = s.indexOf("val bytes = runCatching { encode()")
+        assertTrue(s.indexOf("if (!synchronized(lock) { isCurrent(app, name, generation) }) return@execute") in 0 until encode)
+        assertTrue(s.indexOf("if (!isCurrent(app, name, generation)) return@synchronized", encode) > encode)
+        val read = s.indexOf("private fun read(")
+        val unlock = s.indexOf("} ?: return null", read)
+        assertTrue(unlock > read && s.indexOf("JSONObject(String(bytes, Charsets.UTF_8))", unlock) > unlock)
+        val archive = source("ArchiveActivity.kt")
+        assertTrue(archive.contains("displayPage(saved.query, ArchivePageCache.Cached(saved.page), persist = false)"))
+        assertTrue(archive.contains("if (persist) SavedSearchResults.saveArchive"))
+    }
+
 }

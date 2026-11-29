@@ -97,8 +97,8 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
     private var bottomPlacement: Boolean? = null
     private lateinit var searchHistoryButton: View
     private var boardGroups: List<BoardMenu.Category>? = null
-    private val otherMenuCache = mutableMapOf<String, KyodemoOtherBoards.Menu>()
-    private val otherSearchCache = mutableMapOf<String, KyodemoOtherBoards.SearchIndex>()
+    private val otherMenuCache = BoundedLruMap<String, KyodemoOtherBoards.Menu>(128)
+    private val otherSearchCache = BoundedLruMap<String, KyodemoOtherBoards.SearchIndex>(16)
     private var nukoBrowser: NukoBrowserFallback? = null
     private var menuRevision = -1
     private val nukoUserAgent by lazy { runCatching { android.webkit.WebSettings.getDefaultUserAgent(host) }.getOrDefault("") }
@@ -580,20 +580,20 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
                     state.draft = saved.query
                     keyword.setText(saved.query.keyword)
                     state.pages.put(saved.provider, saved.query, saved.page)
-                    displayPage(saved.query, ArchivePageCache.Cached(saved.page))
+                    displayPage(saved.query, ArchivePageCache.Cached(saved.page), persist = false)
                 } else refresh()
             }
         }
     }
 
-    private fun displayPage(query: ArchiveQuery, cached: ArchivePageCache.Cached) {
+    private fun displayPage(query: ArchiveQuery, cached: ArchivePageCache.Cached, persist: Boolean = true) {
         state.result = cached.result
         cached.result.form?.let { state.form = it }
         state.submitted = query
         state.message = ""
         refresh()
         restorePosition(cached.position)
-        SavedSearchResults.saveArchive(host, state.provider, query, cached.result)
+        if (persist) SavedSearchResults.saveArchive(host, state.provider, query, cached.result)
     }
 
     private fun readBoardGroups(): List<BoardMenu.Category> {

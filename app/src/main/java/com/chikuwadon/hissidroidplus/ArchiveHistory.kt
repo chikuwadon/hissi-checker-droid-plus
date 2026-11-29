@@ -163,9 +163,10 @@ object ArchiveHistory {
     fun screenSnapshot(context: Context, favorites: Boolean, filter: HistoryFilter, sort: Int): SearchHistory.ScreenSnapshot {
         val database = db(context)
         val source = load(database, if (favorites) "favorites" else "recent")
-        val keys = HashSet<String>()
-        database.query("favorites", arrayOf("url"), null,null,null,null,null).use { c ->
-            while (c.moveToNext()) keys.add(c.getString(0))
+        val keys = if (favorites) source.mapTo(HashSet()) { it.url } else HashSet<String>().apply {
+            database.query("favorites", arrayOf("url"), null,null,null,null,null).use { c ->
+                while (c.moveToNext()) add(c.getString(0))
+            }
         }
         val recentCount = if (!favorites) source.size else database.rawQuery("SELECT COUNT(*) FROM recent", null).use {
             if (it.moveToFirst()) it.getInt(0) else 0

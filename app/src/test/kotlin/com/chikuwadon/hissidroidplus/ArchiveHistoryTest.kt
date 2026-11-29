@@ -77,4 +77,9 @@ class ArchiveHistoryTest {
         assertArrayEquals(intArrayOf(0,1,4,5,2,3), ArchiveHistory.sortModes())
         assertArrayEquals(arrayOf("新しい順","古い順","レス数が多い順","レス数が少ない順","板名順","スレ作成日順"), ArchiveHistory.sortLabels())
     }
+    @Test fun favoritesSnapshotReusesLoadedKeysInsteadOfQueryingTableTwice() {
+        val code = java.nio.file.Files.readString(java.nio.file.Paths.get("src/main/java/com/chikuwadon/hissidroidplus/ArchiveHistory.kt"))
+        assertTrue(code.contains("val keys = if (favorites) source.mapTo(HashSet()) { it.url } else"))
+    }
+
 }

@@ -67,4 +67,22 @@ class KyodemoOtherBoardsTest {
         val favorite =  KyodemoOtherBoards.Item("e_j_hololiveneet", "ホロライブニート")
         assertEquals("JPNKN / ホロライブニート", OtherBoardSelection.displayLabel(favorite))
     }
+    @Test fun sharedChildAndCyclesDoNotRepeatRequestsOrChangeFirstPath() {
+        val service = KyodemoOtherBoards.services.first()
+        fun category(code: String) = KyodemoOtherBoards.Item(code, code)
+        fun menu(vararg codes: String) = KyodemoOtherBoards.Menu(codes.map(::category), emptyList())
+        val visited = mutableListOf<String>()
+        val result = KyodemoOtherBoards.index(service, "m_", emptyList(), menu("m_a", "m_b"), 4, 10000L) { code ->
+            visited.add(code)
+            when (code) {
+                "m_a", "m_b" -> menu("m_c", "m_")
+                "m_c" -> menu("m_a", "m_b")
+                else -> error("unexpected " + code)
+            }
+        }
+        assertEquals(listOf("m_a", "m_b", "m_c"), visited)
+        assertTrue(result.complete)
+        assertEquals(listOf("m_", "m_a"), result.entries.single { it.code == "m_c" }.parents)
+    }
+
 }

@@ -209,14 +209,14 @@ object HttpTransport {
                         catch (_: Exception) { /* keep selected encoding */ }
                     }
                 }
-                var decoded = HissiHtmlDecoder.decode(
-                    data, chosen, target.host.equals("hissi.org", true) ||
-                        target.host.equals("www.hissi.org", true)
-                )
-                if (target.host.equals("n2ch.net", true)) {
-                    val alternative = NukoResponseDecoder.decode(data, chosen)
-                    decoded = alternative
+                HttpResponseReader.checkInterrupted()
+                var decoded = if (target.host.equals("n2ch.net", true)) {
+                    NukoResponseDecoder.decode(data, chosen)
+                } else {
+                    HissiHtmlDecoder.decode(data, chosen, target.host.equals("hissi.org", true) ||
+                        target.host.equals("www.hissi.org", true))
                 }
+                HttpResponseReader.checkInterrupted()
                 diagnostics.set(diagnostics.get() + " / 文字コード=" + chosen.name() +
                     (if (decoded.startsWith(HissiHtmlDecoder.FALLBACK_MARKER))
                         "(Shift_JIS再判定)" else "") + " / 受信=" + data.size + "B")

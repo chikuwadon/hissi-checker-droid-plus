@@ -49,4 +49,30 @@ class PerformanceAuditTest {
         assertTrue(t.contains("data.size.coerceAtMost(3072)"))
         assertTrue(t.contains("HttpResponseReader.read(input, LIMIT, connection.contentLengthLong)"))
     }
+    @Test fun nukoDecodesOnlyOnceAndInterruptedRequestsStopBeforeParsing() {
+        val code = source("HttpTransport.kt")
+        val start = code.indexOf("var decoded = if (target.host.equals")
+        val end = code.indexOf("diagnostics.set(diagnostics.get()", start)
+        assertTrue(start >= 0 && end > start)
+        val decode = code.substring(start, end)
+        assertTrue(decode.contains("NukoResponseDecoder.decode(data, chosen)"))
+        assertTrue(decode.contains("} else {"))
+        assertTrue(decode.contains("HissiHtmlDecoder.decode(data, chosen"))
+        assertTrue(decode.contains("HttpResponseReader.checkInterrupted()"))
+    }
+
+    @Test fun workerOwnedCategoryCacheEvictsLeastRecentlyUsedEntry() {
+        val cache = BoundedLruMap<String, Int>(2)
+        cache["a"] = 1
+        cache["b"] = 2
+        assertEquals(1, cache["a"])
+        cache["c"] = 3
+        assertEquals(2, cache.size)
+        assertFalse(cache.containsKey("b"))
+        assertEquals(1, cache.getOrPut("a") { 99 })
+        cache.clear()
+        assertTrue(cache.isEmpty())
+        assertThrows(IllegalArgumentException::class.java) { BoundedLruMap<String, Int>(0) }
+    }
+
 }
