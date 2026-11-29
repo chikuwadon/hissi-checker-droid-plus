@@ -96,4 +96,15 @@ class InteractionRegressionTest {
         assertTrue(h.contains("screenState.sort = state?.getInt"))
     }
 
+    @Test fun archiveRowActionsRejectLoadingAndObsoleteMenuSelections() {
+        val a = source("ArchiveActivity.kt")
+        assertTrue(a.contains("list.setOnItemClickListener { _, _, position, _ ->\n            if (loading || disposed) return@setOnItemClickListener"))
+        assertTrue(a.contains("list.setOnItemLongClickListener { _, _, position, _ ->\n            if (loading || disposed) return@setOnItemLongClickListener true"))
+        val menu = a.substring(a.indexOf("private fun showCopyMenu("), a.indexOf("private fun showPageJump()"))
+        assertTrue(menu.contains("val menuPage = state.result ?: return"))
+        assertTrue(menu.contains("val menuGeneration = generation"))
+        assertTrue(menu.contains("val menuProvider = state.provider"))
+        assertTrue(menu.indexOf("state.result !== menuPage || state.provider != menuProvider) return@choose") in 0 until menu.indexOf("if (index == 4)"))
+    }
+
 }

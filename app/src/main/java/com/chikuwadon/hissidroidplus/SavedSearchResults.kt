@@ -19,6 +19,14 @@ object SavedSearchResults {
     private fun file(context: Context, name: String) = AtomicFile(File(context.noBackupFilesDir, name))
     fun hasId(context: Context) = AppSettings.keepSearchResults(context) && file(context, ID).baseFile.isFile
     fun hasArchive(context: Context) = AppSettings.keepSearchResults(context) && file(context, ARCHIVE).baseFile.isFile
+    // UI publication must check the same generation that existed before the
+    // background read, including time spent decoding and waiting on the UI queue.
+    fun readRevision(archive: Boolean): Long = synchronized(lock) {
+        if (archive) archiveGeneration else idGeneration
+    }
+    fun canPublishRead(context: Context, archive: Boolean, revision: Long): Boolean =
+        synchronized(lock) { isCurrent(context, if (archive) ARCHIVE else ID, revision) }
+
     fun clearAll(context: Context) = synchronized(lock) {
         idGeneration++
         archiveGeneration++

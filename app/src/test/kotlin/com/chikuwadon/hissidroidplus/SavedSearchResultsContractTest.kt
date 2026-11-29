@@ -39,4 +39,19 @@ class SavedSearchResultsContractTest {
         assertTrue(archive.contains("if (persist) SavedSearchResults.saveArchive"))
     }
 
+    @Test fun bothRestorationPathsRejectReadInvalidatedBeforeUiPublication() {
+        val store = source("SavedSearchResults.kt")
+        assertTrue(store.contains("fun readRevision(archive: Boolean): Long = synchronized(lock)"))
+        assertTrue(store.contains("if (archive) archiveGeneration else idGeneration"))
+        assertTrue(store.contains("synchronized(lock) { isCurrent(context, if (archive) ARCHIVE else ID, revision) }"))
+        val result = source("ResultActivity.kt")
+        val idRead = result.indexOf("SavedSearchResults.readId(this)")
+        assertTrue(result.indexOf("SavedSearchResults.readRevision(archive = false)") in 0 until idRead)
+        assertTrue(result.indexOf("SavedSearchResults.canPublishRead(this, archive = false, revision = readRevision)", idRead) > idRead)
+        val archive = source("ArchiveActivity.kt")
+        val archiveRead = archive.indexOf("SavedSearchResults.readArchive(host)")
+        assertTrue(archive.indexOf("SavedSearchResults.readRevision(archive = true)") in 0 until archiveRead)
+        assertTrue(archive.indexOf("SavedSearchResults.canPublishRead(host, archive = true, revision = readRevision)", archiveRead) > archiveRead)
+    }
+
 }

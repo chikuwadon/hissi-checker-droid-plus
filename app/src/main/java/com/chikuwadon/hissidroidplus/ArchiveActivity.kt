@@ -277,6 +277,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         }
         root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
         list.setOnItemClickListener { _, _, position, _ ->
+            if (loading || disposed) return@setOnItemClickListener
             state.result?.items?.getOrNull(position)?.let { entry ->
                 val original = entry.originalUrl
                 val provider = state.provider
@@ -298,6 +299,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
             }
         }
         list.setOnItemLongClickListener { _, _, position, _ ->
+            if (loading || disposed) return@setOnItemLongClickListener true
             val entry = state.result?.items?.getOrNull(position)
             if (entry == null) false else {
                 showCopyMenu(entry)
@@ -479,7 +481,12 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
     }
 
     private fun showCopyMenu(entry: ArchiveThread) {
+        val menuPage = state.result ?: return
+        val menuGeneration = generation
+        val menuProvider = state.provider
         ThemedMenu.choose(host, "操作", arrayOf("スレタイとURLをコピー", "スレタイをコピー", "URLをコピー", "検索サービスのページで開く", "お気に入りに登録"), -1) { index ->
+            if (loading || disposed || generation != menuGeneration ||
+                state.result !== menuPage || state.provider != menuProvider) return@choose
             if (index == 4) {
                 val provider = state.provider
                 val board = state.submitted?.boardName.orEmpty()
@@ -572,6 +579,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
     private fun restoreSavedPage() {
         loading = true
         val request = ++generation
+        val readRevision = SavedSearchResults.readRevision(archive = true)
         val sessionRevision = KyodemoCookieControl.revision()
         refresh()
         worker.execute {
@@ -580,6 +588,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
                 if (disposed || host.isDestroyed || host.isFinishing || request != generation) return@runOnUiThread
                 loading = false
                 if (saved != null && AppSettings.keepSearchResults(host) &&
+                    SavedSearchResults.canPublishRead(host, archive = true, revision = readRevision) &&
                     (saved.provider !in setOf(ArchiveProvider.EDGE_KYODEMO, ArchiveProvider.FIVECH_KYODEMO, ArchiveProvider.OTHER_KYODEMO) ||
                         sessionRevision == KyodemoCookieControl.revision()) &&
                     saved.provider == state.provider && saved.query.boardCode == state.draft.boardCode) {
