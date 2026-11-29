@@ -644,6 +644,7 @@ internal class HistoryContent(
     )
 
     private inner class EntriesAdapter : BaseAdapter() {
+        private val detailCache = BoundedLruMap<SearchHistory.Entry, CharSequence>(128)
         override fun getCount(): Int = rows.size
         override fun getItem(position: Int): Any = rows[position]
         override fun getItemId(position: Int): Long = position.toLong()
@@ -701,13 +702,16 @@ internal class HistoryContent(
                 if (checked) R.color.accent else R.color.text_secondary
             ))
             holder.title.text = entry.title()
-            holder.detail.text = android.text.SpannableString(entry.detail()).apply {
-                if (!entry.isArchive && entry.displayId().isNotEmpty()) {
-                    val start = indexOf("  ID:").takeIf { it >= 0 }?.plus(5) ?: -1
-                    val end = start + entry.displayId().length
-                    if (start >= 0 && end <= length) {
-                        setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                        setSpan(android.text.style.ForegroundColorSpan(getColor(R.color.accent)), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            holder.detail.text = detailCache.getOrPut(entry) {
+                android.text.SpannableString(entry.detail()).apply {
+                    val displayId = if (entry.isArchive) "" else entry.displayId()
+                    if (displayId.isNotEmpty()) {
+                        val start = indexOf("  ID:").takeIf { it >= 0 }?.plus(5) ?: -1
+                        val end = start + displayId.length
+                        if (start >= 0 && end <= length) {
+                            setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            setSpan(android.text.style.ForegroundColorSpan(getColor(R.color.accent)), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        }
                     }
                 }
             }

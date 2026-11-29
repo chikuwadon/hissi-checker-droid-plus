@@ -40,8 +40,12 @@ object AppBar {
         }
 
     fun setIcon(a: Activity, view: ImageButton, icon: Icon, active: Boolean) {
-        view.setImageDrawable(Symbol(icon, a.getColor(if (active) R.color.accent else R.color.text_secondary),
-            MainNavigation.dp(a, 24)))
+        val color = a.getColor(if (active) R.color.accent else R.color.text_secondary)
+        val size = MainNavigation.dp(a, 24)
+        val existing = view.drawable as? Symbol
+        if (existing?.matches(icon, color, size) != true) {
+            view.setImageDrawable(Symbol(icon, color, size))
+        }
         view.isSelected = active
     }
 
@@ -83,6 +87,8 @@ object AppBar {
             }
             canvas.restore()
         }
+        fun matches(icon: Icon, color: Int, size: Int): Boolean =
+            this.icon == icon && pen.color == color && this.size == size
         override fun getIntrinsicWidth() = size
         override fun getIntrinsicHeight() = size
         override fun setAlpha(alpha: Int) { pen.alpha = alpha; invalidateSelf() }

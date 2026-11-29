@@ -59,4 +59,15 @@ class BoardMenuSourceContractTest {
         assertTrue(code.contains("https://menu.5ch.io/bbsmenu.json"))
         assertTrue(code.contains("https://menu.5ch.io/bbsmenu.html"))
     }
+    @Test fun htmlDuplicateCodesRemainScopedToTheirCategory() {
+        val html = "<h2>カテゴリA</h2><a href='https://egg.5ch.io/android/'>Android</a>" +
+            "<a href='https://egg.5ch.io/android/'>重複</a>" +
+            "<h2>カテゴリB</h2><a href='https://egg.5ch.io/android/'>別名</a>" +
+            "<a href='https://egg.5ch.io/software/'>ソフトウェア</a>"
+        val groups = BoardMenu.parseHtml(html)
+        assertEquals(2, groups.size)
+        assertEquals("Android", groups[0].boards.single().name)
+        assertEquals(listOf("android", "software"), groups[1].boards.map { it.code })
+    }
+
 }

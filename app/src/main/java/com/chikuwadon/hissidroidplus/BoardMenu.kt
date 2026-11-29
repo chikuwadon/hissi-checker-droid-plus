@@ -14,6 +14,9 @@ import org.jsoup.Jsoup
 object BoardMenu {
     const val JSON_URL = "https://menu.5ch.io/bbsmenu.json"
     const val HTML_URL = "https://menu.5ch.io/bbsmenu.html"
+    private val boardCode = Regex("[A-Za-z0-9_]{1,60}")
+    private val boardPath = Regex("/[A-Za-z0-9_]+/?")
+    private val headingTags = setOf("h2", "h3", "h4", "b", "strong")
 
     class Category(@JvmField val name: String) {
         @JvmField val boards: MutableList<BoardCatalog.Board> = ArrayList()
@@ -54,7 +57,7 @@ object BoardMenu {
                 val name = cells[2].trim()
                 if (category.isEmpty() || category.length > 100 ||
                     name.isEmpty() || name.length > 100 ||
-                    !code.matches(Regex("[A-Za-z0-9_]{1,60}")) || !seen.add(code)
+                    !code.matches(boardCode) || !seen.add(code)
                 ) continue
                 groups.getOrPut(category) { Category(category) }.boards.add(BoardCatalog.Board(code, name))
             }
@@ -90,7 +93,7 @@ object BoardMenu {
     }
 
     private fun validBoard(url: String, code: String): Boolean {
-        if (!code.matches(Regex("[A-Za-z0-9_]{1,60}"))) return false
+        if (!code.matches(boardCode)) return false
         return try {
             val uri = URI.create(url)
             val host = uri.host ?: return false
@@ -99,7 +102,7 @@ object BoardMenu {
                   host == "5ch.io")) return false
             if (!uri.scheme.equals("https", true) && !uri.scheme.equals("http", true)) return false
             val path = uri.path ?: return false
-            path.matches(Regex("/" + code + "/?"))
+            path == "/$code" || path == "/$code/"
         } catch (_: Exception) {
             false
         }
@@ -109,9 +112,10 @@ object BoardMenu {
     fun parseHtml(html: String): List<Category> {
         val doc = Jsoup.parse(html, HTML_URL)
         val groups = LinkedHashMap<String, Category>()
+        val seenByCategory = HashMap<String, HashSet<String>>()
         var current = ""
         for (element in doc.body().allElements) {
-            if (element.tagName().matches(Regex("h2|h3|h4|b|strong")) &&
+            if (element.tagName() in headingTags &&
                 element.children().isEmpty()
             ) {
                 val title = element.text().trim()
@@ -119,12 +123,12 @@ object BoardMenu {
             } else if (element.tagName() == "a" && current.isNotEmpty()) {
                 val url = element.absUrl("href")
                 val path = try { URI.create(url).path } catch (_: Exception) { continue }
-                if (path == null || !path.matches(Regex("/[A-Za-z0-9_]+/?"))) continue
+                if (path == null || !path.matches(boardPath)) continue
                 val code = path.replace("/", "")
                 if (!validBoard(url, code)) continue
                 val group = groups.getOrPut(current) { Category(current) }
                 val title = element.text().trim()
-                if (title.isEmpty() || group.boards.any { it.code == code }) continue
+                if (title.isEmpty() || !seenByCategory.getOrPut(current) { HashSet() }.add(code)) continue
                 group.boards.add(BoardCatalog.Board(code, title, url))
             }
         }

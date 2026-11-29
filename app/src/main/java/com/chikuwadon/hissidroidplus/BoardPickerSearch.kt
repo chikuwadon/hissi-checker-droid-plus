@@ -9,17 +9,24 @@ object BoardPickerSearch {
         internal val key = normalize(name + " " + code + " " + category)
     }
 
+    private val whitespace = Regex("\\s+")
+
     private fun normalize(value: String): String =
         Normalizer.normalize(value, Normalizer.Form.NFKC).lowercase(Locale.ROOT)
 
     @JvmStatic
-    fun index(groups: List<BoardMenu.Category>): List<Entry> =
-        groups.flatMap { group -> group.boards.map { Entry(it.code, it.name, group.name) } }
-            .distinctBy { it.code }
+    fun index(groups: List<BoardMenu.Category>): List<Entry> {
+        val seen = HashSet<String>()
+        val entries = ArrayList<Entry>()
+        for (group in groups) for (board in group.boards) {
+            if (seen.add(board.code)) entries.add(Entry(board.code, board.name, group.name))
+        }
+        return entries
+    }
 
     @JvmStatic
     fun filter(index: List<Entry>, query: String): List<Entry> {
-        val terms = normalize(query).trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val terms = normalize(query).trim().split(whitespace).filter { it.isNotEmpty() }
         if (terms.isEmpty()) return index
         return index.filter { entry -> terms.all { entry.key.contains(it) } }
     }

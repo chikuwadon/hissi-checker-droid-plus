@@ -54,4 +54,14 @@ class ArchiveProviderParserTest {
         assertThrows(IOException::class.java) { ArchiveProviderParser.kyodemoOther("<title>Forbidden</title>", 1, "m_hokkaidou", "北海道地区") }
         assertThrows(IOException::class.java) { ArchiveProviderParser.kyodemoOther("<title>検索結果</title>" + row, 2, "m_hokkaidou", "北海道地区") }
     }
+    @Test fun primaryCountHeaderTakesPriorityOverFallbackText() {
+        val html = "<small class='d-scnt'>51スレ(2/2)</small><p>999スレ(1/20)</p>" +
+            "<article class='panel-block'><a href='/sdemo/r/android/1793641629/'><h2 class='cltitle'>51:Sample</h2><small class='right_i'><b>3</b></small></a></article>"
+        val page = ArchiveProviderParser.kyodemoBoard(html, 2, "android", "Android")
+        assertEquals(51L, page.total)
+        assertEquals(51L, page.firstIndex)
+        assertEquals("Sample", page.items.single().title)
+        assertFalse(page.hasNext)
+    }
+
 }

@@ -115,6 +115,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
     private lateinit var browser: TextView
     private lateinit var list: ListView
     private val adapter = ThreadsAdapter()
+    private var displayedPage: ArchivePage? = null
 
     private fun archiveButton(label: String): TextView = ThemedMenu.formButton(host, label, outlined = false)
 
@@ -1425,7 +1426,11 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         pageJump.alpha = if (pageJump.isEnabled) 1f else 0.55f
         previous.alpha = if (previous.isEnabled) 1f else 0.45f
         next.alpha = if (next.isEnabled) 1f else 0.45f
-        adapter.notifyDataSetChanged()
+        // Progress/error text and button state alone do not change the rows.
+        if (displayedPage !== page) {
+            displayedPage = page
+            adapter.notifyDataSetChanged()
+        }
     }
 
     fun dispose() {
@@ -1439,6 +1444,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
     }
 
     private inner class ThreadsAdapter : BaseAdapter() {
+        private val metadataCache = BoundedLruMap<ArchiveThread, CharSequence>(64)
         override fun getCount() = state.result?.items?.size ?: 0
         override fun getItem(position: Int) = state.result!!.items[position]
         override fun getItemId(position: Int) = position.toLong()
@@ -1461,13 +1467,15 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
             }
             (row.getChildAt(1) as TextView).apply {
                 textSize = 12f * scale
-                val metadata = ArchiveExternalSearch.metadata(entry)
-                val numberStart = metadata.indexOf("レス: ") + "レス: ".length
-                text = android.text.SpannableString(metadata).apply {
-                    val end = numberStart + entry.replies.toString().length
-                    if (numberStart >= "レス: ".length && end <= length) {
-                        setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), numberStart, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                        setSpan(android.text.style.ForegroundColorSpan(host.getColor(R.color.accent)), numberStart, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                text = metadataCache.getOrPut(entry) {
+                    val metadata = ArchiveExternalSearch.metadata(entry)
+                    val numberStart = metadata.indexOf("レス: ") + "レス: ".length
+                    android.text.SpannableString(metadata).apply {
+                        val end = numberStart + entry.replies.toString().length
+                        if (numberStart >= "レス: ".length && end <= length) {
+                            setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), numberStart, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            setSpan(android.text.style.ForegroundColorSpan(host.getColor(R.color.accent)), numberStart, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        }
                     }
                 }
             }

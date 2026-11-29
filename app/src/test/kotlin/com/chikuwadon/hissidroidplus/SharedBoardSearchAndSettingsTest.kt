@@ -50,4 +50,17 @@ class SharedBoardSearchAndSettingsTest {
         assertTrue(shell.contains("MainNavigation.attach(this, root, destination)"))
         assertTrue(settings.contains("caption(body, \"外観\")"))
     }
+    @Test fun boardIndexDeduplicatesBeforeNormalizationAndPreservesFirstOccurrence() {
+        val first = BoardMenu.Category("最初")
+        first.boards.add(BoardCatalog.Board("android", "Ａｎｄｒｏｉｄ"))
+        val second = BoardMenu.Category("別カテゴリ")
+        second.boards.add(BoardCatalog.Board("android", "重複"))
+        second.boards.add(BoardCatalog.Board("software", "ソフトウェア"))
+        val result = BoardPickerSearch.index(listOf(first, second))
+        assertEquals(listOf("android", "software"), result.map { it.code })
+        assertEquals("最初", result.first().category)
+        assertEquals(listOf("android"), BoardPickerSearch.filter(result, "ａｎｄｒｏｉｄ 最初").map { it.code })
+        assertTrue(BoardPickerSearch.filter(result, "重複").isEmpty())
+    }
+
 }

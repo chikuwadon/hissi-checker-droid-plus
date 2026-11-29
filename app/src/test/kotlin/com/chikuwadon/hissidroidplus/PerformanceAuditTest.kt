@@ -75,4 +75,31 @@ class PerformanceAuditTest {
         assertThrows(IllegalArgumentException::class.java) { BoundedLruMap<String, Int>(0) }
     }
 
+    @Test fun archiveRefreshOnlyRebindsRowsWhenPageChangesButFontStillRefreshes() {
+        val a = source("ArchiveActivity.kt")
+        assertTrue(a.contains("if (displayedPage !== page) {\n            displayedPage = page\n            adapter.notifyDataSetChanged()"))
+        assertTrue(a.contains("private val metadataCache = BoundedLruMap<ArchiveThread, CharSequence>(64)"))
+        assertTrue(a.contains("metadataCache.getOrPut(entry)"))
+        val resize = a.substring(a.indexOf("private fun applyFontPercent("), a.indexOf("private fun applySearchPlacement("))
+        assertTrue(resize.contains("adapter.notifyDataSetChanged()"))
+        val h = source("HistoryActivity.kt")
+        assertTrue(h.contains("private val detailCache = BoundedLruMap<SearchHistory.Entry, CharSequence>(128)"))
+        assertTrue(h.contains("detailCache.getOrPut(entry)"))
+    }
+
+    @Test fun toolbarDoesNotReplaceIdenticalDrawable() {
+        val a = source("AppBar.kt")
+        assertTrue(a.contains("if (existing?.matches(icon, color, size) != true)"))
+        assertTrue(a.contains("this.icon == icon && pen.color == color && this.size == size"))
+        assertTrue(a.contains("view.isSelected = active"))
+    }
+
+    @Test fun kyodemoClonesDocumentOnlyForFallbackAndPrecompilesRowPatterns() {
+        val a = source("ArchiveProviderParser.kt")
+        assertTrue(a.contains("val summary by lazy(LazyThreadSafetyMode.NONE)"))
+        assertTrue(a.contains("val summaryText by lazy(LazyThreadSafetyMode.NONE)"))
+        assertTrue(a.contains("(if (other) otherThreadPath else kyodemoPath).matchEntire"))
+        assertTrue(a.contains("otherReplyCount.find"))
+    }
+
 }
