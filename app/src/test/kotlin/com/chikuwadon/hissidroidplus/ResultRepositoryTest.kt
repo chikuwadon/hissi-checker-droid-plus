@@ -1,0 +1,103 @@
+package com.chikuwadon.hissidroidplus
+
+import org.junit.Test
+import org.junit.Assert.*
+
+class ResultRepositoryTest {
+    private val HISSI = CheckerQuery.hissi("news4vip", "20261126", "example")
+    private val INBOUND = CheckerQuery.edgeSearch("liveedge", "20261126", "example")
+    private val EDGE = CheckerQuery.parseUrl(
+        "https://www.kyodemo.net/sdemo/b/e_e_liveedge/?hi=example&key=1792726415&date=20261126")
+    private fun post(day: String, id: String, link: String): CheckerResult.Post {
+        return CheckerResult.Post("title", "author", "1 2026/11/" + day + " 12:00:00 ID:" + id, "text", link)
+    }
+    private fun result(vararg posts: CheckerResult.Post): CheckerResult {
+        val r =  CheckerResult()
+        r.posts.addAll(posts)
+        return r
+    }
+    private inner class Fake : ResultRepository.Transport {
+        var resolved: CheckerQuery? = EDGE
+        var loaded: CheckerQuery? = null
+        var data = result()
+        var resolutionError: RuntimeException? = null
+        var loadError: RuntimeException? = null
+        var pageUrl: String? = null
+        var pageNumber = 0
+        override fun resolveEdge(query: CheckerQuery): CheckerQuery? {
+            resolutionError?.let { throw it }
+            return resolved
+        }
+        override fun load(query: CheckerQuery): CheckerResult {
+            loaded = query
+            loadError?.let { throw it }
+            return data
+        }
+        override fun nextPage(url: String, page: Int): CheckerResult {
+            pageUrl = url
+            pageNumber = page
+            return data
+        }
+        override fun diagnostic(): String { return "network detail" }
+    }
+    @Test fun hissiDoesNotApplyEdgeDateFilter() {
+        val f =  Fake()
+        f.data = result(post("25", "other", "link"))
+        val ready = ResultRepository(f).load(HISSI, true) as ResultRepository.Load.Ready
+        assertSame(HISSI, f.loaded)
+        assertSame(f.data, ready.result)
+    }
+    @Test fun inboundEdgeResolvesAndFiltersDateAndId() {
+        val f =  Fake()
+        val correct =  post("26", "example", "link1")
+        f.data = result(correct, post("25", "example", "link2"), post("26", "other", "link3"))
+        val ready = ResultRepository(f).load(INBOUND, false) as ResultRepository.Load.Ready
+        assertSame(EDGE, f.loaded)
+        assertSame(EDGE, ready.query)
+        assertEquals(1, ready.result.posts.size)
+        assertSame(correct, ready.result.posts.get(0))
+    }
+    @Test fun wrongDayDoesNotFallBackToUnfilteredPosts() {
+        val f =  Fake()
+        f.data = result(post("25", "example", "link"))
+        assertTrue(ResultRepository(f).load(EDGE, true) is ResultRepository.Load.WrongDay)
+        assertTrue(ResultRepository(f).load(EDGE, false) is ResultRepository.Load.Ready)
+    }
+    @Test fun unresolvedEdgeDoesNotFetchOrFallback() {
+        val f =  Fake()
+        f.resolved = null
+        assertTrue(ResultRepository(f).load(INBOUND, true) is ResultRepository.Load.NotFound)
+        assertNull(f.loaded)
+        f.resolutionError = IllegalStateException("resolve failure")
+        val failure = ResultRepository(f).load(INBOUND, true) as ResultRepository.Load.Failed
+        assertTrue(failure.resolvingEdge)
+        assertEquals("resolve failure", failure.message)
+    }
+    @Test fun emptyEdgeAndNetworkFailureUseValidatedFallback() {
+        val f =  Fake()
+        f.data.diagnostic = "empty parser"
+        val empty = ResultRepository(f).load(EDGE, false) as ResultRepository.Load.WebFallback
+        assertSame(EDGE, empty.query)
+        assertEquals("empty parser", empty.diagnostic)
+        f.loadError = IllegalStateException("network failure")
+        val fallback = ResultRepository(f).load(INBOUND, true) as ResultRepository.Load.WebFallback
+        assertSame(EDGE, fallback.query)
+        assertTrue(fallback.reason.contains("network detail"))
+        val failed = ResultRepository(f).load(HISSI, false) as ResultRepository.Load.Failed
+        assertFalse(failed.resolvingEdge)
+    }
+    @Test fun paginationKeepsOrderAndAvoidsConcatenationCollisions() {
+        val first =  CheckerResult.Post("", "", "bc", "", "a")
+        val collision =  CheckerResult.Post("", "", "c", "", "ab")
+        val current =  result(first)
+        val f =  Fake()
+        f.data = result(first, collision, collision)
+        val repository =  ResultRepository(f)
+        assertTrue(ResultRepository.appendPage(current, repository.nextPage("source", 2)))
+        assertEquals("source", f.pageUrl)
+        assertEquals(2, f.pageNumber)
+        assertEquals(java.util.Arrays.asList(first, collision), current.posts)
+        assertFalse(ResultRepository.appendPage(current, f.data))
+        assertFalse(ResultRepository.appendPage(current, result()))
+    }
+}

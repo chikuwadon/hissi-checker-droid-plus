@@ -39,6 +39,24 @@ jobs:
           python3 tools/verify_gradle_buildscript_dependencies.py "$RUNNER_TEMP/gradle-build-environment.txt"
       - name: Unit tests, lint and debug build
         run: bash tools/gradle-retry.sh --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Verify complete Kotlin migration and regression test coverage
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          java = list(Path("app/src").rglob("*.java"))
+          if java:
+              raise SystemExit(f"Java sources remain: {java}")
+          reports = list(Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"))
+          suites = [ET.parse(path).getroot() for path in reports]
+          tests = sum(int(suite.attrib["tests"]) for suite in suites)
+          skipped = sum(int(suite.attrib.get("skipped", 0)) for suite in suites)
+          failures = sum(int(suite.attrib.get("failures", 0)) + int(suite.attrib.get("errors", 0)) for suite in suites)
+          print(f"Java sources: {len(java)}; test classes: {len(suites)}; tests: {tests}; skipped: {skipped}; failures: {failures}")
+          if len(suites) < 76 or tests - skipped < 293 or failures:
+              raise SystemExit("Existing regression test coverage was not preserved")
+          PY
       # Sign only the maintainer's own PR, never forks or bot contributions.
       # The QA APK is non-debuggable and uses the release certificate for in-place upgrades.
       - name: Build signed QA APK
@@ -66,15 +84,15 @@ jobs:
         run: |
           set -euo pipefail
           mv app/build/outputs/apk/release/app-release.apk \
-            app/build/outputs/apk/release/hissi-checker-droid-plus-v1.2.1-dev.5.apk
+            app/build/outputs/apk/release/hissi-checker-droid-plus-v1.2.1-dev.6.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose \
-            app/build/outputs/apk/release/hissi-checker-droid-plus-v1.2.1-dev.5.apk
+            app/build/outputs/apk/release/hissi-checker-droid-plus-v1.2.1-dev.6.apk
       - name: Upload signed QA APK
         if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon' }}
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: hissi-checker-droid-plus-v1.2.1-dev.5-signed
-          path: app/build/outputs/apk/release/hissi-checker-droid-plus-v1.2.1-dev.5.apk
+          name: hissi-checker-droid-plus-v1.2.1-dev.6-signed
+          path: app/build/outputs/apk/release/hissi-checker-droid-plus-v1.2.1-dev.6.apk
           if-no-files-found: error
           retention-days: 7
 
