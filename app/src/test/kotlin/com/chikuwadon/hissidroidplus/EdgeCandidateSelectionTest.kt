@@ -79,4 +79,13 @@ class EdgeCandidateSelectionTest {
         assertEquals(1, calls)
     }
 
+    @Test fun selectionCarriesOnlyVerifiedOrExplicitErrorResult() {
+        val model = match()
+        val found = EdgeCandidateSelection.selectWithResult(items(2), day, id) { model }
+        assertSame(model, found?.result)
+        val empty = EdgeCandidateSelection.selectWithResult(items(2), day, id) { CheckerResult() }
+        assertNotNull(empty)
+        assertNull(empty?.result)
+    }
+
 }

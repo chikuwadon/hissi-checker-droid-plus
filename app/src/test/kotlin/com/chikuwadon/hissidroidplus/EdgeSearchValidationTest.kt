@@ -50,4 +50,12 @@ class EdgeSearchValidationTest {
         assertEquals(1,filtered.posts.size)
         assertEquals("当日投稿",filtered.posts.get(0).body)
     }
+    @Test fun numericDateComparisonPreservesSingleDigitMonthAndDay() {
+        val p = CheckerResult.Post("thread", "name", "1 2026/2/3 08:00:00 ID:ABC", "body", "link")
+        assertTrue(EdgeSearchValidation.matches(p, "20260203", "ABC"))
+        assertFalse(EdgeSearchValidation.matches(p, "20260204", "ABC"))
+        assertFalse(EdgeSearchValidation.matches(p, "202623", "ABC"))
+        assertFalse(EdgeSearchValidation.matches(p, "20260203", "abc"))
+    }
+
 }

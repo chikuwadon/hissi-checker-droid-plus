@@ -10,10 +10,14 @@ import java.nio.charset.StandardCharsets
 object EdgeInboundSearch {
     @JvmStatic
     @Throws(IOException::class)
-    fun resolve(board: String, date: String, id: String): CheckerQuery? {
+    fun resolve(board: String, date: String, id: String): CheckerQuery? =
+        resolveWithResult(board, date, id)?.query
+
+    internal fun resolveWithResult(board: String, date: String, id: String): ResultRepository.ResolvedEdge? {
+        val revision = KyodemoCookieControl.revision()
         val searchUrl = EdgeSearchLink.searchUrl(board, date, id)
         val html = HttpTransport.get(searchUrl, StandardCharsets.UTF_8)
         val matches = EdgeSearchResults.parse(html, searchUrl, board, date, id)
-        return EdgeCandidateSelection.select(matches, date, id)
+        return EdgeCandidateSelection.selectWithResult(matches, date, id, revision)
     }
 }

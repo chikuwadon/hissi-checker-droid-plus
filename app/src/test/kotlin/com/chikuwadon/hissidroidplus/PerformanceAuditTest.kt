@@ -111,4 +111,11 @@ class PerformanceAuditTest {
         assertTrue(a.contains("if (allowNetwork) runCatching { BoardMenu.fetch() }"))
     }
 
+    @Test fun resultLabelsAreBoundedAndInvalidatedOnIndexChange() {
+        val s = source("ResultActivity.kt")
+        assertTrue(s.contains("BoundedLruMap<Pair<String, Int>, CharSequence>(128)"))
+        assertTrue(s.contains("countLabelCache.getOrPut(label to count)"))
+        assertTrue(s.contains("countLabelCache.clear()"))
+    }
+
 }

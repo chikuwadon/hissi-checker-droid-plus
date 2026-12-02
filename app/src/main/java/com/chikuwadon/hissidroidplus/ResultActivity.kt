@@ -65,6 +65,7 @@ class ResultActivity : CheckerActivity() {
         const val EXTRA_CONNECTED_ORIGIN = "connected_origin"
         const val EXTRA_RETURN_DESTINATION = "return_destination"
         const val EXTRA_VERIFY_EDGE_SEARCH_DATE = "verify_edge_search_date"
+        internal const val EXTRA_EDGE_TRANSFER = "edge_result_transfer"
 
         /** Preserve an active text-selection controller when a row is recycled. */
         private fun bindResultText(target: TextView, content: CharSequence, reused: Boolean) {
@@ -87,6 +88,7 @@ class ResultActivity : CheckerActivity() {
     private var chartDated: Int? = null
     private var nameCounts: Map<String, Int> = emptyMap()
     private val headerCache = android.util.LruCache<CheckerResult.Post, String>(128)
+    private val countLabelCache = BoundedLruMap<Pair<String, Int>, CharSequence>(128)
     private val leadingPostNumber = Pattern.compile("^\\d+")
     private var tab = 0
     private val positions = IntArray(3)
@@ -286,10 +288,17 @@ class ResultActivity : CheckerActivity() {
         status.text = if (initial.site == CheckerQuery.Site.EDGE)
             "エッヂ / 取得中…" else "5ch / 取得中…"
         val verifyDate = verifyEdgeSearchDate()
+        val transfer = if (verifyDate && initial.site == CheckerQuery.Site.EDGE)
+            EdgeResultTransfer.shared.take(intent.getStringExtra(EXTRA_EDGE_TRANSFER), initial) else null
+        intent.removeExtra(EXTRA_EDGE_TRANSFER)
         worker.execute {
-            val outcome = repository.load(initial, verifyDate)
+            val outcome = repository.load(initial, verifyDate, transfer)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
+                if (transfer != null && transfer.revision != KyodemoCookieControl.revision()) {
+                    showError("Kyodemoの連携状態が変更されました。再度検索してください")
+                    return@runOnUiThread
+                }
                 when (outcome) {
                     ResultRepository.Load.NotFound -> {
                         loading = false
@@ -876,6 +885,7 @@ class ResultActivity : CheckerActivity() {
         result.names.clear()
         result.names.addAll(index.names)
         headerCache.evictAll()
+        countLabelCache.clear()
         chartDated = null
     }
 
@@ -1289,10 +1299,12 @@ class ResultActivity : CheckerActivity() {
     /** Count suffix uses ordinary text color; it is never part of copied data. */
     private fun labelWithCount(label: String, count: Int): CharSequence {
         if (count <= 0) return label
-        val span = SpannableString(label + " (" + count + ")")
-        span.setSpan(ForegroundColorSpan(getColor(R.color.text_primary)),
-            label.length, span.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        return span
+        return countLabelCache.getOrPut(label to count) {
+            SpannableString(label + " (" + count + ")").apply {
+                setSpan(ForegroundColorSpan(getColor(R.color.text_primary)),
+                    label.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
     }
 
     private fun toast(message: String, duration: Int = Toast.LENGTH_SHORT) {

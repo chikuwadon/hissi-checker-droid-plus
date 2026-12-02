@@ -2,8 +2,12 @@ package com.chikuwadon.hissidroidplus
 
 /** Native result retrieval and validation, independent of Android UI and lifecycle. */
 class ResultRepository @JvmOverloads constructor(private val transport: Transport = NativeTransport) {
+    data class ResolvedEdge(val query: CheckerQuery, val result: CheckerResult?, val revision: Int)
+
     interface Transport {
         fun resolveEdge(query: CheckerQuery): CheckerQuery?
+        fun resolveEdgeWithResult(query: CheckerQuery): ResolvedEdge? =
+            resolveEdge(query)?.let { ResolvedEdge(it, null, KyodemoCookieControl.revision()) }
         fun load(query: CheckerQuery): CheckerResult
         fun nextPage(url: String, page: Int): CheckerResult
         fun diagnostic(): String
@@ -12,6 +16,9 @@ class ResultRepository @JvmOverloads constructor(private val transport: Transpor
     private object NativeTransport : Transport {
         override fun resolveEdge(query: CheckerQuery) =
             EdgeInboundSearch.resolve(query.board, query.date, query.id)
+
+        override fun resolveEdgeWithResult(query: CheckerQuery) =
+            EdgeInboundSearch.resolveWithResult(query.board, query.date, query.id)
 
         override fun load(query: CheckerQuery) =
             if (query.site == CheckerQuery.Site.EDGE) EdgeAdapter().load(query)
@@ -31,12 +38,20 @@ class ResultRepository @JvmOverloads constructor(private val transport: Transpor
     }
 
     /** Call on a worker; the date-verification choice is captured before scheduling. */
-    fun load(initial: CheckerQuery, verifyDate: Boolean): Load {
+    @JvmOverloads
+    fun load(initial: CheckerQuery, verifyDate: Boolean, prefetched: ResolvedEdge? = null): Load {
         val inbound = initial.site == CheckerQuery.Site.EDGE && initial.url.isEmpty()
         var target = initial
         try {
-            if (inbound) target = transport.resolveEdge(initial) ?: return Load.NotFound
-            val parsed = transport.load(target)
+            val resolved = if (inbound) transport.resolveEdgeWithResult(initial) ?: return Load.NotFound
+                else prefetched?.takeIf { verifyDate && initial.site == CheckerQuery.Site.EDGE && it.query.url == initial.url }
+            if (resolved != null) {
+                target = resolved.query
+                KyodemoCookieControl.requireCurrent(resolved.revision)
+            }
+            HttpResponseReader.checkInterrupted()
+            val parsed = resolved?.result ?: transport.load(target)
+            if (resolved != null) KyodemoCookieControl.requireCurrent(resolved.revision)
             // A confirmed site-side retry notice is not a parser or transport
             // failure: do not create another request or wait for WebView polling.
             if (target.site == CheckerQuery.Site.EDGE && parsed.posts.isEmpty()) {

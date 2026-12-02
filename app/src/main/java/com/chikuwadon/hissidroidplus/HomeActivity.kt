@@ -450,18 +450,28 @@ class HomeActivity : CheckerActivity() {
             try {
                 val url = if (anyDate) EdgeSearchLink.searchUrlAnyDate(code, user)
                     else EdgeSearchLink.searchUrl(code, date, user)
+                val revision = KyodemoCookieControl.revision()
                 val html = HttpTransport.get(url, StandardCharsets.UTF_8)
                 val matches = EdgeSearchResults.parse(
                     html, url, code, if (anyDate) null else date, user
                 )
-                val ready = if (anyDate) matches.firstOrNull()?.checkerUrl
-                    else EdgeCandidateSelection.select(matches, date, user)?.url
+                val resolved = if (anyDate) null
+                    else EdgeCandidateSelection.selectWithResult(matches, date, user, revision)
+                val ready = if (anyDate) matches.firstOrNull()?.checkerUrl else resolved?.query?.url
                 val noMatches = matches.isNotEmpty() && ready == null
                 runOnUiThread {
                     if (!completeHomeWork(request)) return@runOnUiThread
                     if (ready != null) {
+                        if (revision != KyodemoCookieControl.revision()) {
+                            toast("Kyodemoの連携状態が変更されました。再度検索してください", Toast.LENGTH_LONG)
+                            return@runOnUiThread
+                        }
+                        val token = resolved?.let { EdgeResultTransfer.shared.offer(it) }
+                        if (token != null) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                            { EdgeResultTransfer.shared.expire(token) }, EdgeResultTransfer.TTL_MILLIS)
                         startActivity(Intent(this, ResultActivity::class.java)
                             .setData(Uri.parse(ready))
+                            .putExtra(ResultActivity.EXTRA_EDGE_TRANSFER, token)
                             .putExtra(ResultActivity.EXTRA_CONNECTED_ORIGIN, finishAfterDeepLink && !AppSettings.standalone(this))
                             .putExtra(ResultActivity.EXTRA_VERIFY_EDGE_SEARCH_DATE, !anyDate))
                         if (finishAfterDeepLink && !retainHostForDeepLink) finish()

@@ -18,6 +18,7 @@ class ResultRepositoryTest {
     }
     private inner class Fake : ResultRepository.Transport {
         var resolved: CheckerQuery? = EDGE
+        var resolvedData: CheckerResult? = null
         var loaded: CheckerQuery? = null
         var data = result()
         var resolutionError: RuntimeException? = null
@@ -28,6 +29,8 @@ class ResultRepositoryTest {
             resolutionError?.let { throw it }
             return resolved
         }
+        override fun resolveEdgeWithResult(query: CheckerQuery): ResultRepository.ResolvedEdge? =
+            resolveEdge(query)?.let { ResultRepository.ResolvedEdge(it, resolvedData, KyodemoCookieControl.revision()) }
         override fun load(query: CheckerQuery): CheckerResult {
             loaded = query
             loadError?.let { throw it }
@@ -146,6 +149,32 @@ class ResultRepositoryTest {
         f.loadError = KyodemoSessionChangedException()
         val failure = ResultRepository(f).load(EDGE, false) as ResultRepository.Load.Failed
         assertTrue(failure.message.orEmpty().contains("連携状態"))
+    }
+
+    @Test fun verifiedInboundReusesFetchedModelWithoutSecondRequest() {
+        val f = Fake()
+        f.resolvedData = result(post("26", "example", "link1"), post("25", "example", "link2"))
+        val ready = ResultRepository(f).load(INBOUND, false) as ResultRepository.Load.Ready
+        assertNull(f.loaded)
+        assertEquals(1, ready.result.posts.size)
+    }
+    @Test fun prefetchedManualResultStillVerifiesDateAndIdAndRejectsStaleSession() {
+        val f = Fake()
+        val model = result(post("26", "example", "link1"), post("26", "other", "link2"))
+        val current = KyodemoCookieControl.revision()
+        val transfer = ResultRepository.ResolvedEdge(EDGE, model, current)
+        val ready = ResultRepository(f).load(EDGE, true, transfer) as ResultRepository.Load.Ready
+        assertNull(f.loaded)
+        assertEquals(1, ready.result.posts.size)
+        assertTrue(ResultRepository(f).load(EDGE, true, transfer.copy(revision = current - 1)) is ResultRepository.Load.Failed)
+        assertNull(f.loaded)
+    }
+    @Test fun explicitRetryNoticeFromCandidateDoesNotFetchAgain() {
+        val f = Fake()
+        f.resolvedData = CheckerResult().apply { edgeRetryNotice = "retry" }
+        val failed = ResultRepository(f).load(INBOUND, true) as ResultRepository.Load.SearchError
+        assertEquals("retry", failed.message)
+        assertNull(f.loaded)
     }
 
 }
