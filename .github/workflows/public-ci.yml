@@ -54,13 +54,13 @@ jobs:
           skipped = sum(int(suite.attrib.get("skipped", 0)) for suite in suites)
           failures = sum(int(suite.attrib.get("failures", 0)) + int(suite.attrib.get("errors", 0)) for suite in suites)
           print(f"Java sources: {len(java)}; test classes: {len(suites)}; tests: {tests}; skipped: {skipped}; failures: {failures}")
-          if len(suites) < 79 or tests - skipped < 366 or failures:
+          if len(suites) < 79 or tests - skipped < 366 or skipped or failures:
               raise SystemExit("Existing regression test coverage was not preserved")
           PY
-      # Sign only the maintainer's own PR.
+      # Sign only the maintainer's own PR or the explicitly authorized v1.2.2 main release push.
       # The QA APK is non-debuggable and uses the release certificate for in-place upgrades.
       - name: Build signed QA APK
-        if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') }}
+        if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && startsWith(github.event.head_commit.message, 'Release v1.2.2')) }}
         env:
           HISSI_KEYSTORE_B64: ${{ secrets.HISSI_KEYSTORE_B64 }}
           HISSI_KEYSTORE_PASSWORD: ${{ secrets.HISSI_KEYSTORE_PASSWORD }}
@@ -79,19 +79,78 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose \
             app/build/outputs/apk/release/app-release.apk
       - name: Give signed QA APK the versioned filename
-        if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') }}
+        if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && startsWith(github.event.head_commit.message, 'Release v1.2.2')) }}
         shell: bash
         run: |
           set -euo pipefail
           mv app/build/outputs/apk/release/app-release.apk \
-            app/build/outputs/apk/release/hissi-checker-droid-plus-v1.2.2-dev.8.apk
+            app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.2.2.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose \
-            app/build/outputs/apk/release/hissi-checker-droid-plus-v1.2.2-dev.8.apk
+            app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.2.2.apk
+      - name: Verify official APK version and signing continuity
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && startsWith(github.event.head_commit.message, 'Release v1.2.2') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.2.2.apk
+          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          BADGING="$("$TOOLS/aapt" dump badging "$APK")"
+          grep -F "package: name='com.chikuwadon.hissidroidplus' versionCode='132' versionName='1.2.2'" <<< "$BADGING"
+          if grep -q '^application-debuggable' <<< "$BADGING"; then
+            echo "Release APK must not be debuggable."
+            exit 1
+          fi
+          gh release download v1.2.1 --repo "$GITHUB_REPOSITORY" --pattern 'HissiCheckerDroidPlus-v1.2.1.apk' --dir "$RUNNER_TEMP/prior-release"
+          signer() {
+            "$TOOLS/apksigner" verify --print-certs "$1" | grep -F 'Signer #1 certificate SHA-256 digest:'
+          }
+          current_signer="$(signer "$APK")"
+          prior_signer="$(signer "$RUNNER_TEMP/prior-release/HissiCheckerDroidPlus-v1.2.1.apk")"
+          test -n "$current_signer"
+          test "$current_signer" = "$prior_signer"
+          sha256sum "$APK"
       - name: Upload signed QA APK
-        if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') }}
+        if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && startsWith(github.event.head_commit.message, 'Release v1.2.2')) }}
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: hissi-checker-droid-plus-v1.2.2-dev.8-signed
-          path: app/build/outputs/apk/release/hissi-checker-droid-plus-v1.2.2-dev.8.apk
+          name: hissi-checker-droid-plus-v1.2.2-signed
+          path: app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.2.2.apk
           if-no-files-found: error
           retention-days: 7
+
+  publish-v1-2-2:
+    name: Publish authorized v1.2.2 release
+    needs: verify
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && startsWith(github.event.head_commit.message, 'Release v1.2.2') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: release-v1-2-2
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish verified main APK and approved release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -F "versionName = '1.2.2'" app/build.gradle
+          grep -F "versionCode = 132" app/build.gradle
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if gh release view v1.2.2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v1.2.2 already exists; refusing to overwrite."
+            exit 1
+          fi
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name hissi-checker-droid-plus-v1.2.2-signed --dir "$RUNNER_TEMP/publish"
+          APK="$RUNNER_TEMP/publish/HissiCheckerDroidPlus-v1.2.2.apk"
+          test -s "$APK"
+          gh release create v1.2.2 "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title v1.2.2 --notes-file docs/releases/v1.2.2.md --latest
+          gh release view v1.2.2 --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,assets,url
