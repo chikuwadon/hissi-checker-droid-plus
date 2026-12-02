@@ -52,6 +52,8 @@ class ResultRepository @JvmOverloads constructor(private val transport: Transpor
             }
             return Load.Ready(target, result)
         } catch (error: Exception) {
+            if (error is KyodemoSessionChangedException)
+                return Load.Failed(error.message, inbound && target.url.isEmpty())
             if (Thread.currentThread().isInterrupted) return Load.Failed("通信を中断しました", inbound && target.url.isEmpty())
             if (inbound && target.url.isEmpty()) return Load.Failed(error.message, true)
             if (target.site == CheckerQuery.Site.EDGE) {

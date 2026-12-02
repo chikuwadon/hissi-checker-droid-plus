@@ -25,4 +25,29 @@ class EdgeThreadLinkTest {
         assertEquals("https://www.kyodemo.net/sdemo/b/e_e_liveedge/",
           EdgeThreadLink.original("https://www.kyodemo.net/sdemo/b/e_e_liveedge/"))
     }
+    @Test fun rejectsSpoofedOriginsSchemesAndEncodedPathSeparators() {
+        val invalid = listOf(
+            "https://evil.example/sdemo/r/e_e_liveedge/1792726415/3",
+            "https://bbs.eddibb.cc.evil.example/test/read.cgi/liveedge/1792726415/3",
+            "https://evil.example/?next=https://bbs.eddibb.cc/test/read.cgi/liveedge/1792726415/",
+            "ftp://bbs.eddibb.cc/liveedge/1792726415/3",
+            "https://user@bbs.eddibb.cc/liveedge/1792726415/3",
+            "https://bbs.eddibb.cc:443/liveedge/1792726415/3",
+            "https://bbs.eddibb.cc/liveedge%2f1792726415/3",
+            "https://bbs.eddibb.cc/liveedge/1792726415/3/extra"
+        )
+        for (url in invalid) {
+            assertNull(url, EdgeThreadLink.parse(url))
+            assertFalse(url, EdgeAdapter.isThreadLink(url))
+            assertEquals(url, EdgeThreadLink.original(url))
+            assertEquals("", EdgeSearchLink.checkerFromThread("liveedge", "20261023", "ABC", url))
+        }
+    }
+    @Test fun acceptsKnownThreadAndResponseFormatsWithQueryOrFragment() {
+        assertTrue(EdgeAdapter.isThreadLink("https://www.kyodemo.net/sdemo/r/e_e_liveedge/1792726415/42?x=1#r"))
+        assertTrue(EdgeAdapter.isThreadLink("http://bbs.eddibb.cc/liveedge/1792726415"))
+        assertEquals("42", EdgeThreadLink.parse("https://bbs.eddibb.cc/test/read.cgi/liveedge/1792726415/42")?.response)
+        assertNull(EdgeThreadLink.parse("https://bbs.eddibb.cc/liveedge/1792726415")?.response)
+    }
+
 }

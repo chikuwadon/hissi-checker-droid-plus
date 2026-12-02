@@ -16,7 +16,8 @@ internal object EdgeCandidateSelection {
             }
             val page = try {
                 load(candidate)
-            } catch (_: IOException) {
+            } catch (error: IOException) {
+                if (error is KyodemoSessionChangedException) throw error
                 HttpResponseReader.checkInterrupted()
                 if (unverified == null) unverified = candidate
                 continue

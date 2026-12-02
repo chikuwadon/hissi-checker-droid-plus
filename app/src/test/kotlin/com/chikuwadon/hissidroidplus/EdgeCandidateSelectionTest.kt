@@ -68,4 +68,15 @@ class EdgeCandidateSelectionTest {
             Thread.interrupted()
         }
     }
+    @Test fun sessionChangeStopsCandidateSelectionInsteadOfUsingAnotherSession() {
+        var calls = 0
+        assertThrows(KyodemoSessionChangedException::class.java) {
+            EdgeCandidateSelection.select(items(3), day, id) {
+                calls++
+                throw KyodemoSessionChangedException()
+            }
+        }
+        assertEquals(1, calls)
+    }
+
 }

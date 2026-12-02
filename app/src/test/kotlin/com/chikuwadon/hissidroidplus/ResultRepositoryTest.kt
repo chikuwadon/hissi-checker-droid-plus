@@ -21,7 +21,7 @@ class ResultRepositoryTest {
         var loaded: CheckerQuery? = null
         var data = result()
         var resolutionError: RuntimeException? = null
-        var loadError: RuntimeException? = null
+        var loadError: Exception? = null
         var pageUrl: String? = null
         var pageNumber = 0
         override fun resolveEdge(query: CheckerQuery): CheckerQuery? {
@@ -139,6 +139,13 @@ class ResultRepositoryTest {
         } finally {
             Thread.interrupted()
         }
+    }
+
+    @Test fun changedSessionIsNotRetriedThroughWebView() {
+        val f = Fake()
+        f.loadError = KyodemoSessionChangedException()
+        val failure = ResultRepository(f).load(EDGE, false) as ResultRepository.Load.Failed
+        assertTrue(failure.message.orEmpty().contains("連携状態"))
     }
 
 }

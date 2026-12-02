@@ -114,13 +114,14 @@ class EdgeAdapter {
                     ?: continue
                 val title = heading.text().trim()
                 val groupLink = heading.absUrl("href")
-                if (title.isEmpty() || !isThreadLink(groupLink)) continue
-                result.threads.putIfAbsent(PostIndex.openableThreadUrl(groupLink), title)
+                val group = EdgeThreadLink.parse(groupLink) ?: continue
+                if (title.isEmpty()) continue
                 for (node in section.select(".post")) {
                     val head = node.selectFirst(".r-head") ?: continue
                     val link = head.selectFirst("a[href]") ?: continue
                     val href = link.absUrl("href")
-                    if (!isThreadLink(href) || !seen.add(href)) continue
+                    val target = EdgeThreadLink.parse(href) ?: continue
+                    if (target.board != group.board || target.key != group.key || target.response == null) continue
                     val meta = head.text().trim()
                     val linkedNumber = link.text().trim()
                     // A Kyodemo post has a numbered response header, not a menu link.
@@ -152,6 +153,8 @@ class EdgeAdapter {
                     var body = bodyNode.wholeText().replace('\u00a0', ' ').trim()
                     if (body.isEmpty()) body = bodyNode.text().trim()
                     if (body.isEmpty() || body.length > 30_000) continue
+                    if (!seen.add(EdgeThreadLink.original(href))) continue
+                    result.threads.putIfAbsent(PostIndex.openableThreadUrl(groupLink), title)
                     result.posts.add(CheckerResult.Post(title, author, header, body, href, refs))
                     if (author.isNotEmpty() && author !in result.names) result.names.add(author)
                 }
@@ -193,12 +196,7 @@ class EdgeAdapter {
         }
 
         @JvmStatic
-        fun isThreadLink(href: String?): Boolean {
-            if (href.isNullOrEmpty()) return false
-            return href.contains("bbs.eddibb.cc/test/read.cgi/") ||
-                href.matches(Regex("https?://bbs\\.eddibb\\.cc/[a-zA-Z0-9_]+/\\d{10,20}.*")) ||
-                href.contains("/sdemo/r/e_e_")
-        }
+        fun isThreadLink(href: String?): Boolean = EdgeThreadLink.parse(href) != null
 
         /** Ignore error text inside structurally recognizable posts, including quotes. */
         internal fun hasSearchError(doc: Document): Boolean {
@@ -208,9 +206,7 @@ class EdgeAdapter {
                 val head = post.selectFirst(".r-head, .date, .time, .meta, .resdate, .post-time, .poster-meta")
                 val body = post.selectFirst(BODIES)
                 val hasResponseLink = post.select("a[href]").any {
-                    isThreadLink(it.absUrl("href")) &&
-                        it.absUrl("href").substringBefore('?').substringBefore('#').trimEnd('/').matches(
-                            Regex(".*/[0-9]{1,6}$"))
+                    EdgeThreadLink.parse(it.absUrl("href"))?.response != null
                 }
                 if (hasResponseLink && ((head != null && POST_DATE.matcher(head.text()).find()) ||
                         (body != null && post.selectFirst(".name,.username,.resname,.res-name,.post-name,.author,.poster-name")?.text()?.isNotBlank() == true))) {

@@ -38,6 +38,15 @@ object KyodemoCookieControl {
         AppSettings.prefs(context).edit().putBoolean("kyodemo_linked", value).apply()
         generation.incrementAndGet()
     }
+    internal fun requireCurrent(revision: Int) {
+        if (revision != generation.get()) throw KyodemoSessionChangedException()
+    }
+
+    @Synchronized internal fun readIfCurrent(revision: Int, read: () -> String?): String? {
+        requireCurrent(revision)
+        return read()
+    }
+
     @JvmStatic @Synchronized fun saveIfCurrent(revision: Int, target: URL, header: String, save: () -> Unit) {
         if (revision != generation.get()) return
         val path = header.split(';').drop(1).firstOrNull { it.trim().startsWith("path=", true) }
@@ -76,3 +85,6 @@ object KyodemoCookieControl {
         }
     }
 }
+
+/** Never retry an old request against a newly linked or cleared session. */
+internal class KyodemoSessionChangedException : java.io.IOException("Kyodemoの連携状態が変更されました。再度検索してください")

@@ -85,4 +85,20 @@ class EdgeAdapterTest {
         assertFalse(EdgeAdapter.isSavedSearchError(CheckerResult.Post("スレ", "名無し", "3 2024/02/08 ID:abCD123", notice, link + "3")))
     }
 
+    @Test fun externalLookalikeLinkCannotBecomePost() {
+        val q = CheckerQuery.parseUrl("https://www.kyodemo.net/sdemo/b/e_e_liveedge/?hi=abCD123&key=1707378532&date=20240208")
+        val html = "<article><a href='https://evil.example/sdemo/r/e_e_liveedge/1707378532/3'>3</a><blockquote>本文</blockquote></article>"
+        assertTrue(EdgeAdapter.parse(html, q).posts.isEmpty())
+    }
+
+    @Test fun structuredGroupRejectsMismatchedPostLinkAndKeepsValidResponse() {
+        val q = CheckerQuery.parseUrl("https://www.kyodemo.net/sdemo/b/e_e_liveedge/?hi=abCD123&key=1707378532&date=20240208")
+        val html = "<div class='box content'><h2><a href='/sdemo/r/e_e_liveedge/1707378532/'>スレ</a></h2>" +
+            "<div class='post'><div class='r-head'><a href='/sdemo/r/e_e_liveedge/1707378533/1'>1</a> 名無し</div>別スレ</div>" +
+            "<div class='post'><div class='r-head'><a href='/sdemo/r/e_e_liveedge/1707378532/2'>2</a> 名無し</div>本文</div></div>"
+        val r = EdgeAdapter.parse(html, q)
+        assertEquals(1, r.posts.size)
+        assertEquals("本文", r.posts.single().body)
+    }
+
 }
