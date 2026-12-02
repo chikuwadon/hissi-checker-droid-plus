@@ -8,6 +8,8 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -44,6 +46,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
     private var refreshNeeded = false
     private var refreshInProgress = false
     private val parserWorker = Executors.newSingleThreadExecutor()
+    private val analysisHandler = Handler(Looper.getMainLooper())
     private var parsingPage = false
     private var cycle = 0
     private var lastHttpError = 0
@@ -233,6 +236,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
                                 refreshNeeded = false
                                 refreshInProgress = false
                                 cycle++
+                                analysisHandler.removeCallbacksAndMessages(null)
                                 runButton.visibility = View.GONE
                                 // Hide the redundant success notice so the cards
                                 // begin immediately below the toolbar.
@@ -416,18 +420,19 @@ class EdgeAnalysisActivity : CheckerActivity() {
             if (isFinishing || isDestroyed || web !== currentWeb) return@evaluateJavascript
             if (ExternalUrlPolicy.isCheckerWebOrigin(currentWeb.url) && value == "\"clicked\"") {
                 cycle++
+                analysisHandler.removeCallbacksAndMessages(null)
                 val mark = cycle
                 // Read the DOM while the site processes its async analysis.
                 for (delay in intArrayOf(1200, 3000, 5500, 9000, 13000,
                     18000, 23000, 30000, 37000, 45000)) {
-                    currentWeb.postDelayed({
+                    analysisHandler.postDelayed({
                         if (web != null && started && mark == cycle) inspectPage()
                     }, delay.toLong())
                 }
-                currentWeb.postDelayed({
+                analysisHandler.postDelayed({
                     if (web != null && started && mark == cycle) loadFreshPage()
                 }, 27000L)
-                currentWeb.postDelayed({
+                analysisHandler.postDelayed({
                     if (started && mark == cycle && !isFinishing) {
                         started = false
                         refreshNeeded = true
@@ -462,6 +467,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
         refreshNeeded = true
         refreshInProgress = true
         cycle++
+        analysisHandler.removeCallbacksAndMessages(null)
         runButton.text = "分析結果を更新中…"
         runButton.visibility = View.VISIBLE
         runButton.isEnabled = false
@@ -469,11 +475,11 @@ class EdgeAnalysisActivity : CheckerActivity() {
         val mark = cycle
         loadFreshPage()
         for (delay in intArrayOf(800, 2400, 4800, 8000, 13000)) {
-            currentWeb.postDelayed({
+            analysisHandler.postDelayed({
                 if (web != null && refreshInProgress && mark == cycle) inspectPage()
             }, delay.toLong())
         }
-        currentWeb.postDelayed({
+        analysisHandler.postDelayed({
             if (web != null && refreshInProgress && mark == cycle && !isFinishing) {
                 refreshInProgress = false
                 showRefreshAvailable("分析結果をまだ確認できません。再度更新できます。")
@@ -495,6 +501,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
 
     override fun onDestroy() {
         cycle++
+        analysisHandler.removeCallbacksAndMessages(null)
         parserWorker.shutdownNow()
         web?.let { view ->
             view.stopLoading()

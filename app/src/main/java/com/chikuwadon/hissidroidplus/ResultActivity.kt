@@ -17,6 +17,8 @@ import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextUtils
@@ -99,6 +101,7 @@ class ResultActivity : CheckerActivity() {
     private var fallbackAttempted = false
     private var edgeDiagnostic = "未取得"
     private var fallbackView: WebView? = null
+    private val fallbackHandler = Handler(Looper.getMainLooper())
     private lateinit var swipeContainer: SwipeTabContainer
     private var previewOverlay: ImageView? = null
     private var previewBitmap: Bitmap? = null
@@ -980,21 +983,21 @@ class ResultActivity : CheckerActivity() {
             }
 
             override fun onPageFinished(view: WebView, url: String) {
-                if (fallbackView !== view || completed[0] ||
+                if (fallbackView !== view || completed[0] || view.url != url ||
                     !ExternalUrlPolicy.isCheckerWebOrigin(url)) return
                 // Some pages attach posts after DOMContentLoaded; poll DOM.
-                for (delay in intArrayOf(900, 2200, 4200, 7100)) {
-                    view.postDelayed({
+                for (delay in intArrayOf(0, 900, 2200, 4200, 7100)) {
+                    fallbackHandler.postDelayed({
                         if (completed[0] || isFinishing || isDestroyed || fallbackView !== view ||
                             !ExternalUrlPolicy.isCheckerWebOrigin(view.url)) return@postDelayed
                         view.evaluateJavascript(
-                            "(function(){return document.documentElement.outerHTML})()"
+                            "(function(){var h=document.documentElement.outerHTML;return h.length<=4194304?h:null;})()"
                         ) { json ->
                             if (completed[0] || parsing[0] || isFinishing || isDestroyed ||
                                 fallbackView !== view || !ExternalUrlPolicy.isCheckerWebOrigin(view.url)) {
                                 return@evaluateJavascript
                             }
-                            if (json == null || json.length > 12 * 1024 * 1024) {
+                            if (json == null || json == "null" || json.length > 12 * 1024 * 1024) {
                                 detail[0] = "WebViewから取得したHTMLが大きすぎます"
                                 return@evaluateJavascript
                             }
@@ -1069,7 +1072,7 @@ class ResultActivity : CheckerActivity() {
             }
         }
         web.loadUrl(request.url)
-        web.postDelayed({
+        fallbackHandler.postDelayed({
             if (!completed[0] && !isFinishing && !isDestroyed && fallbackView === web) {
                 completed[0] = true
                 showError(detail[0])
@@ -1081,6 +1084,7 @@ class ResultActivity : CheckerActivity() {
     private fun cleanupWebView(view: WebView?) {
         if (view == null || fallbackView !== view) return
         fallbackView = null
+        fallbackHandler.removeCallbacksAndMessages(null)
         view.stopLoading()
         view.webViewClient = WebViewClient()
         (view.parent as? ViewGroup)?.removeView(view)

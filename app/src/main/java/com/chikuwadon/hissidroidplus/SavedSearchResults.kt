@@ -12,7 +12,7 @@ object SavedSearchResults {
     private const val LIMIT = 8 * 1024 * 1024
     private const val ID = "last_id_result.json"
     private const val ARCHIVE = "last_archive_result.json"
-    private val worker = Executors.newSingleThreadExecutor()
+    private val worker = LatestTaskQueue<String>(Executors.newSingleThreadExecutor())
     private val lock = Any()
     private var idGeneration = 0L
     private var archiveGeneration = 0L
@@ -30,11 +30,14 @@ object SavedSearchResults {
     fun clearAll(context: Context) = synchronized(lock) {
         idGeneration++
         archiveGeneration++
+        worker.remove(ID)
+        worker.remove(ARCHIVE)
         file(context, ID).delete()
         file(context, ARCHIVE).delete()
     }
     fun clearArchive(context: Context) = synchronized(lock) {
         archiveGeneration++
+        worker.remove(ARCHIVE)
         file(context, ARCHIVE).delete()
     }
     // Called while holding lock; reject superseded work before expensive encoding as well as before writing.
@@ -44,21 +47,26 @@ object SavedSearchResults {
 
     private fun write(context: Context, name: String, generation: Long, encode: () -> JSONObject) {
         val app = context.applicationContext
-        worker.execute {
-            if (!synchronized(lock) { isCurrent(app, name, generation) }) return@execute
-            val bytes = runCatching { encode().put("version", 1).toString().toByteArray(Charsets.UTF_8) }.getOrNull()
-            synchronized(lock) {
-                if (!isCurrent(app, name, generation)) return@synchronized
-                val target = file(app, name)
-                if (bytes == null || bytes.size > LIMIT) { target.delete(); return@synchronized }
-                var stream: java.io.FileOutputStream? = null
-                try {
-                    stream = target.startWrite()
-                    stream.write(bytes)
-                    target.finishWrite(stream)
-                } catch (_: Exception) {
-                    if (stream != null) target.failWrite(stream)
-                    target.delete()
+        // Enqueue under the generation lock so an older producer cannot
+        // replace a newer pending snapshot after copying its collections.
+        synchronized(lock) {
+            if (!isCurrent(app, name, generation)) return
+            worker.submit(name) {
+                if (!synchronized(lock) { isCurrent(app, name, generation) }) return@submit
+                val bytes = runCatching { encode().put("version", 1).toString().toByteArray(Charsets.UTF_8) }.getOrNull()
+                synchronized(lock) {
+                    if (!isCurrent(app, name, generation)) return@synchronized
+                    val target = file(app, name)
+                    if (bytes == null || bytes.size > LIMIT) { target.delete(); return@synchronized }
+                    var stream: java.io.FileOutputStream? = null
+                    try {
+                        stream = target.startWrite()
+                        stream.write(bytes)
+                        target.finishWrite(stream)
+                    } catch (_: Exception) {
+                        if (stream != null) target.failWrite(stream)
+                        target.delete()
+                    }
                 }
             }
         }

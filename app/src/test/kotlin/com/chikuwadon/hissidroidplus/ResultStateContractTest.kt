@@ -63,4 +63,16 @@ class ResultStateContractTest {
         assertTrue(activity.contains("11000L"))
     }
 
+    @Test fun resultAndAnalysisRemoveOwnedPollingCallbacksOnCleanup() {
+        val result = source("ResultActivity.kt")
+        assertTrue(result.contains("fallbackHandler.removeCallbacksAndMessages(null)"))
+        assertTrue(result.contains("intArrayOf(0, 900, 2200, 4200, 7100)"))
+        assertTrue(result.contains("h.length<=4194304?h:null"))
+        assertFalse(result.contains("view.postDelayed("))
+        val analysis = source("EdgeAnalysisActivity.kt")
+        assertTrue(analysis.contains("cycle++\n        analysisHandler.removeCallbacksAndMessages(null)\n        parserWorker.shutdownNow()"))
+        assertTrue(analysis.contains("cycle++\n                                analysisHandler.removeCallbacksAndMessages(null)"))
+        assertFalse(analysis.contains("currentWeb.postDelayed("))
+    }
+
 }

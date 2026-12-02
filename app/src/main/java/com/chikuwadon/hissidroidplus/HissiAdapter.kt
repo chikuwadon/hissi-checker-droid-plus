@@ -43,6 +43,7 @@ class HissiAdapter {
             primaryError = failure
         }
         if (result.posts.isEmpty()) {
+            HttpResponseReader.checkInterrupted()
             val all = url + (if (url.contains("?")) "&" else "?") + "thread=all&name=all"
             try {
                 val secondary = getPage(all)

@@ -103,6 +103,8 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
     private var menuRevision = -1
     private val nukoUserAgent by lazy { runCatching { android.webkit.WebSettings.getDefaultUserAgent(host) }.getOrDefault("") }
     private var resolvedBoardAddresses: Map<String, String> = emptyMap()
+    // Worker-owned cooldown for unresolved boards. Avoid a menu fetch on every page.
+    private var lastBoardAddressRefresh = -60_000L
     private fun otherBoards() = state.provider == ArchiveProvider.OTHER_KYODEMO
     private fun requiresBoard() = state.provider == ArchiveProvider.FIVECH_KYODEMO || otherBoards()
     private fun supportsBoardSelection() = requiresBoard() || state.provider == ArchiveProvider.FIVECH_NUKO
@@ -611,7 +613,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         if (persist) SavedSearchResults.saveArchive(host, state.provider, query, cached.result)
     }
 
-    private fun readBoardGroups(): List<BoardMenu.Category> {
+    private fun readBoardGroups(allowNetwork: Boolean = true): List<BoardMenu.Category> {
         return runCatching {
                 fun cached(name: String, json: Boolean): List<BoardMenu.Category> {
                     return host.openFileInput(name).use { input ->
@@ -623,7 +625,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
                 val json = runCatching { cached("bbsmenu_5ch.json", true) }.getOrDefault(emptyList())
                 val html = if (json.isEmpty()) runCatching { cached("bbsmenu_5ch.html", false) }.getOrDefault(emptyList()) else emptyList()
                 (json.ifEmpty { html }).ifEmpty {
-                    runCatching { BoardMenu.fetch() }.getOrDefault(emptyList()).ifEmpty {
+                    (if (allowNetwork) runCatching { BoardMenu.fetch() }.getOrDefault(emptyList()) else emptyList()).ifEmpty {
                         InputStreamReader(host.assets.open("offline_boards.tsv"), StandardCharsets.UTF_8).use {
                             BoardMenu.parseOfflineSnapshot(it)
                         }
@@ -1382,9 +1384,15 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         if (codes.any { it !in resolvedBoardAddresses }) {
             fun addresses(groups: List<BoardMenu.Category>) = groups.asSequence().flatMap { it.boards.asSequence() }
                 .filter { it.address.isNotBlank() }.associate { it.code to it.address }
-            resolvedBoardAddresses = resolvedBoardAddresses + addresses(readBoardGroups())
-            if (codes.any { it !in resolvedBoardAddresses }) {
-                resolvedBoardAddresses = resolvedBoardAddresses + addresses(runCatching { BoardMenu.fetch() }.getOrDefault(emptyList()))
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - lastBoardAddressRefresh >= 60_000L) {
+                // Read disk/offline once, then fetch at most once if still missing.
+                resolvedBoardAddresses = resolvedBoardAddresses + addresses(readBoardGroups(allowNetwork = false))
+                if (codes.any { it !in resolvedBoardAddresses }) {
+                    HttpResponseReader.checkInterrupted()
+                    resolvedBoardAddresses = resolvedBoardAddresses + addresses(runCatching { BoardMenu.fetch() }.getOrDefault(emptyList()))
+                }
+                lastBoardAddressRefresh = android.os.SystemClock.elapsedRealtime()
             }
         }
         return result.copy(items = result.items.map { entry ->

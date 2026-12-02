@@ -128,4 +128,17 @@ class ResultRepositoryTest {
         assertTrue(ResultRepository(f).load(EDGE, false) is ResultRepository.Load.WebFallback)
     }
 
+    @Test fun interruptedEdgeWorkerDoesNotReturnWebFallback() {
+        val f = Fake()
+        f.loadError = IllegalStateException("cancelled")
+        Thread.currentThread().interrupt()
+        try {
+            val failure = ResultRepository(f).load(EDGE, false) as ResultRepository.Load.Failed
+            assertEquals("通信を中断しました", failure.message)
+            assertTrue(Thread.currentThread().isInterrupted)
+        } finally {
+            Thread.interrupted()
+        }
+    }
+
 }
