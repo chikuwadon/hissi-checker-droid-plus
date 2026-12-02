@@ -169,7 +169,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
             override fun onReceivedHttpError(
                 view: WebView, request: WebResourceRequest, response: WebResourceResponse
             ) {
-                if (request.isForMainFrame) {
+                if (web === view && !isFinishing && !isDestroyed && request.isForMainFrame) {
                     lastHttpError = response.statusCode
                     showNotice("サイトのHTTP応答: " + lastHttpError +
                         "。アクセス制限がある場合はブラウザで操作してください。")
@@ -179,13 +179,13 @@ class EdgeAnalysisActivity : CheckerActivity() {
             override fun onReceivedError(
                 view: WebView, request: WebResourceRequest, error: WebResourceError
             ) {
-                if (request.isForMainFrame) {
+                if (web === view && !isFinishing && !isDestroyed && request.isForMainFrame) {
                     showNotice("サイトに接続できません。外部ブラウザで確認してください。")
                 }
             }
 
             override fun onPageFinished(view: WebView, at: String) {
-                if (web !== view || !ExternalUrlPolicy.isCheckerWebOrigin(at) ||
+                if (web !== view || isFinishing || isDestroyed || !ExternalUrlPolicy.isCheckerWebOrigin(at) ||
                     !ExternalUrlPolicy.isCheckerWebOrigin(view.url)) return
                 loaded = true
                 inspectPage()
@@ -212,7 +212,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
             "(function(){var h=document.documentElement.outerHTML;return h.length<=4194304?h:null;})()"
         ) { json ->
             if (json == null || json == "null" || json.length > 12 * 1024 * 1024 ||
-                isFinishing || isDestroyed || web !== currentWeb ||
+                isFinishing || isDestroyed || web !== currentWeb || requestedCycle != cycle ||
                 !ExternalUrlPolicy.isCheckerWebOrigin(currentWeb.url)
             ) {
                 parsingPage = false
@@ -271,7 +271,8 @@ class EdgeAnalysisActivity : CheckerActivity() {
                     } catch (_: Exception) {
                         runOnUiThread {
                             parsingPage = false
-                            if (!isFinishing && !isDestroyed && !started) {
+                            if (!isFinishing && !isDestroyed && web === currentWeb &&
+                                requestedCycle == cycle && !started && !refreshInProgress) {
                                 showNotice("分析情報を読み取れません。サイトで確認してください。")
                             }
                         }
@@ -402,6 +403,9 @@ class EdgeAnalysisActivity : CheckerActivity() {
         val currentWeb = web ?: return
         if (!loaded || started || refreshInProgress ||
             !ExternalUrlPolicy.isCheckerWebOrigin(currentWeb.url)) return
+        cycle++
+        analysisHandler.removeCallbacksAndMessages(null)
+        val mark = cycle
         started = true
         refreshNeeded = false
         runButton.text = "分析を実行中…"
@@ -417,11 +421,8 @@ class EdgeAnalysisActivity : CheckerActivity() {
             "a.click();return 'clicked';" +
             "})()"
         currentWeb.evaluateJavascript(script) { value ->
-            if (isFinishing || isDestroyed || web !== currentWeb) return@evaluateJavascript
+            if (isFinishing || isDestroyed || web !== currentWeb || mark != cycle) return@evaluateJavascript
             if (ExternalUrlPolicy.isCheckerWebOrigin(currentWeb.url) && value == "\"clicked\"") {
-                cycle++
-                analysisHandler.removeCallbacksAndMessages(null)
-                val mark = cycle
                 // Read the DOM while the site processes its async analysis.
                 for (delay in intArrayOf(1200, 3000, 5500, 9000, 13000,
                     18000, 23000, 30000, 37000, 45000)) {
@@ -455,6 +456,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
     }
 
     private fun loadFreshPage() {
+        lastHttpError = 0
         web?.loadUrl(url, mapOf(
             "Cache-Control" to "no-cache, no-store",
             "Pragma" to "no-cache"

@@ -454,43 +454,14 @@ class HomeActivity : CheckerActivity() {
                 val matches = EdgeSearchResults.parse(
                     html, url, code, if (anyDate) null else date, user
                 )
-                // A search-date query alone cannot prove that any post matched.
-                // Inspect at most six checker pages. Preserve WebView fallback
-                // for inaccessible pages, with ResultActivity re-verification.
-                var chosen: EdgeSearchResults.Item? = null
-                var unverified: EdgeSearchResults.Item? = null
-                var inspected = 0
-                for (item in matches) {
-                    HttpResponseReader.checkInterrupted()
-                    if (anyDate) {
-                        chosen = item
-                        break
-                    }
-                    if (inspected++ >= 6) break
-                    try {
-                        val candidate = CheckerQuery.parseUrl(item.checkerUrl)
-                        val check = EdgeAdapter().loadForVerification(candidate)
-                        if (check.posts.isEmpty()) {
-                            unverified = item
-                            break
-                        } else if (EdgeSearchValidation.matchingPosts(
-                                check, date, user).posts.isNotEmpty()
-                        ) {
-                            chosen = item
-                            break
-                        }
-                    } catch (_: IOException) {
-                        unverified = item
-                        break
-                    }
-                }
-                val ready = chosen ?: unverified
+                val ready = if (anyDate) matches.firstOrNull()?.checkerUrl
+                    else EdgeCandidateSelection.select(matches, date, user)?.url
                 val noMatches = matches.isNotEmpty() && ready == null
                 runOnUiThread {
                     if (!completeHomeWork(request)) return@runOnUiThread
                     if (ready != null) {
                         startActivity(Intent(this, ResultActivity::class.java)
-                            .setData(Uri.parse(ready.checkerUrl))
+                            .setData(Uri.parse(ready))
                             .putExtra(ResultActivity.EXTRA_CONNECTED_ORIGIN, finishAfterDeepLink && !AppSettings.standalone(this))
                             .putExtra(ResultActivity.EXTRA_VERIFY_EDGE_SEARCH_DATE, !anyDate))
                         if (finishAfterDeepLink && !retainHostForDeepLink) finish()

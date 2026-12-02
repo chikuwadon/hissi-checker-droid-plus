@@ -107,4 +107,13 @@ class InteractionRegressionTest {
         assertTrue(menu.indexOf("state.result !== menuPage || state.provider != menuProvider) return@choose") in 0 until menu.indexOf("if (index == 4)"))
     }
 
+    @Test fun historyMutationsInvalidateEarlierReadsAndObsoleteConfirmations() {
+        val h = source("HistoryActivity.kt")
+        val mutation = h.substring(h.indexOf("private fun changeHistory("), h.indexOf("private fun showHistoryFilter()"))
+        assertTrue(mutation.indexOf("refreshGeneration++") in 0 until mutation.indexOf("SearchHistory.runAsync"))
+        assertTrue(h.contains("refreshGeneration != confirmGeneration) return@Runnable"))
+        assertTrue(h.contains("entry !in rows) return"))
+        assertTrue(h.contains("if (screenState.archive != archive)"))
+    }
+
 }

@@ -60,4 +60,13 @@ class EdgeSearchResultsTest {
         assertTrue(error.message.orEmpty().contains("ID検索エラー"))
     }
 
+    @Test fun manualAndInboundDateSearchUseSharedCandidateSelection() {
+        val root = java.nio.file.Paths.get("src/main/java/com/chikuwadon/hissidroidplus")
+        val home = java.nio.file.Files.readString(root.resolve("HomeActivity.kt"))
+        val inbound = java.nio.file.Files.readString(root.resolve("EdgeInboundSearch.kt"))
+        assertTrue(home.contains("EdgeCandidateSelection.select(matches, date, user)"))
+        assertTrue(inbound.contains("EdgeCandidateSelection.select(matches, date, id)"))
+        assertTrue(home.contains("if (anyDate) matches.firstOrNull()?.checkerUrl"))
+    }
+
 }

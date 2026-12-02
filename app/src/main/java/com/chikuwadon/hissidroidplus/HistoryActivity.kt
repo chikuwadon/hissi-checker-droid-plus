@@ -315,10 +315,15 @@ internal class HistoryContent(
                 if (!isFinishing && !isDestroyed) adapter.notifyDataSetChanged()
             }
             val archive = screenState.archive
+            val requestedTab = tab
+            val confirmGeneration = refreshGeneration
             if (tab == 0) {
                 ThemedMenu.confirm(
                     host, "履歴の削除", "この履歴を削除しますか？\nお気に入り登録は維持されます。",
-                    "削除", Runnable { changeHistory {
+                    "削除", Runnable {
+                        if (isDestroyed || isFinishing || refreshing || screenState.archive != archive ||
+                            tab != requestedTab || refreshGeneration != confirmGeneration) return@Runnable
+                        changeHistory {
                         if (archive) ArchiveHistory.deleteRecents(host, setOf(entry.url))
                         else SearchHistory.deleteRecent(host, entry.url)
                     } },
@@ -328,6 +333,8 @@ internal class HistoryContent(
                 ThemedMenu.confirm(
                     host, "お気に入りの解除", "お気に入り登録を解除しますか？",
                     "解除", Runnable {
+                        if (isDestroyed || isFinishing || refreshing || screenState.archive != archive ||
+                            tab != requestedTab || refreshGeneration != confirmGeneration) return@Runnable
                         changeHistory {
                             if (archive) ArchiveHistory.removeFavorites(host, setOf(entry.url))
                             else SearchHistory.removeFavorite(host, entry.url)
@@ -352,10 +359,13 @@ internal class HistoryContent(
         val selected = HashSet(chosen)
         val favorite = favoritesScreen
         val archive = screenState.archive
+        val confirmGeneration = refreshGeneration
         ThemedMenu.confirm(host, if (favorite) "選択したお気に入りの解除" else "選択した履歴の削除",
             if (favorite) "選択した${selected.size}件のお気に入りを解除しますか？\n通常履歴は維持されます。"
             else "選択した${selected.size}件を削除しますか？\nお気に入りは維持されます。",
             if (favorite) "解除" else "削除", Runnable {
+                if (isDestroyed || isFinishing || refreshing || screenState.archive != archive ||
+                    refreshGeneration != confirmGeneration) return@Runnable
                 chosen.clear()
                 selection = false
                 updateSelectionUi()
@@ -373,10 +383,13 @@ internal class HistoryContent(
         if (refreshing) return
         val favorite = favoritesScreen
         val archive = screenState.archive
+        val confirmGeneration = refreshGeneration
         ThemedMenu.confirm(host, if (favorite) "お気に入りの全解除" else "履歴の全削除",
             if (favorite) "お気に入りをすべて解除しますか？\n通常履歴は残ります。"
             else "通常履歴をすべて削除しますか？\nお気に入りは残ります。",
             if (favorite) "全解除" else "全削除", Runnable {
+                if (isDestroyed || isFinishing || refreshing || screenState.archive != archive ||
+                    refreshGeneration != confirmGeneration) return@Runnable
                 chosen.clear()
                 selection = false
                 updateSelectionUi()
@@ -481,7 +494,7 @@ internal class HistoryContent(
 
     private fun changeFavorite(entry: SearchHistory.Entry) {
         if (favoritesScreen || selection || pendingFavorites.containsKey(entry.url)) return
-        if (refreshing) return
+        if (refreshing || isDestroyed || isFinishing || entry !in rows) return
         val desired = !favoriteUrls.contains(entry.url)
         val archive = screenState.archive
         pendingFavorites[entry.url] = desired
@@ -495,6 +508,10 @@ internal class HistoryContent(
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 pendingFavorites.remove(entry.url)
+                if (screenState.archive != archive) {
+                    refresh()
+                    return@runOnUiThread
+                }
                 if (success) {
                     if (desired) favoriteUrls.add(entry.url) else favoriteUrls.remove(entry.url)
                 } else {
@@ -509,6 +526,8 @@ internal class HistoryContent(
     private fun changeHistory(action: () -> Unit) {
         // Block old row positions immediately, not only after the database write.
         if (isDestroyed || isFinishing) return
+        // Invalidate an already queued read before its UI callback can unlock rows.
+        refreshGeneration++
         refreshing = true
         updateSelectionUi()
         SearchHistory.runAsync {
