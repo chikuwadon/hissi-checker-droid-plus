@@ -91,4 +91,15 @@ class ResultMenuContractTest {
         assertTrue(code.contains("if (MainNavigation.backToPrevious(this, MainNavigation.Destination.RESULT)) return"))
         assertTrue(code.contains("MainNavigation.exitFromResult(this)"))
     }
+    @Test fun allThreadCopyActionsUseOriginalLinkFormatting() {
+        val code = activity()
+        assertTrue(code.contains("1 -> copy(PostFormatter.withThread(post), false)"))
+        assertTrue(code.contains("4 -> copy(PostFormatter.withThread(post), true)"))
+        assertTrue(code.contains("7 -> copy(PostFormatter.threadLink(post.link), false)"))
+        assertTrue(code.contains("2 -> copy(PostFormatter.threadLink(entry.key), false)"))
+        assertTrue(code.contains("3 -> copy(entry.value + \"\\n\" + PostFormatter.threadLink(entry.key), false)"))
+        assertTrue(code.contains("4 -> copy(entry.value + \"\\n\" + PostFormatter.threadLink(entry.key), true)"))
+        assertTrue(code.contains("builder.append(if (first) PostFormatter.withThread(post) else PostFormatter.full(post))"))
+        assertTrue(code.contains("ResultMenuAction.COPY_URL -> copyResultUrl()"))
+    }
 }

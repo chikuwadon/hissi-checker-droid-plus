@@ -45,4 +45,24 @@ class PostFormatterTest {
                 PostFormatter.full(edge))
     }
 
+    @Test fun edgeCopiedPostUsesOriginalUrlAndKeepsResponseNumberAndBody() {
+        val edge = CheckerResult.Post("スレ", "名無し", "42", "本文 https://www.kyodemo.net/sdemo/r/e_e_liveedge/1792726415/43",
+            "https://www.kyodemo.net/sdemo/r/e_e_liveedge/1792726415/42")
+        val expected = "https://bbs.eddibb.cc/test/read.cgi/liveedge/1792726415/42"
+        assertEquals(expected, PostFormatter.threadLink(edge.link))
+        assertEquals(edge.title + "\n" + expected + "\n" + PostFormatter.full(edge), PostFormatter.withThread(edge))
+        assertTrue(PostFormatter.append("既存", PostFormatter.withThread(edge)).startsWith("既存\n\nスレ\n" + expected))
+        assertTrue(PostFormatter.withThread(edge).endsWith(edge.body))
+    }
+
+    @Test fun threadCopyConvertsEdgeOnlyAndLeavesCheckerAndFivechUrlsIntact() {
+        assertEquals("https://bbs.eddibb.cc/test/read.cgi/liveedge/1792726415/",
+            PostFormatter.threadLink("https://kyodemo.net/sdemo/r/e_e_liveedge/1792726415/"))
+        assertEquals(post.link, PostFormatter.threadLink(post.link))
+        val checker = "https://www.kyodemo.net/sdemo/b/e_e_liveedge/?bs=hi&k=id%3Aabc"
+        assertEquals(checker, PostFormatter.threadLink(checker))
+        val other = "https://www.kyodemo.net/sdemo/r/android/1792726415/"
+        assertEquals(other, PostFormatter.threadLink(other))
+        assertEquals("", PostFormatter.threadLink(""))
+    }
 }

@@ -50,10 +50,14 @@ object PostFormatter {
     fun full(p: CheckerResult.Post): String =
         header(p) + "\n" + (p.body?.trim() ?: "")
 
+    /** Convert only recognized Edge thread/post URLs; do not rewrite checker URLs or post bodies. */
+    @JvmStatic
+    fun threadLink(raw: String): String = EdgeThreadLink.original(raw.trim())
+
     @JvmStatic
     fun withThread(p: CheckerResult.Post): String = buildString {
         if (p.title.trim().isNotEmpty()) append(p.title.trim()).append('\n')
-        if (p.link.trim().isNotEmpty()) append(p.link.trim()).append('\n')
+        if (p.link.trim().isNotEmpty()) append(threadLink(p.link)).append('\n')
         append(full(p))
     }.trim()
 

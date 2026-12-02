@@ -705,7 +705,7 @@ class ResultActivity : CheckerActivity() {
                             if (id.isEmpty()) toast("IDが見つかりません")
                             else copy(id, false)
                         }
-                        7 -> copy(post.link, false)
+                        7 -> copy(PostFormatter.threadLink(post.link), false)
                     }
                 }
             }
@@ -719,9 +719,9 @@ class ResultActivity : CheckerActivity() {
                     when (which) {
                         0 -> openThread(entry.key)
                         1 -> copy(entry.value, false)
-                        2 -> copy(entry.key, false)
-                        3 -> copy(entry.value + "\n" + entry.key, false)
-                        4 -> copy(entry.value + "\n" + entry.key, true)
+                        2 -> copy(PostFormatter.threadLink(entry.key), false)
+                        3 -> copy(entry.value + "\n" + PostFormatter.threadLink(entry.key), false)
+                        4 -> copy(entry.value + "\n" + PostFormatter.threadLink(entry.key), true)
                     }
                 }
             }
