@@ -54,7 +54,7 @@ jobs:
           skipped = sum(int(suite.attrib.get("skipped", 0)) for suite in suites)
           failures = sum(int(suite.attrib.get("failures", 0)) + int(suite.attrib.get("errors", 0)) for suite in suites)
           print(f"Java sources: {len(java)}; test classes: {len(suites)}; tests: {tests}; skipped: {skipped}; failures: {failures}")
-          if len(suites) < 76 or tests - skipped < 323 or failures:
+          if len(suites) < 76 or tests - skipped < 328 or failures:
               raise SystemExit("Existing regression test coverage was not preserved")
           PY
       # Sign only the maintainer's own PR.
@@ -84,14 +84,14 @@ jobs:
         run: |
           set -euo pipefail
           mv app/build/outputs/apk/release/app-release.apk \
-            app/build/outputs/apk/release/hissi-checker-droid-plus-v1.2.2-dev.1.apk
+            app/build/outputs/apk/release/hissi-checker-droid-plus-v1.2.2-dev.2.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose \
-            app/build/outputs/apk/release/hissi-checker-droid-plus-v1.2.2-dev.1.apk
+            app/build/outputs/apk/release/hissi-checker-droid-plus-v1.2.2-dev.2.apk
       - name: Upload signed QA APK
         if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') }}
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: hissi-checker-droid-plus-v1.2.2-dev.1-signed
-          path: app/build/outputs/apk/release/hissi-checker-droid-plus-v1.2.2-dev.1.apk
+          name: hissi-checker-droid-plus-v1.2.2-dev.2-signed
+          path: app/build/outputs/apk/release/hissi-checker-droid-plus-v1.2.2-dev.2.apk
           if-no-files-found: error
           retention-days: 7

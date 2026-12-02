@@ -100,4 +100,14 @@ class ResultRepositoryTest {
         assertFalse(ResultRepository.appendPage(current, f.data))
         assertFalse(ResultRepository.appendPage(current, result()))
     }
+    @Test fun kyodemoRetryPageUsesFallbackInsteadOfReadyOrWrongDay() {
+        val f = Fake()
+        f.data = EdgeAdapter.parse("<article><a href='/sdemo/r/e_e_liveedge/1792726415/'>最近のスレ</a>" +
+            "<blockquote>ID検索エラー<br>しばらくしてからアクセスし直してください</blockquote></article>", EDGE)
+        for (verify in listOf(false, true)) {
+            val failure = ResultRepository(f).load(EDGE, verify) as ResultRepository.Load.WebFallback
+            assertTrue(failure.reason.contains("ID検索エラー"))
+        }
+    }
+
 }

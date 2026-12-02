@@ -51,4 +51,13 @@ class EdgeSearchResultsTest {
                 "https://www.kyodemo.net/sdemo/b/e_e_liveedge/",
                 "liveedge","20261023","ABC").isEmpty())
     }
+    @Test fun retryPageDoesNotYieldCandidateFromRecentThreadLinks() {
+        val html = "<article><a href='/sdemo/r/e_e_liveedge/1792726415/5'>最近のスレ</a>" +
+            "<p>ID検索エラー</p><p>しばらくしてからアクセスし直してください</p></article>"
+        val error = assertThrows(java.io.IOException::class.java) {
+            EdgeSearchResults.parse(html, "https://www.kyodemo.net/sdemo/b/e_e_liveedge/", "liveedge", null, "abc123")
+        }
+        assertTrue(error.message.orEmpty().contains("ID検索エラー"))
+    }
+
 }

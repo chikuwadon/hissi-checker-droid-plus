@@ -68,6 +68,9 @@ object EdgeSearchResults {
     @JvmStatic
     fun parse(html: String?, url: String, board: String, date: String?, id: String): List<Item> {
         val doc = Jsoup.parse(html ?: "", url)
+        if (EdgeAdapter.hasSearchError(doc)) {
+            throw java.io.IOException("KyodemoのID検索エラー: しばらくしてからアクセスし直してください")
+        }
         val unique = LinkedHashMap<String, Item>()
         for (anchor in doc.select("a[href]")) {
             val href = anchor.absUrl("href")

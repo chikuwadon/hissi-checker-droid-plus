@@ -121,6 +121,8 @@ object SavedSearchResults {
             val p = posts.getJSONArray(i)
             r.posts.add(CheckerResult.Post(p.getString(0), p.getString(1), p.getString(2), p.getString(3), p.getString(4), p.getInt(5)))
         }
+        // Do not restore a previously misparsed Kyodemo retry page as a post.
+        if (site == CheckerQuery.Site.EDGE && r.posts.any(EdgeAdapter::isSavedSearchError)) return null
         val threads = j.getJSONObject("threads")
         threads.keys().forEach { key -> r.threads[key] = threads.getString(key) }
         val names = j.getJSONArray("names")
