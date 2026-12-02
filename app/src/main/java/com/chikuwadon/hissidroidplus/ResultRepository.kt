@@ -39,11 +39,16 @@ class ResultRepository @JvmOverloads constructor(private val transport: Transpor
 
     /** Call on a worker; the date-verification choice is captured before scheduling. */
     @JvmOverloads
-    fun load(initial: CheckerQuery, verifyDate: Boolean, prefetched: ResolvedEdge? = null): Load {
+    fun load(initial: CheckerQuery, verifyDate: Boolean, prefetched: ResolvedEdge? = null,
+             sessionRevision: Int = KyodemoCookieControl.revision()): Load {
         val inbound = initial.site == CheckerQuery.Site.EDGE && initial.url.isEmpty()
         var target = initial
+        fun checkSession() {
+            if (initial.site == CheckerQuery.Site.EDGE) KyodemoCookieControl.requireCurrent(sessionRevision)
+        }
         try {
-            val resolved = if (inbound) transport.resolveEdgeWithResult(initial) ?: return Load.NotFound
+            checkSession()
+            val resolved = if (inbound) transport.resolveEdgeWithResult(initial).also { checkSession() } ?: return Load.NotFound
                 else prefetched?.takeIf { verifyDate && initial.site == CheckerQuery.Site.EDGE && it.query.url == initial.url }
             if (resolved != null) {
                 target = resolved.query
@@ -51,6 +56,7 @@ class ResultRepository @JvmOverloads constructor(private val transport: Transpor
             }
             HttpResponseReader.checkInterrupted()
             val parsed = resolved?.result ?: transport.load(target)
+            checkSession()
             if (resolved != null) KyodemoCookieControl.requireCurrent(resolved.revision)
             // A confirmed site-side retry notice is not a parser or transport
             // failure: do not create another request or wait for WebView polling.
@@ -61,14 +67,16 @@ class ResultRepository @JvmOverloads constructor(private val transport: Transpor
             val result = if (verify && parsed.posts.isNotEmpty()) {
                 EdgeSearchValidation.matchingPosts(parsed, target.date, target.id)
             } else parsed
+            checkSession()
             if (verify && parsed.posts.isNotEmpty() && result.posts.isEmpty()) return Load.WrongDay(target)
             if (target.site == CheckerQuery.Site.EDGE && result.posts.isEmpty()) {
                 return Load.WebFallback(target, "通常通信では抽出できません: " + result.diagnostic, result.diagnostic)
             }
             return Load.Ready(target, result)
         } catch (error: Exception) {
-            if (error is KyodemoSessionChangedException)
-                return Load.Failed(error.message, inbound && target.url.isEmpty())
+            if (error is KyodemoSessionChangedException ||
+                (initial.site == CheckerQuery.Site.EDGE && sessionRevision != KyodemoCookieControl.revision()))
+                return Load.Failed(KyodemoSessionChangedException().message, inbound && target.url.isEmpty())
             if (Thread.currentThread().isInterrupted) return Load.Failed("通信を中断しました", inbound && target.url.isEmpty())
             if (inbound && target.url.isEmpty()) return Load.Failed(error.message, true)
             if (target.site == CheckerQuery.Site.EDGE) {

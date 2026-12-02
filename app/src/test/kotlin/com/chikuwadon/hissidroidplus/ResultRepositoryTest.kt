@@ -177,4 +177,15 @@ class ResultRepositoryTest {
         assertNull(f.loaded)
     }
 
+    @Test fun staleScheduledEdgeRequestDoesNotStartNativeTransport() {
+        val f = Fake()
+        val revision = KyodemoCookieControl.revision() - 1
+        for (query in listOf(EDGE, INBOUND)) {
+            val failed = ResultRepository(f).load(query, false, sessionRevision = revision) as ResultRepository.Load.Failed
+            assertTrue(failed.message.orEmpty().contains("連携状態"))
+            assertNull(f.loaded)
+        }
+        assertTrue(ResultRepository(f).load(HISSI, false, sessionRevision = revision) is ResultRepository.Load.Ready)
+    }
+
 }

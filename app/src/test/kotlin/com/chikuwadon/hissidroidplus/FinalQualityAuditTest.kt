@@ -38,4 +38,15 @@ class FinalQualityAuditTest {
         assertTrue(c.substring(c.indexOf("} finally {", c.indexOf("fun clear(context"))).contains("generation.incrementAndGet()"))
     }
 
+    @Test fun nativeAndWebFallbackUseOriginalSessionAtPublication() {
+        val result = source("ResultActivity.kt")
+        assertTrue(result.contains("repository.load(initial, verifyDate, transfer, sessionRevision)"))
+        assertTrue(result.contains("loadEdgeWithWebView(outcome.reason, sessionRevision)"))
+        assertTrue(result.contains("if (stopIfSessionChanged() || capturedUrl != view.url) return@runOnUiThread"))
+        assertTrue(result.contains("EdgeSearchValidation.sameCheckerPage(request, capturedUrl)"))
+        val repository = source("ResultRepository.kt")
+        assertTrue(repository.contains("checkSession()\n            val resolved"))
+        assertTrue(repository.contains("val parsed = resolved?.result ?: transport.load(target)\n            checkSession()"))
+    }
+
 }

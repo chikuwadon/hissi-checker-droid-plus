@@ -461,11 +461,11 @@ class HomeActivity : CheckerActivity() {
                 val noMatches = matches.isNotEmpty() && ready == null
                 runOnUiThread {
                     if (!completeHomeWork(request)) return@runOnUiThread
+                    if (revision != KyodemoCookieControl.revision()) {
+                        toast("Kyodemoの連携状態が変更されました。再度検索してください", Toast.LENGTH_LONG)
+                        return@runOnUiThread
+                    }
                     if (ready != null) {
-                        if (revision != KyodemoCookieControl.revision()) {
-                            toast("Kyodemoの連携状態が変更されました。再度検索してください", Toast.LENGTH_LONG)
-                            return@runOnUiThread
-                        }
                         val token = resolved?.let { EdgeResultTransfer.shared.offer(it) }
                         if (token != null) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
                             { EdgeResultTransfer.shared.expire(token) }, EdgeResultTransfer.TTL_MILLIS)

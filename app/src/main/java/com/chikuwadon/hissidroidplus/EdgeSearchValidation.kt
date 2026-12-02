@@ -35,6 +35,15 @@ object EdgeSearchValidation {
         return false
     }
 
+    /** A successful DOM result must still belong to the requested checker page. */
+    internal fun sameCheckerPage(request: CheckerQuery, raw: String?): Boolean {
+        if (!ExternalUrlPolicy.isCheckerWebOrigin(raw)) return false
+        val actual = runCatching { CheckerQuery.parseUrl(raw) }.getOrNull() ?: return false
+        return request.site == CheckerQuery.Site.EDGE && actual.site == request.site &&
+            actual.board == request.board && actual.id == request.id &&
+            actual.key == request.key && actual.date == request.date
+    }
+
     @JvmStatic
     fun matchingPosts(source: CheckerResult, date: String, id: String): CheckerResult {
         CheckerQuery.validateDate(date)

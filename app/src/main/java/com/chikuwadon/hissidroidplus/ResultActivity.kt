@@ -288,14 +288,16 @@ class ResultActivity : CheckerActivity() {
         status.text = if (initial.site == CheckerQuery.Site.EDGE)
             "エッヂ / 取得中…" else "5ch / 取得中…"
         val verifyDate = verifyEdgeSearchDate()
+        val sessionRevision = KyodemoCookieControl.revision()
         val transfer = if (verifyDate && initial.site == CheckerQuery.Site.EDGE)
             EdgeResultTransfer.shared.take(intent.getStringExtra(EXTRA_EDGE_TRANSFER), initial) else null
         intent.removeExtra(EXTRA_EDGE_TRANSFER)
         worker.execute {
-            val outcome = repository.load(initial, verifyDate, transfer)
+            val outcome = repository.load(initial, verifyDate, transfer, sessionRevision)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                if (transfer != null && transfer.revision != KyodemoCookieControl.revision()) {
+                if (initial.site == CheckerQuery.Site.EDGE &&
+                    sessionRevision != KyodemoCookieControl.revision()) {
                     showError("Kyodemoの連携状態が変更されました。再度検索してください")
                     return@runOnUiThread
                 }
@@ -317,7 +319,7 @@ class ResultActivity : CheckerActivity() {
                     is ResultRepository.Load.WebFallback -> {
                         query = outcome.query
                         outcome.diagnostic?.let { edgeDiagnostic = it }
-                        loadEdgeWithWebView(outcome.reason)
+                        loadEdgeWithWebView(outcome.reason, sessionRevision)
                     }
                     is ResultRepository.Load.Ready -> {
                         query = outcome.query
@@ -922,7 +924,7 @@ class ResultActivity : CheckerActivity() {
 
     /** WebView fallback for anti-bot/JS pages, never mislabeling access denial as no posts. */
     @SuppressLint("SetJavaScriptEnabled")
-    private fun loadEdgeWithWebView(firstError: String?) {
+    private fun loadEdgeWithWebView(firstError: String?, sessionRevision: Int) {
         if (fallbackAttempted) {
             showError(firstError ?: "エッヂのページ構造を解析できませんでした")
             return
@@ -930,6 +932,10 @@ class ResultActivity : CheckerActivity() {
         val request = query ?: return
         if (!ExternalUrlPolicy.isCheckerWebOrigin(request.url)) {
             showError("WebViewの接続先が不正です")
+            return
+        }
+        if (sessionRevision != KyodemoCookieControl.revision()) {
+            showError(KyodemoSessionChangedException().message)
             return
         }
         fallbackAttempted = true
@@ -961,6 +967,14 @@ class ResultActivity : CheckerActivity() {
         val completed = booleanArrayOf(false)
         val parsing = booleanArrayOf(false)
         val detail = arrayOf(firstError ?: "解析できるレスがありませんでした")
+        fun stopIfSessionChanged(): Boolean {
+            if (completed[0] || isFinishing || isDestroyed || fallbackView !== web) return true
+            if (sessionRevision == KyodemoCookieControl.revision()) return false
+            completed[0] = true
+            cleanupWebView(web)
+            showError(KyodemoSessionChangedException().message)
+            return true
+        }
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false)
         web.webViewClient = object : WebViewClient() {
@@ -995,11 +1009,14 @@ class ResultActivity : CheckerActivity() {
             override fun onPageFinished(view: WebView, url: String) {
                 if (fallbackView !== view || completed[0] || view.url != url ||
                     !ExternalUrlPolicy.isCheckerWebOrigin(url)) return
+                if (stopIfSessionChanged()) return
                 // Some pages attach posts after DOMContentLoaded; poll DOM.
                 for (delay in intArrayOf(0, 900, 2200, 4200, 7100)) {
                     fallbackHandler.postDelayed({
                         if (completed[0] || isFinishing || isDestroyed || fallbackView !== view ||
                             !ExternalUrlPolicy.isCheckerWebOrigin(view.url)) return@postDelayed
+                        if (stopIfSessionChanged()) return@postDelayed
+                        val capturedUrl = view.url
                         view.evaluateJavascript(
                             "(function(){var h=document.documentElement.outerHTML;return h.length<=4194304?h:null;})()"
                         ) { json ->
@@ -1007,6 +1024,7 @@ class ResultActivity : CheckerActivity() {
                                 fallbackView !== view || !ExternalUrlPolicy.isCheckerWebOrigin(view.url)) {
                                 return@evaluateJavascript
                             }
+                            if (stopIfSessionChanged() || capturedUrl != view.url) return@evaluateJavascript
                             if (json == null || json == "null" || json.length > 12 * 1024 * 1024) {
                                 detail[0] = "WebViewから取得したHTMLが大きすぎます"
                                 return@evaluateJavascript
@@ -1032,10 +1050,15 @@ class ResultActivity : CheckerActivity() {
                                             if (completed[0] || isFinishing || isDestroyed ||
                                                 fallbackView !== view || !ExternalUrlPolicy.isCheckerWebOrigin(view.url)
                                             ) return@runOnUiThread
+                                            if (stopIfSessionChanged() || capturedUrl != view.url) return@runOnUiThread
                                             if (retryNotice != null) {
                                                 completed[0] = true
                                                 cleanupWebView(view)
                                                 showError(retryNotice)
+                                                return@runOnUiThread
+                                            }
+                                            if (!EdgeSearchValidation.sameCheckerPage(request, capturedUrl)) {
+                                                detail[0] = "検索条件がリダイレクトで失われました"
                                                 return@runOnUiThread
                                             }
                                             if (wrongDay) {
@@ -1084,6 +1107,7 @@ class ResultActivity : CheckerActivity() {
         web.loadUrl(request.url)
         fallbackHandler.postDelayed({
             if (!completed[0] && !isFinishing && !isDestroyed && fallbackView === web) {
+                if (stopIfSessionChanged()) return@postDelayed
                 completed[0] = true
                 showError(detail[0])
                 cleanupWebView(web)
