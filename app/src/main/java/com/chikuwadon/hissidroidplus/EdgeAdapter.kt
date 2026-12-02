@@ -34,6 +34,8 @@ class EdgeAdapter {
         private val POST_HEAD = Pattern.compile("^\\s*\\d{1,6}(?:\\(\\d+\\))?\\s*[:：]?\\s*")
         private val POST_REF = Pattern.compile("^\\s*\\d{1,6}\\s*\\((\\d+)\\)")
         private val SUMMARY = Pattern.compile("(?m)^(レス数|被参照数|スレッド数)\\s*[:：]\\s*(\\d+)")
+        private val SEARCH_ERROR = Regex("ID\\s*検索エラー\\s*[:：]?\\s*しばらくしてからアクセスし直してください")
+        private const val SEARCH_ERROR_MESSAGE = "KyodemoのID検索エラー: しばらくしてからアクセスし直してください"
         private val KNOWN_BLOCKS = setOf("res", "post", "response", "post-item", "res-row", "posting")
 
         private fun decode(html: String, query: CheckerQuery): CheckerResult =
@@ -52,6 +54,12 @@ class EdgeAdapter {
                 PostIndex.collectNames(result)
                 result.diagnostic = describeDocument(doc, html.length)
                 return result
+            }
+            // An account menu and a retry notice can share an article/dl with a
+            // recent thread link. Never treat that page as a fallback post.
+            if (hasSearchError(doc)) return CheckerResult().apply {
+                diagnostic = SEARCH_ERROR_MESSAGE
+                edgeRetryNotice = SEARCH_ERROR_MESSAGE
             }
             val seen = HashSet<String>()
             for (node in doc.select(BLOCKS)) parseBlock(node, result, seen, false)
@@ -106,15 +114,18 @@ class EdgeAdapter {
                     ?: continue
                 val title = heading.text().trim()
                 val groupLink = heading.absUrl("href")
-                if (title.isEmpty() || !isThreadLink(groupLink)) continue
-                result.threads.putIfAbsent(PostIndex.openableThreadUrl(groupLink), title)
+                val group = EdgeThreadLink.parse(groupLink) ?: continue
+                if (title.isEmpty()) continue
                 for (node in section.select(".post")) {
                     val head = node.selectFirst(".r-head") ?: continue
                     val link = head.selectFirst("a[href]") ?: continue
                     val href = link.absUrl("href")
-                    if (!isThreadLink(href) || !seen.add(href)) continue
+                    val target = EdgeThreadLink.parse(href) ?: continue
+                    if (target.board != group.board || target.key != group.key || target.response == null) continue
                     val meta = head.text().trim()
                     val linkedNumber = link.text().trim()
+                    // A Kyodemo post has a numbered response header, not a menu link.
+                    if (!POST_HEAD.matcher(meta).find() && !linkedNumber.matches(Regex("\\d{1,6}(?:\\(\\d+\\))?"))) continue
                     var number = linkedNumber.replaceFirst(Regex("[^0-9].*$"), "")
                     if (number.isEmpty()) {
                         number = meta.replaceFirst(Regex("^\\s*(\\d+).*$"), "$1")
@@ -142,6 +153,8 @@ class EdgeAdapter {
                     var body = bodyNode.wholeText().replace('\u00a0', ' ').trim()
                     if (body.isEmpty()) body = bodyNode.text().trim()
                     if (body.isEmpty() || body.length > 30_000) continue
+                    if (!seen.add(EdgeThreadLink.original(href))) continue
+                    result.threads.putIfAbsent(PostIndex.openableThreadUrl(groupLink), title)
                     result.posts.add(CheckerResult.Post(title, author, header, body, href, refs))
                     if (author.isNotEmpty() && author !in result.names) result.names.add(author)
                 }
@@ -183,17 +196,37 @@ class EdgeAdapter {
         }
 
         @JvmStatic
-        fun isThreadLink(href: String?): Boolean {
-            if (href.isNullOrEmpty()) return false
-            return href.contains("bbs.eddibb.cc/test/read.cgi/") ||
-                href.matches(Regex("https?://bbs\\.eddibb\\.cc/[a-zA-Z0-9_]+/\\d{10,20}.*")) ||
-                href.contains("/sdemo/r/e_e_")
+        fun isThreadLink(href: String?): Boolean = EdgeThreadLink.parse(href) != null
+
+        /** Ignore error text inside structurally recognizable posts, including quotes. */
+        internal fun hasSearchError(doc: Document): Boolean {
+            if (!SEARCH_ERROR.containsMatchIn(doc.text())) return false
+            val visible = doc.clone()
+            for (post in visible.select(".post, .res, .response, .post-item, .res-item, .res-row, .posting, article, tr")) {
+                val head = post.selectFirst(".r-head, .date, .time, .meta, .resdate, .post-time, .poster-meta")
+                val body = post.selectFirst(BODIES)
+                val hasResponseLink = post.select("a[href]").any {
+                    EdgeThreadLink.parse(it.absUrl("href"))?.response != null
+                }
+                if (hasResponseLink && ((head != null && POST_DATE.matcher(head.text()).find()) ||
+                        (body != null && post.selectFirst(".name,.username,.resname,.res-name,.post-name,.author,.poster-name")?.text()?.isNotBlank() == true))) {
+                    post.remove()
+                }
+            }
+            return SEARCH_ERROR.containsMatchIn(visible.text())
         }
+
+        /** Guard against the exact false row already persisted by earlier versions. */
+        internal fun isSavedSearchError(post: CheckerResult.Post): Boolean =
+            post.author.isBlank() && !POST_DATE.matcher(post.meta).find() &&
+                SEARCH_ERROR.containsMatchIn(post.body.replace(Regex("\\s+"), " "))
 
         @JvmStatic
         fun explainEmptyPage(html: String?): String {
             if (html.isNullOrBlank()) return "取得したページが空です"
-            val plain = Jsoup.parse(html).text().lowercase(Locale.ROOT)
+            val doc = Jsoup.parse(html)
+            if (hasSearchError(doc)) return SEARCH_ERROR_MESSAGE
+            val plain = doc.text().lowercase(Locale.ROOT)
             if (plain.contains("403 forbidden") || plain.contains("access denied") ||
                 plain.contains("error 403")) return "アクセスが拒否されています（HTTP 403）"
             if (plain.contains("captcha") || plain.contains("cloudflare") ||

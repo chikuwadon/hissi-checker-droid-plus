@@ -69,4 +69,14 @@ class KyodemoSessionTest {
         assertFalse(KyodemoSession.isMenu(KyodemoSession.MENU + "?s=secret"))
         assertFalse(KyodemoSession.isMenu("https://evil.example/sdemo/k/e_"))
     }
+    @Test fun staleCookieReadDoesNotInvokeBridge() {
+        var reads = 0
+        val current = KyodemoCookieControl.revision()
+        assertEquals("synthetic", KyodemoCookieControl.readIfCurrent(current) { reads++; "synthetic" })
+        assertThrows(KyodemoSessionChangedException::class.java) {
+            KyodemoCookieControl.readIfCurrent(current - 1) { reads++; "wrong" }
+        }
+        assertEquals(1, reads)
+    }
+
 }

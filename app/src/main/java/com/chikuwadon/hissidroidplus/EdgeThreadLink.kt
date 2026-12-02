@@ -15,35 +15,31 @@ object EdgeThreadLink {
         "^/test/read\\.cgi/([A-Za-z0-9_]{1,60})/(\\d{10,20})(?:/(\\d{1,6}))?/?$"
     )
 
+    internal data class Target(val board: String, val key: String, val response: String?)
+
+    /** Only known thread/post paths on exact web origins are accepted.
+     * Use the raw path to reject encoded separators and disguised paths. */
+    internal fun parse(input: String?): Target? {
+        if (input.isNullOrEmpty() || input.length > 8192 || !ExternalUrlPolicy.isWebUrl(input)) return null
+        val uri = URI.create(input)
+        if (uri.port != -1) return null
+        val path = uri.rawPath ?: return null
+        val matched = when {
+            uri.host.equals("kyodemo.net", true) || uri.host.equals("www.kyodemo.net", true) ->
+                ARCHIVE.matcher(path)
+            uri.host.equals("bbs.eddibb.cc", true) -> {
+                val short = SHORT.matcher(path)
+                if (short.matches()) short else READ_CGI.matcher(path)
+            }
+            else -> return null
+        }
+        if (!matched.matches()) return null
+        return Target(matched.group(1), matched.group(2), matched.group(3))
+    }
+
     @JvmStatic
     fun original(input: String?): String {
-        if (input == null) return ""
-        return try {
-            val uri = URI.create(input)
-            if (!uri.scheme.equals("http", true) && !uri.scheme.equals("https", true)) return input
-            if (uri.rawUserInfo != null || uri.port != -1) return input
-            val host = uri.host ?: return input
-            val path = uri.path ?: return input
-            val matched = when {
-                host.equals("kyodemo.net", true) || host.equals("www.kyodemo.net", true) ->
-                    ARCHIVE.matcher(path)
-                host.equals("bbs.eddibb.cc", true) -> {
-                    val short = SHORT.matcher(path)
-                    if (short.matches()) short else READ_CGI.matcher(path)
-                }
-                else -> return input
-            }
-            if (!matched.matches()) return input
-            buildString {
-                append("https://bbs.eddibb.cc/test/read.cgi/")
-                append(matched.group(1))
-                append('/')
-                append(matched.group(2))
-                append('/')
-                matched.group(3)?.let { append(it) }
-            }
-        } catch (_: Exception) {
-            input
-        }
+        val target = parse(input) ?: return input.orEmpty()
+        return "https://bbs.eddibb.cc/test/read.cgi/${target.board}/${target.key}/" + target.response.orEmpty()
     }
 }

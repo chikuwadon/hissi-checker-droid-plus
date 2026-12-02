@@ -128,4 +128,23 @@ class SecurityAndPerformanceContractTest {
         assertTrue(code("HttpTransport.kt").contains("!samePostOrigin(target, next)"))
     }
 
+    @Test fun analysisInvalidatesPreviousCycleBeforeStartingSiteAction() {
+        val a = code("EdgeAnalysisActivity.kt")
+        val start = a.substring(a.indexOf("private fun startSiteAnalysis()"), a.indexOf("private fun showRefreshAvailable("))
+        assertTrue(start.indexOf("cycle++") in 0 until start.indexOf("currentWeb.evaluateJavascript(script)"))
+        assertTrue(start.contains("mark != cycle) return@evaluateJavascript"))
+        assertTrue(a.contains("requestedCycle == cycle && !started && !refreshInProgress"))
+        assertTrue(a.contains("web === view && !isFinishing && !isDestroyed && request.isForMainFrame"))
+    }
+
+    @Test fun redirectsCannotSwitchBetweenDifferentAllowedProviders() {
+        val kyodemo = URL("https://www.kyodemo.net/sdemo/")
+        assertTrue(HttpTransport.sameProvider(kyodemo, URL("https://kyodemo.net/sdemo/b/android/")))
+        assertTrue(HttpTransport.sameProvider(URL("http://hissi.org/read.php/android/"), URL("https://www.hissi.org/read.php/android/")))
+        for (other in listOf("https://menu.5ch.io/bbsmenu.json", "https://n2ch.net/q/-/", "https://eddiarchive3rd.boy.jp/", "https://hissi.org/")) {
+            assertFalse(HttpTransport.sameProvider(kyodemo, URL(other)))
+        }
+        assertTrue(code("HttpTransport.kt").contains("if (!sameProvider(target, next)) throw IOException"))
+    }
+
 }

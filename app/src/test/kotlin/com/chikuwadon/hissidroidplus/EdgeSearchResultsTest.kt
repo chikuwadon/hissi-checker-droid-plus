@@ -51,4 +51,22 @@ class EdgeSearchResultsTest {
                 "https://www.kyodemo.net/sdemo/b/e_e_liveedge/",
                 "liveedge","20261023","ABC").isEmpty())
     }
+    @Test fun retryPageDoesNotYieldCandidateFromRecentThreadLinks() {
+        val html = "<article><a href='/sdemo/r/e_e_liveedge/1792726415/5'>最近のスレ</a>" +
+            "<p>ID検索エラー</p><p>しばらくしてからアクセスし直してください</p></article>"
+        val error = assertThrows(java.io.IOException::class.java) {
+            EdgeSearchResults.parse(html, "https://www.kyodemo.net/sdemo/b/e_e_liveedge/", "liveedge", null, "abc123")
+        }
+        assertTrue(error.message.orEmpty().contains("ID検索エラー"))
+    }
+
+    @Test fun manualAndInboundDateSearchUseSharedCandidateSelection() {
+        val root = java.nio.file.Paths.get("src/main/java/com/chikuwadon/hissidroidplus")
+        val home = java.nio.file.Files.readString(root.resolve("HomeActivity.kt"))
+        val inbound = java.nio.file.Files.readString(root.resolve("EdgeInboundSearch.kt"))
+        assertTrue(home.contains("EdgeCandidateSelection.selectWithResult(matches, date, user, revision)"))
+        assertTrue(inbound.contains("EdgeCandidateSelection.selectWithResult(matches, date, id, revision)"))
+        assertTrue(home.contains("if (anyDate) matches.firstOrNull()?.checkerUrl"))
+    }
+
 }

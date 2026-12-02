@@ -102,4 +102,20 @@ class PerformanceAuditTest {
         assertTrue(a.contains("otherReplyCount.find"))
     }
 
+    @Test fun archiveAddressResolutionAvoidsRepeatedMenuFetches() {
+        val a = source("ArchiveActivity.kt")
+        val code = a.substring(a.indexOf("private fun resolveOriginalLinks("), a.indexOf("private fun refresh()"))
+        assertTrue(code.contains("readBoardGroups(allowNetwork = false)"))
+        assertTrue(code.contains("now - lastBoardAddressRefresh >= 60_000L"))
+        assertEquals(1, Regex("BoardMenu\\.fetch\\(\\)").findAll(code).count())
+        assertTrue(a.contains("if (allowNetwork) runCatching { BoardMenu.fetch() }"))
+    }
+
+    @Test fun resultLabelsAreBoundedAndInvalidatedOnIndexChange() {
+        val s = source("ResultActivity.kt")
+        assertTrue(s.contains("BoundedLruMap<Pair<String, Int>, CharSequence>(128)"))
+        assertTrue(s.contains("countLabelCache.getOrPut(label to count)"))
+        assertTrue(s.contains("countLabelCache.clear()"))
+    }
+
 }

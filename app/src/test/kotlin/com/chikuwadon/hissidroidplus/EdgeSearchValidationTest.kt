@@ -50,4 +50,22 @@ class EdgeSearchValidationTest {
         assertEquals(1,filtered.posts.size)
         assertEquals("当日投稿",filtered.posts.get(0).body)
     }
+    @Test fun numericDateComparisonPreservesSingleDigitMonthAndDay() {
+        val p = CheckerResult.Post("thread", "name", "1 2026/2/3 08:00:00 ID:ABC", "body", "link")
+        assertTrue(EdgeSearchValidation.matches(p, "20260203", "ABC"))
+        assertFalse(EdgeSearchValidation.matches(p, "20260204", "ABC"))
+        assertFalse(EdgeSearchValidation.matches(p, "202623", "ABC"))
+        assertFalse(EdgeSearchValidation.matches(p, "20260203", "abc"))
+    }
+
+    @Test fun checkerPageIdentityIgnoresAliasesAndQueryOrderButNotSearchIdentity() {
+        val q = CheckerQuery.parseUrl("https://www.kyodemo.net/sdemo/b/e_e_liveedge/?hi=ABC&key=1792726415&date=20261023")
+        assertTrue(EdgeSearchValidation.sameCheckerPage(q, "https://kyodemo.net/sdemo/b/e_e_liveedge/?date=20261023&key=1792726415&hi=ABC#wt"))
+        for (other in listOf(q.url.replace("ABC", "DEF"), q.url.replace("liveedge", "other"),
+            q.url.replace("1792726415", "1792726416"), q.url.replace("20261023", "20261024"),
+            "https://www.kyodemo.net/sdemo/", q.url.replace("www.kyodemo.net", "evil.example"))) {
+            assertFalse(other, EdgeSearchValidation.sameCheckerPage(q, other))
+        }
+    }
+
 }

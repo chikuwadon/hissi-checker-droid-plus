@@ -29,7 +29,7 @@ class SavedSearchResultsContractTest {
     @Test fun obsoleteWritesAreSkippedAndRestorationDoesNotRewriteSnapshots() {
         val s = source("SavedSearchResults.kt")
         val encode = s.indexOf("val bytes = runCatching { encode()")
-        assertTrue(s.indexOf("if (!synchronized(lock) { isCurrent(app, name, generation) }) return@execute") in 0 until encode)
+        assertTrue(s.indexOf("if (!synchronized(lock) { isCurrent(app, name, generation) }) return@submit") in 0 until encode)
         assertTrue(s.indexOf("if (!isCurrent(app, name, generation)) return@synchronized", encode) > encode)
         val read = s.indexOf("private fun read(")
         val unlock = s.indexOf("} ?: return null", read)
@@ -52,6 +52,16 @@ class SavedSearchResultsContractTest {
         val archiveRead = archive.indexOf("SavedSearchResults.readArchive(host)")
         assertTrue(archive.indexOf("SavedSearchResults.readRevision(archive = true)") in 0 until archiveRead)
         assertTrue(archive.indexOf("SavedSearchResults.canPublishRead(host, archive = true, revision = readRevision)", archiveRead) > archiveRead)
+    }
+
+    @Test fun pendingSnapshotsAreCoalescedAndClearedByKind() {
+        val s = source("SavedSearchResults.kt")
+        assertTrue(s.contains("LatestTaskQueue<String>(Executors.newSingleThreadExecutor())"))
+        assertTrue(s.contains("worker.submit(name)"))
+        assertTrue(s.contains("worker.remove(ID)"))
+        assertTrue(s.contains("worker.remove(ARCHIVE)"))
+        val write = s.substring(s.indexOf("private fun write("), s.indexOf("private fun read("))
+        assertTrue(write.indexOf("if (!isCurrent(app, name, generation)) return") in 0 until write.indexOf("worker.submit(name)"))
     }
 
 }

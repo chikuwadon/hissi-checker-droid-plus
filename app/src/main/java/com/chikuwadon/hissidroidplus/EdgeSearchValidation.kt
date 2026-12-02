@@ -1,6 +1,5 @@
 package com.chikuwadon.hissidroidplus
 
-import java.util.Locale
 import java.util.regex.Pattern
 
 /**
@@ -15,7 +14,8 @@ object EdgeSearchValidation {
 
     @JvmStatic
     fun matches(post: CheckerResult.Post?, date: String?, id: String?): Boolean {
-        if (post == null || date == null || id == null) return false
+        if (post == null || date == null || id == null || date.length != 8) return false
+        val expected = date.toIntOrNull() ?: return false
         val meta = post.meta ?: return false
         val matchedId = ID.matcher(meta)
         var verifiedId = false
@@ -28,13 +28,20 @@ object EdgeSearchValidation {
         if (!verifiedId) return false
         val days = DATE.matcher(meta)
         while (days.find()) {
-            val actual = String.format(
-                Locale.ROOT, "%04d%02d%02d",
-                days.group(1).toInt(), days.group(2).toInt(), days.group(3).toInt()
-            )
-            if (date == actual) return true
+            val actual = days.group(1).toInt() * 10000 +
+                days.group(2).toInt() * 100 + days.group(3).toInt()
+            if (expected == actual) return true
         }
         return false
+    }
+
+    /** A successful DOM result must still belong to the requested checker page. */
+    internal fun sameCheckerPage(request: CheckerQuery, raw: String?): Boolean {
+        if (!ExternalUrlPolicy.isCheckerWebOrigin(raw)) return false
+        val actual = runCatching { CheckerQuery.parseUrl(raw) }.getOrNull() ?: return false
+        return request.site == CheckerQuery.Site.EDGE && actual.site == request.site &&
+            actual.board == request.board && actual.id == request.id &&
+            actual.key == request.key && actual.date == request.date
     }
 
     @JvmStatic

@@ -10,31 +10,14 @@ import java.nio.charset.StandardCharsets
 object EdgeInboundSearch {
     @JvmStatic
     @Throws(IOException::class)
-    fun resolve(board: String, date: String, id: String): CheckerQuery? {
+    fun resolve(board: String, date: String, id: String): CheckerQuery? =
+        resolveWithResult(board, date, id)?.query
+
+    internal fun resolveWithResult(board: String, date: String, id: String): ResultRepository.ResolvedEdge? {
+        val revision = KyodemoCookieControl.revision()
         val searchUrl = EdgeSearchLink.searchUrl(board, date, id)
         val html = HttpTransport.get(searchUrl, StandardCharsets.UTF_8)
         val matches = EdgeSearchResults.parse(html, searchUrl, board, date, id)
-        var unverified: CheckerQuery? = null
-        var inspected = 0
-        for (item in matches) {
-            if (inspected++ >= 6) break
-            val candidate = try {
-                CheckerQuery.parseUrl(item.checkerUrl)
-            } catch (_: IllegalArgumentException) {
-                continue
-            }
-            try {
-                val page = EdgeAdapter().loadForVerification(candidate)
-                if (page.posts.isEmpty()) {
-                    if (unverified == null) unverified = candidate
-                } else if (EdgeSearchValidation.matchingPosts(page, date, id).posts.isNotEmpty()) {
-                    return candidate
-                }
-            } catch (_: IOException) {
-                // Native network requests may fail while WebView can still load the site.
-                if (unverified == null) unverified = candidate
-            }
-        }
-        return unverified
+        return EdgeCandidateSelection.selectWithResult(matches, date, id, revision)
     }
 }

@@ -123,8 +123,11 @@ object HttpTransport {
                 val isKyodemo = target.host.equals("kyodemo.net", true) ||
                     target.host.equals("www.kyodemo.net", true)
                 if (isKyodemo) {
-                    val cookie = try { requestCookies?.read(target.toExternalForm()) }
-                        catch (_: RuntimeException) { null }
+                    val cookie = try {
+                        KyodemoCookieControl.readIfCurrent(cookieRevision) {
+                            requestCookies?.read(target.toExternalForm())
+                        }
+                    } catch (_: RuntimeException) { null }
                     if (!cookie.isNullOrEmpty()) connection.setRequestProperty("Cookie", cookie)
                     val boardPage = target.path.substringBeforeLast('/').takeIf {
                         it.matches(Regex("^/sdemo/b/[A-Za-z0-9_]{1,60}$"))
@@ -135,6 +138,7 @@ object HttpTransport {
                 // Request properties must be read before outputStream connects a POST.
                 val hadCookie = connection.getRequestProperty("Cookie") != null
                 HttpResponseReader.checkInterrupted()
+                if (isKyodemo) KyodemoCookieControl.requireCurrent(cookieRevision)
                 if (form != null) {
                     connection.requestMethod = "POST"
                     connection.doOutput = true
@@ -180,6 +184,8 @@ object HttpTransport {
                         ?: throw IOException("Redirect without Location")
                     val next = URL(target, location)
                     validate(next)
+                    if (!sameProvider(target, next)) throw IOException("別サービスへのリダイレクトを拒否しました")
+                    if (isKyodemo) KyodemoCookieControl.requireCurrent(cookieRevision)
                     if (form != null && (status == 307 || status == 308) &&
                         !samePostOrigin(target, next)) throw IOException("POSTリダイレクト先が不正です")
                     if (isKyodemo) redirectTrace.add(status.toString() + ":" + archiveRoute(next))
@@ -231,6 +237,7 @@ object HttpTransport {
                         " decodeMs=" + (System.nanoTime() - bodyAt) / 1_000_000 +
                         " gzip=false" +
                         " decodedBytes=" + data.size + " redirects=" + redirects)
+                if (isKyodemo) KyodemoCookieControl.requireCurrent(cookieRevision)
                 return decoded
             } catch (error: IOException) {
                 diagnostics.set(diagnostics.get() + " / 通信失敗")
@@ -252,6 +259,16 @@ object HttpTransport {
         val keys = target.query.orEmpty().split('&').map { it.substringBefore('=') }
             .filter { it in setOf("bs","kt","fr","to","k","j","r","rf","o1","o2","o3") }.distinct()
         return target.host + path + (if (keys.isEmpty()) " (検索条件なし)" else " (" + keys.joinToString(",") + ")")
+    }
+
+    /** Redirects may use the provider's known alias, not another allowed service. */
+    internal fun sameProvider(from: URL, to: URL): Boolean {
+        fun group(host: String): String = when (val h = host.lowercase(java.util.Locale.ROOT)) {
+            "www.kyodemo.net" -> "kyodemo.net"
+            "www.hissi.org" -> "hissi.org"
+            else -> h
+        }
+        return group(from.host) == group(to.host)
     }
 
     /** A method-preserving redirect must not transfer a form body to another origin. */

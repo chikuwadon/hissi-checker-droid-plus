@@ -2,8 +2,12 @@ package com.chikuwadon.hissidroidplus
 
 /** Native result retrieval and validation, independent of Android UI and lifecycle. */
 class ResultRepository @JvmOverloads constructor(private val transport: Transport = NativeTransport) {
+    data class ResolvedEdge(val query: CheckerQuery, val result: CheckerResult?, val revision: Int)
+
     interface Transport {
         fun resolveEdge(query: CheckerQuery): CheckerQuery?
+        fun resolveEdgeWithResult(query: CheckerQuery): ResolvedEdge? =
+            resolveEdge(query)?.let { ResolvedEdge(it, null, KyodemoCookieControl.revision()) }
         fun load(query: CheckerQuery): CheckerResult
         fun nextPage(url: String, page: Int): CheckerResult
         fun diagnostic(): String
@@ -12,6 +16,9 @@ class ResultRepository @JvmOverloads constructor(private val transport: Transpor
     private object NativeTransport : Transport {
         override fun resolveEdge(query: CheckerQuery) =
             EdgeInboundSearch.resolve(query.board, query.date, query.id)
+
+        override fun resolveEdgeWithResult(query: CheckerQuery) =
+            EdgeInboundSearch.resolveWithResult(query.board, query.date, query.id)
 
         override fun load(query: CheckerQuery) =
             if (query.site == CheckerQuery.Site.EDGE) EdgeAdapter().load(query)
@@ -24,28 +31,53 @@ class ResultRepository @JvmOverloads constructor(private val transport: Transpor
     sealed class Load {
         data class Ready(val query: CheckerQuery, val result: CheckerResult) : Load()
         data class WrongDay(val query: CheckerQuery) : Load()
+        data class SearchError(val query: CheckerQuery, val message: String) : Load()
         object NotFound : Load()
         data class WebFallback(val query: CheckerQuery, val reason: String, val diagnostic: String?) : Load()
         data class Failed(val message: String?, val resolvingEdge: Boolean) : Load()
     }
 
     /** Call on a worker; the date-verification choice is captured before scheduling. */
-    fun load(initial: CheckerQuery, verifyDate: Boolean): Load {
+    @JvmOverloads
+    fun load(initial: CheckerQuery, verifyDate: Boolean, prefetched: ResolvedEdge? = null,
+             sessionRevision: Int = KyodemoCookieControl.revision()): Load {
         val inbound = initial.site == CheckerQuery.Site.EDGE && initial.url.isEmpty()
         var target = initial
+        fun checkSession() {
+            if (initial.site == CheckerQuery.Site.EDGE) KyodemoCookieControl.requireCurrent(sessionRevision)
+        }
         try {
-            if (inbound) target = transport.resolveEdge(initial) ?: return Load.NotFound
-            val parsed = transport.load(target)
+            checkSession()
+            val resolved = if (inbound) transport.resolveEdgeWithResult(initial).also { checkSession() } ?: return Load.NotFound
+                else prefetched?.takeIf { verifyDate && initial.site == CheckerQuery.Site.EDGE && it.query.url == initial.url }
+            if (resolved != null) {
+                target = resolved.query
+                KyodemoCookieControl.requireCurrent(resolved.revision)
+            }
+            HttpResponseReader.checkInterrupted()
+            val parsed = resolved?.result ?: transport.load(target)
+            checkSession()
+            if (resolved != null) KyodemoCookieControl.requireCurrent(resolved.revision)
+            // A confirmed site-side retry notice is not a parser or transport
+            // failure: do not create another request or wait for WebView polling.
+            if (target.site == CheckerQuery.Site.EDGE && parsed.posts.isEmpty()) {
+                parsed.edgeRetryNotice?.let { return Load.SearchError(target, it) }
+            }
             val verify = target.site == CheckerQuery.Site.EDGE && (inbound || verifyDate)
             val result = if (verify && parsed.posts.isNotEmpty()) {
                 EdgeSearchValidation.matchingPosts(parsed, target.date, target.id)
             } else parsed
+            checkSession()
             if (verify && parsed.posts.isNotEmpty() && result.posts.isEmpty()) return Load.WrongDay(target)
             if (target.site == CheckerQuery.Site.EDGE && result.posts.isEmpty()) {
                 return Load.WebFallback(target, "通常通信では抽出できません: " + result.diagnostic, result.diagnostic)
             }
             return Load.Ready(target, result)
         } catch (error: Exception) {
+            if (error is KyodemoSessionChangedException ||
+                (initial.site == CheckerQuery.Site.EDGE && sessionRevision != KyodemoCookieControl.revision()))
+                return Load.Failed(KyodemoSessionChangedException().message, inbound && target.url.isEmpty())
+            if (Thread.currentThread().isInterrupted) return Load.Failed("通信を中断しました", inbound && target.url.isEmpty())
             if (inbound && target.url.isEmpty()) return Load.Failed(error.message, true)
             if (target.site == CheckerQuery.Site.EDGE) {
                 return Load.WebFallback(target,
