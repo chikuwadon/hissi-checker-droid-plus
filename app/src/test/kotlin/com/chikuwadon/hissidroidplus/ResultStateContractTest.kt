@@ -46,4 +46,21 @@ class ResultStateContractTest {
         assertTrue(code.contains("MainNavigation.exitFromResult(this)"))
         assertTrue(code.contains("state == null && routeStandaloneLinkToOwnTask()"))
     }
+    @Test fun confirmedRetryNoticeEndsNativeAndBrowserPathsBeforePollingTimeout() {
+        val activity = source("ResultActivity.kt")
+        val native = activity.substring(activity.indexOf("is ResultRepository.Load.SearchError ->"), activity.indexOf("is ResultRepository.Load.WebFallback ->"))
+        assertTrue(native.contains("query = outcome.query"))
+        assertTrue(native.contains("showError(outcome.message)"))
+        assertFalse(native.contains("loadEdgeWithWebView"))
+        val start = activity.indexOf("if (retryNotice != null) {")
+        val end = activity.indexOf("if (wrongDay)", start)
+        assertTrue(start >= 0 && end > start)
+        val browser = activity.substring(start, end)
+        assertTrue(browser.contains("completed[0] = true"))
+        assertTrue(browser.contains("cleanupWebView(view)"))
+        assertTrue(browser.contains("showError(retryNotice)"))
+        assertTrue(browser.contains("return@runOnUiThread"))
+        assertTrue(activity.contains("11000L"))
+    }
+
 }

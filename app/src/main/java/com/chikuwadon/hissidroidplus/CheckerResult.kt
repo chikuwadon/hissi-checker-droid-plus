@@ -20,6 +20,8 @@ class CheckerResult {
     @JvmField var rank: String = ""
     @JvmField var sourceUrl: String = ""
     @JvmField var diagnostic: String = ""
+    /** Explicit site-side retry notice, not an empty or unsupported result. */
+    internal var edgeRetryNotice: String? = null
     @JvmField var sourceThreadSummary: String = ""
     @JvmField var reportedPostCount: Int = -1
     @JvmField var hourlyCounts: IntArray? = null

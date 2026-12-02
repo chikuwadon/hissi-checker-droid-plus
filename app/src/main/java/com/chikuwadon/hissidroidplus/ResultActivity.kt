@@ -298,6 +298,10 @@ class ResultActivity : CheckerActivity() {
                         query = outcome.query
                         showWrongDay()
                     }
+                    is ResultRepository.Load.SearchError -> {
+                        query = outcome.query
+                        showError(outcome.message)
+                    }
                     is ResultRepository.Load.WebFallback -> {
                         query = outcome.query
                         outcome.diagnostic?.let { edgeDiagnostic = it }
@@ -1001,12 +1005,13 @@ class ResultActivity : CheckerActivity() {
                                     try {
                                         val html = JSONArray("[" + json + "]").getString(0)
                                         val original = EdgeAdapter.parse(html, request)
-                                        val found = if (verify)
+                                        val retryNotice = original.edgeRetryNotice
+                                        val found = if (verify && retryNotice == null)
                                             EdgeSearchValidation.matchingPosts(original,
                                                 request.date, request.id) else original
                                         val wrongDay = verify && original.posts.isNotEmpty() &&
                                             found.posts.isEmpty()
-                                        val cause = if (found.posts.isEmpty())
+                                        val cause = retryNotice ?: if (found.posts.isEmpty())
                                             EdgeAdapter.explainEmptyPage(html) else ""
                                         val length = html.length
                                         runOnUiThread {
@@ -1014,6 +1019,12 @@ class ResultActivity : CheckerActivity() {
                                             if (completed[0] || isFinishing || isDestroyed ||
                                                 fallbackView !== view || !ExternalUrlPolicy.isCheckerWebOrigin(view.url)
                                             ) return@runOnUiThread
+                                            if (retryNotice != null) {
+                                                completed[0] = true
+                                                cleanupWebView(view)
+                                                showError(retryNotice)
+                                                return@runOnUiThread
+                                            }
                                             if (wrongDay) {
                                                 completed[0] = true
                                                 cleanupWebView(view)

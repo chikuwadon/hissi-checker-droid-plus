@@ -64,6 +64,7 @@ class EdgeAdapterTest {
         assertTrue(r.threads.isEmpty())
         assertTrue(r.names.isEmpty())
         assertTrue(r.diagnostic.contains("ID検索エラー"))
+        assertEquals(r.diagnostic, r.edgeRetryNotice)
         assertTrue(EdgeAdapter.explainEmptyPage(html).contains("しばらくしてから"))
     }
 

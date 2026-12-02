@@ -24,6 +24,7 @@ class ResultRepository @JvmOverloads constructor(private val transport: Transpor
     sealed class Load {
         data class Ready(val query: CheckerQuery, val result: CheckerResult) : Load()
         data class WrongDay(val query: CheckerQuery) : Load()
+        data class SearchError(val query: CheckerQuery, val message: String) : Load()
         object NotFound : Load()
         data class WebFallback(val query: CheckerQuery, val reason: String, val diagnostic: String?) : Load()
         data class Failed(val message: String?, val resolvingEdge: Boolean) : Load()
@@ -36,6 +37,11 @@ class ResultRepository @JvmOverloads constructor(private val transport: Transpor
         try {
             if (inbound) target = transport.resolveEdge(initial) ?: return Load.NotFound
             val parsed = transport.load(target)
+            // A confirmed site-side retry notice is not a parser or transport
+            // failure: do not create another request or wait for WebView polling.
+            if (target.site == CheckerQuery.Site.EDGE && parsed.posts.isEmpty()) {
+                parsed.edgeRetryNotice?.let { return Load.SearchError(target, it) }
+            }
             val verify = target.site == CheckerQuery.Site.EDGE && (inbound || verifyDate)
             val result = if (verify && parsed.posts.isNotEmpty()) {
                 EdgeSearchValidation.matchingPosts(parsed, target.date, target.id)

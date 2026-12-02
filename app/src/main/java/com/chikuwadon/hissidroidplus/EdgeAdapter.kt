@@ -59,6 +59,7 @@ class EdgeAdapter {
             // recent thread link. Never treat that page as a fallback post.
             if (hasSearchError(doc)) return CheckerResult().apply {
                 diagnostic = SEARCH_ERROR_MESSAGE
+                edgeRetryNotice = SEARCH_ERROR_MESSAGE
             }
             val seen = HashSet<String>()
             for (node in doc.select(BLOCKS)) parseBlock(node, result, seen, false)

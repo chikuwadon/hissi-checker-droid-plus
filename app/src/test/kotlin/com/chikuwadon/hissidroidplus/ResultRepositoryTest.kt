@@ -100,14 +100,32 @@ class ResultRepositoryTest {
         assertFalse(ResultRepository.appendPage(current, f.data))
         assertFalse(ResultRepository.appendPage(current, result()))
     }
-    @Test fun kyodemoRetryPageUsesFallbackInsteadOfReadyOrWrongDay() {
+    @Test fun kyodemoRetryPageStopsWithoutWebViewFallback() {
         val f = Fake()
         f.data = EdgeAdapter.parse("<article><a href='/sdemo/r/e_e_liveedge/1792726415/'>最近のスレ</a>" +
             "<blockquote>ID検索エラー<br>しばらくしてからアクセスし直してください</blockquote></article>", EDGE)
         for (verify in listOf(false, true)) {
-            val failure = ResultRepository(f).load(EDGE, verify) as ResultRepository.Load.WebFallback
-            assertTrue(failure.reason.contains("ID検索エラー"))
+            val failure = ResultRepository(f).load(EDGE, verify) as ResultRepository.Load.SearchError
+            assertSame(EDGE, failure.query)
+            assertTrue(failure.message.contains("ID検索エラー"))
         }
+    }
+
+    @Test fun resolvedInboundRetryNoticeKeepsCheckerUrlAndDoesNotFallBack() {
+        val f = Fake()
+        f.data = EdgeAdapter.parse("<p>ID検索エラー</p><p>しばらくしてからアクセスし直してください</p>", EDGE)
+        val failure = ResultRepository(f).load(INBOUND, true) as ResultRepository.Load.SearchError
+        assertSame(EDGE, failure.query)
+        assertSame(EDGE, f.loaded)
+        assertTrue(failure.message.contains("ID検索エラー"))
+    }
+
+    @Test fun ordinaryEmptyOrDiagnosticTextAloneStillUsesWebFallback() {
+        val f = Fake()
+        f.data.diagnostic = "KyodemoのID検索エラー: しばらくしてからアクセスし直してください"
+        assertTrue(ResultRepository(f).load(EDGE, false) is ResultRepository.Load.WebFallback)
+        f.data = EdgeAdapter.parse("<p>取得中…</p>", EDGE)
+        assertTrue(ResultRepository(f).load(EDGE, false) is ResultRepository.Load.WebFallback)
     }
 
 }
