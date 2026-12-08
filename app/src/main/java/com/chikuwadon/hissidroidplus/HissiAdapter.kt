@@ -193,7 +193,7 @@ class HissiAdapter {
                         Jsoup.parseBodyFragment(matcher.group(5)).text()
                     )
                     val meta = PostFormatter.normalizedInfo(number + " " + author + " " + extras)
-                    val body = Jsoup.parseBodyFragment(matcher.group(6)).wholeText().trim()
+                    val body = normalizeBody(Jsoup.parseBodyFragment(matcher.group(6)).wholeText())
                     if (seen.add(link + "|" + number)) {
                         result.posts.add(CheckerResult.Post(thread, author, meta, body, link))
                         result.threads.putIfAbsent(PostIndex.openableThreadUrl(link), thread)
@@ -244,13 +244,18 @@ class HissiAdapter {
                 val meta = PostFormatter.normalizedInfo(number + " " + tail)
                     .replace(Regex("\\uFFFD[Ff](?=20\\d{2}[/.-])"), " ")
                 val title = link.text().trim()
-                val body = dd.wholeText().trim()
+                val body = normalizeBody(dd.wholeText())
                 if (seen.add(href + "|" + number)) {
                     result.posts.add(CheckerResult.Post(title, author, meta, body, href))
                     result.threads.putIfAbsent(PostIndex.openableThreadUrl(href), title)
                 }
             }
         }
+
+        // Hissi inserts a single ASCII separator after HTML line breaks.
+        // Preserve multi-space indentation, full-width spaces and blank lines.
+        internal fun normalizeBody(text: String): String =
+            text.replace(Regex("\\n (?=[^\\s\\u3000])"), "\n").trim()
 
         private fun isThreadLink(href: String): Boolean =
             (href.startsWith("http://") || href.startsWith("https://")) &&

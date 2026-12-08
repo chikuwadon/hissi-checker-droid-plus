@@ -3,6 +3,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HissiMarkupRegressionTest {
+    @Test fun removesSingleHissiLineSeparatorButKeepsIndentation() {
+        assertEquals(">>24\n本文\n  AA\n　全角\n\n次", HissiAdapter.normalizeBody(" >>24\n 本文\n  AA\n　全角\n\n 次 "))
+    }
+    @Test fun removesSeparatorFromParsedPost() {
+        val html = "<dl><dt><a href='https://egg.5ch.net/test/read.cgi/wmotenai/1792649855/46'>title</a><br>46 : <b>name</b> 2026/12/08 ID:abc</dt><dd>&gt;&gt;24<br> 本文<br>  AA</dd></dl>"
+        val result = HissiAdapter.parse(html, "https://hissi.org/")
+        assertEquals(">>24\n本文\n  AA", result.posts.single().body)
+    }
+
     @Test fun canonicalResultUrlUsesBase64WithoutPadding(){
         assertEquals("http://hissi.org/read.php/wmotenai/20260424/RXhhalVJaDA.html",
             HissiAdapter.resultUrl("wmotenai","20260424","ExajUIh0"))

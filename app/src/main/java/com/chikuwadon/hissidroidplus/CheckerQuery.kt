@@ -94,11 +94,12 @@ class CheckerQuery private constructor(
                 val bs = arg(uri.rawQuery, "bs")
                 val search = arg(uri.rawQuery, "k")
                 if (bs == "hi" && search != null &&
-                    search.matches(Regex("(?i)id:[A-Za-z0-9+./_-]{1,64}"))
+                    search.matches(Regex("(?i)(?:id:)?[A-Za-z0-9+./_-]{1,64}"))
                 ) {
-                    val searchedId = search.substring(3)
+                    val prefixed = search.startsWith("id:", ignoreCase = true)
+                    val searchedId = if (prefixed) search.substring(3) else search
                     val canonicalSearch = "https://www.kyodemo.net/sdemo/b/e_e_" + name +
-                        "/?bs=hi&k=" + enc("id:" + searchedId)
+                        "/?bs=hi&k=" + enc(if (prefixed) "id:" + searchedId else searchedId)
                     return CheckerQuery(Site.EDGE, name, searchedId, "", "", canonicalSearch)
                 }
                 val id = arg(uri.rawQuery, "hi")

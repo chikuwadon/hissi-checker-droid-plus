@@ -64,18 +64,12 @@
                     android:path="/__not_a_checker_page__" />
                 <data android:scheme="https" android:host="kyodemo.net"
                     android:path="/__not_a_checker_page__" />
-                <!-- Kyodemo's site-wide ID index: ?bs=hi&k=id%3A... -->
+                <!-- ID-only search mode, with or without an id: prefix.
+                     CheckerQuery validates the actual ID before routing. -->
                 <uri-relative-filter-group android:allow="true">
                     <data android:pathPrefix="/sdemo/b/e_e_" />
                     <data android:query="bs=hi" />
-                    <data android:queryPrefix="k=id:" />
-                </uri-relative-filter-group>
-                <!-- Upper-case ID: is also emitted by Kyodemo. Query matching
-                     is case-sensitive, even though CheckerQuery accepts both. -->
-                <uri-relative-filter-group android:allow="true">
-                    <data android:pathPrefix="/sdemo/b/e_e_" />
-                    <data android:query="bs=hi" />
-                    <data android:queryPrefix="k=ID:" />
+                    <data android:queryPrefix="k=" />
                 </uri-relative-filter-group>
                 <!-- Previously supported thread-scoped ID checker pages. -->
                 <uri-relative-filter-group android:allow="true">
