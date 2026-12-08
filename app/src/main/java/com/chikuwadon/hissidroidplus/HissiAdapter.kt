@@ -77,6 +77,7 @@ class HissiAdapter {
     }
 
     companion object {
+        private val LINE_SEPARATOR = Regex("\\n (?=[^\\s\\u3000])")
         private val SJIS = Charset.forName("Shift_JIS")
         private val POST = Pattern.compile(
             "(?is)<a\\b[^>]*?\\bhref\\s*=\\s*['\"]?(https?://[^\\s'\"<>]+)['\"]?[^>]*>(.*?)</a>\\s*<br\\s*/?>\\s*" +
@@ -255,7 +256,7 @@ class HissiAdapter {
         // Hissi inserts a single ASCII separator after HTML line breaks.
         // Preserve multi-space indentation, full-width spaces and blank lines.
         internal fun normalizeBody(text: String): String =
-            text.replace(Regex("\\n (?=[^\\s\\u3000])"), "\n").trim()
+            text.replace(LINE_SEPARATOR, "\n").trim()
 
         private fun isThreadLink(href: String): Boolean =
             (href.startsWith("http://") || href.startsWith("https://")) &&

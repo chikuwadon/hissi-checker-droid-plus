@@ -93,6 +93,9 @@ class CheckerQuery private constructor(
                 validateCheckerArguments(uri.rawQuery)
                 val bs = arg(uri.rawQuery, "bs")
                 val search = arg(uri.rawQuery, "k")
+                if (bs == "hi") {
+                    require(listOf("hi", "key", "date").none { arg(uri.rawQuery, it) != null }) { "検索条件が混在しています" }
+                }
                 if (bs == "hi" && search != null &&
                     search.matches(Regex("(?i)(?:id:)?[A-Za-z0-9+./_-]{1,64}"))
                 ) {
@@ -102,6 +105,7 @@ class CheckerQuery private constructor(
                         "/?bs=hi&k=" + enc(if (prefixed) "id:" + searchedId else searchedId)
                     return CheckerQuery(Site.EDGE, name, searchedId, "", "", canonicalSearch)
                 }
+                require(bs == null && search == null) { "検索形式が不正です" }
                 val id = arg(uri.rawQuery, "hi")
                 val key = arg(uri.rawQuery, "key")
                 val date = arg(uri.rawQuery, "date")

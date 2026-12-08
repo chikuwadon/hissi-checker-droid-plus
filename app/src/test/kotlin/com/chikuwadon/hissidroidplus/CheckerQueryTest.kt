@@ -4,6 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CheckerQueryTest {
+    @Test fun rejectsMixedIndexAndDatedCheckerArguments() {
+        val root = "https://www.kyodemo.net/sdemo/b/e_e_liveedge/?"
+        for (query in listOf("bs=hi&k=abc&hi=def", "bs=hi&k=abc&date=20261208",
+            "bs=hi&k=abc&key=1796177503", "bs=other&hi=abc&key=1796177503&date=20261208")) {
+            assertThrows(IllegalArgumentException::class.java) { CheckerQuery.parseUrl(root + query) }
+        }
+    }
+
     @Test fun acceptsDirectKyodemoIdIndex() {
         val url = "https://www.kyodemo.net/sdemo/b/e_e_liveedge/?bs=hi&k=77QJZsh.P"
         val q = CheckerQuery.fromExternalPayload(url,null,null,null,null)

@@ -3,6 +3,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HissiMarkupRegressionTest {
+    @Test fun bodyNormalizationIsIdempotentAndPreservesTabs() {
+        val body = "first\n second\n  AA\n\tindent\n　全角"
+        val normalized = HissiAdapter.normalizeBody(body)
+        assertEquals("first\nsecond\n  AA\n\tindent\n　全角", normalized)
+        assertEquals(normalized, HissiAdapter.normalizeBody(normalized))
+    }
+
     @Test fun removesSingleHissiLineSeparatorButKeepsIndentation() {
         assertEquals(">>24\n本文\n  AA\n　全角\n\n次", HissiAdapter.normalizeBody(" >>24\n 本文\n  AA\n　全角\n\n 次 "))
     }
