@@ -3,8 +3,8 @@ package com.chikuwadon.hissidroidplus
 import java.nio.file.Files
 import java.nio.file.Paths
 import java.nio.charset.StandardCharsets
-import org.junit.Test
-import org.junit.Assert.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.*
 
 class PerformanceAuditTest {
     private fun source(name: String): String {
