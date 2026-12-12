@@ -30,5 +30,7 @@ buildscript {
     classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21'
     classpath 'org.jdom:jdom2:2.0.6.1'
     classpath 'org.bitbucket.b_c:jose4j:0.9.7'
+    // Build-only Gson update; verify AGP compatibility in CI.
+    classpath 'com.google.code.gson:gson:2.15.0'
   }
 }
