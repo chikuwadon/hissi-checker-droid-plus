@@ -32,3 +32,7 @@ Gradle のセキュリティ修正版 9.9.2 を採用した。上記の2026-11-1
 mainにマージした後は、[CodeQL status](https://github.com/chikuwadon/hissi-checker-droid-plus/security/code-scanning/tools/CodeQL/status/) で現在の分析がKotlinを含むこと、各ジョブの終了と結果アップロードが成功したことを確認する。旧設定で生成された歴史的な警告は個々の過去の実行ログに残る場合がある。
 
 CIやAndroidアプリ本体の変更は伴わない。公開済みのリリースタグや署名済みAPKは維持する。
+
+## 2026-12-12 toolchain verification
+
+Gradle 9.9.4, Gradle Actions 6.5.0 and CodeQL Action 4.39.6 passed CI. Kotlin 2.5.0 passed Android CI and dependency auditing but CodeQL 2.27.6 rejected it (requires Kotlin below 2.4.30). Retain Kotlin 2.4.21 until extractor support advances. All five workflows passed at 6f658c4964bd8cca3fcc285f3e2b175d1bb3431c. No release authorized.
