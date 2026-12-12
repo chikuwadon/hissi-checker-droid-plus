@@ -20,20 +20,20 @@ class BoardMenuSourceContractTest {
         val categories = Files.newBufferedReader(source, StandardCharsets.UTF_8).use { reader ->
             BoardMenu.parseOfflineSnapshot(reader)
         }
-        assertTrue("Category count",categories.size>=10)
+        assertTrue(categories.size>=10, "Category count")
         var boards =0
         val unique = HashSet<String>()
         for (c in categories){
             assertFalse(c.name.isEmpty())
             for (b in c.boards){
-                assertTrue("Board ID: "+b.code,b.code.matches(Regex("[A-Za-z0-9_]{1,60}")))
-                assertTrue("Duplicate board: "+b.code,unique.add(b.code))
+                assertTrue(b.code.matches(Regex("[A-Za-z0-9_]{1,60}")), "Board ID: "+b.code)
+                assertTrue(unique.add(b.code), "Duplicate board: "+b.code)
                 assertFalse(b.name.isEmpty())
                 boards++
             }
         }
-        assertTrue("Expected useful offline coverage",boards>=100)
-        assertTrue("Known board from official menu",unique.contains("news4vip"))
+        assertTrue(boards>=100, "Expected useful offline coverage")
+        assertTrue(unique.contains("news4vip"), "Known board from official menu")
     }
     @Test fun parserRejectsInvalidAndDuplicateEntries() {
         val sample ="テスト\tnews4vip\tニュー速VIP\n"+

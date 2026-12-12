@@ -37,8 +37,8 @@ class EdgeThreadLinkTest {
             "https://bbs.eddibb.cc/liveedge/1792726415/3/extra"
         )
         for (url in invalid) {
-            assertNull(url, EdgeThreadLink.parse(url))
-            assertFalse(url, EdgeAdapter.isThreadLink(url))
+            assertNull(EdgeThreadLink.parse(url), url)
+            assertFalse(EdgeAdapter.isThreadLink(url), url)
             assertEquals(url, EdgeThreadLink.original(url))
             assertEquals("", EdgeSearchLink.checkerFromThread("liveedge", "20261023", "ABC", url))
         }

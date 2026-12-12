@@ -49,6 +49,6 @@ class AboutAndDocumentationTest {
         assertTrue(privacy.contains("eddiarchive3rd.boy.jp"))
         assertTrue(privacy.contains("n2ch.net"))
         for (provider in ArchiveProvider.entries)
-            assertTrue(provider.label, readme.contains(provider.label))
+            assertTrue(readme.contains(provider.label), provider.label)
     }
 }

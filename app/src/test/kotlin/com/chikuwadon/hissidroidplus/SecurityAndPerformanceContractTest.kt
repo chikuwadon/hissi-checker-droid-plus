@@ -21,7 +21,7 @@ class SecurityAndPerformanceContractTest {
             if(error.cause !is IOException)throw error
             accepted=false
         }
-        assertEquals(url,expected,accepted)
+        assertEquals(expected,accepted, url)
     }
     @Test fun outboundHttpIsRestrictedToRequiredOrigins() {
         checkAllowed("https://www.kyodemo.net/sdemo/",true)

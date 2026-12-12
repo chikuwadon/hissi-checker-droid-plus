@@ -15,7 +15,7 @@ class ExternalLinkContractTest {
     @Test fun resultsAreExternallyLaunchableWithoutRouter() {
         val path = java.nio.file.Paths.get("src/main/AndroidManifest.xml")
         val xml = String(Files.readAllBytes(path),StandardCharsets.UTF_8)
-        assertFalse("Avoid intermediate trampoline activities",xml.contains("LinkRouterActivity"))
+        assertFalse(xml.contains("LinkRouterActivity"), "Avoid intermediate trampoline activities")
         val factory = DocumentBuilderFactory.newInstance()
         factory.isNamespaceAware = true
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl",true)
@@ -39,11 +39,11 @@ class ExternalLinkContractTest {
             view = view or "android.intent.action.VIEW".equals(name)
             send = send or "android.intent.action.SEND".equals(name)
         }
-        assertTrue("Must support deep links from ChMate",view)
-        assertTrue("Must support text/plain sharing",send)
+        assertTrue(view, "Must support deep links from ChMate")
+        assertTrue(send, "Must support text/plain sharing")
         assertTrue(xml.contains("hissi.org"))
         assertTrue(xml.contains("kyodemo.net"))
-        assertTrue("ChMate uses text/* MIME matching",xml.contains("android:mimeType=\"text/*\""))
+        assertTrue(xml.contains("android:mimeType=\"text/*\""), "ChMate uses text/* MIME matching")
     }
 
     @Test fun parsesChMateUrlVariants() {

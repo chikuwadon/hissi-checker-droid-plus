@@ -18,7 +18,7 @@ class ExternalUrlSecurityTest {
         for (raw in arrayOf<String?>(null, "", "file:///data/local/tmp/test", "content://example/path",
             "javascript:alert(1)", "intent://example/#Intent;end", "https://user@kyodemo.net/",
             "https://", "https:example.com", "https://example.com:99999/", "https://example.com/\n")) {
-            assertFalse(raw.toString(), ExternalUrlPolicy.isWebUrl(raw))
+            assertFalse(ExternalUrlPolicy.isWebUrl(raw), raw.toString())
         }
     }
 
@@ -29,7 +29,7 @@ class ExternalUrlSecurityTest {
             "https://evil.example/kyodemo.net/", "https://kyodemo.net@evil.example/",
             "https://user@kyodemo.net/", "https://kyodemo.net:443/", "https://sub.kyodemo.net/",
             "file:///test", "about:blank")) {
-            assertFalse(raw.toString(), ExternalUrlPolicy.isCheckerWebOrigin(raw))
+            assertFalse(ExternalUrlPolicy.isCheckerWebOrigin(raw), raw.toString())
         }
     }
 

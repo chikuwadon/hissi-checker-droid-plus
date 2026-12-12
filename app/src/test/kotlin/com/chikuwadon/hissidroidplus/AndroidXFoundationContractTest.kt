@@ -16,9 +16,9 @@ class AndroidXFoundationContractTest {
         assertTrue(base.contains("if (Build.VERSION.SDK_INT < 30) return"))
         for (screen in arrayOf("HomeActivity.kt","ResultActivity.kt","HistoryActivity.kt","MainSectionActivity.kt","EdgeAnalysisActivity.kt")) {
             val s = source(screen)
-            assertTrue(screen, s.contains(": CheckerActivity()"))
-            assertTrue(screen, s.contains("applyContentInsets("))
-            assertFalse(screen, s.contains("onBackInvokedDispatcher.registerOnBackInvokedCallback"))
+            assertTrue(s.contains(": CheckerActivity()"), screen)
+            assertTrue(s.contains("applyContentInsets("), screen)
+            assertFalse(s.contains("onBackInvokedDispatcher.registerOnBackInvokedCallback"), screen)
         }
     }
     @Test fun historyViewModelIsIndependentOfActivityAndPreservesSelection() {
