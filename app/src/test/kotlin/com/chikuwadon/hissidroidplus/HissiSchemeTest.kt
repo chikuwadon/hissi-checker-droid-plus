@@ -1,7 +1,7 @@
 package com.chikuwadon.hissidroidplus
 
-import org.junit.Test
-import org.junit.Assert.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.*
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Paths
@@ -32,25 +32,30 @@ class HissiSchemeTest {
         assertEquals("Ab+C",q.id)
         assertEquals("20261025",q.date)
     }
-    @Test(expected = IllegalArgumentException::class)
-    fun rejectsSpoofedHost(){
-        HissiScheme.parse("hissi:bbs.eddibb.cc.evil.example/liveedge/AbC")
+    @Test fun rejectsSpoofedHost() {
+        assertThrows(IllegalArgumentException::class.java) {
+            HissiScheme.parse("hissi:bbs.eddibb.cc.evil.example/liveedge/AbC")
+        }
     }
-    @Test(expected = IllegalArgumentException::class)
-    fun rejectsDifferentScheme(){
-        HissiScheme.parse("javascript:bbs.eddibb.cc/liveedge/AbC")
+    @Test fun rejectsDifferentScheme() {
+        assertThrows(IllegalArgumentException::class.java) {
+            HissiScheme.parse("javascript:bbs.eddibb.cc/liveedge/AbC")
+        }
     }
-    @Test(expected = IllegalArgumentException::class)
-    fun rejectsInvalidBoard(){
-        HissiScheme.parse("hissi:bbs.eddibb.cc/../AbC")
+    @Test fun rejectsInvalidBoard() {
+        assertThrows(IllegalArgumentException::class.java) {
+            HissiScheme.parse("hissi:bbs.eddibb.cc/../AbC")
+        }
     }
-    @Test(expected = IllegalArgumentException::class)
-    fun rejectsMalformedPercentEncoding(){
-        HissiScheme.parse("hissi:bbs.eddibb.cc/liveedge/%0AAbC")
+    @Test fun rejectsMalformedPercentEncoding() {
+        assertThrows(IllegalArgumentException::class.java) {
+            HissiScheme.parse("hissi:bbs.eddibb.cc/liveedge/%0AAbC")
+        }
     }
-    @Test(expected = IllegalArgumentException::class)
-    fun rejectsBadDate(){
-        HissiScheme.parse("hissi:hayabusa9.5ch.net/news4vip/AbC?date=20260230")
+    @Test fun rejectsBadDate() {
+        assertThrows(IllegalArgumentException::class.java) {
+            HissiScheme.parse("hissi:hayabusa9.5ch.net/news4vip/AbC?date=20260230")
+        }
     }
     @Test fun appIsDeclaredAsChMateSchemeReceiver(){
         val xml = String(Files.readAllBytes(Paths.get("src/main/AndroidManifest.xml")),
