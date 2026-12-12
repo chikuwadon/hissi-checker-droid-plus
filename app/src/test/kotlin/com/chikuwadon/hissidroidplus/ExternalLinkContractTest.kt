@@ -1,11 +1,11 @@
 package com.chikuwadon.hissidroidplus
 
-import org.junit.Assert.*
+import org.junit.jupiter.api.Assertions.*
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import javax.xml.parsers.DocumentBuilderFactory
-import org.junit.Test
+import org.junit.jupiter.api.Test
 import org.w3c.dom.Element
 import org.w3c.dom.NodeList
 

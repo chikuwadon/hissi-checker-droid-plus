@@ -1,6 +1,6 @@
 package com.chikuwadon.hissidroidplus
-import org.junit.Assert.*
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
 
 class EdgeSearchValidationTest {
     private val LINK = "https://www.kyodemo.net/sdemo/r/e_e_liveedge/1792726415/"
