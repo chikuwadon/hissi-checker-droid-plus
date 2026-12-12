@@ -32,5 +32,9 @@ buildscript {
     classpath 'org.bitbucket.b_c:jose4j:0.9.7'
     // Build-only Gson update; verify AGP compatibility in CI.
     classpath 'com.google.code.gson:gson:2.15.0'
+    // Build-time Apache Commons maintenance upgrades.
+    classpath 'commons-io:commons-io:2.22.0'
+    classpath 'commons-codec:commons-codec:1.23.0'
+    classpath 'org.apache.commons:commons-compress:1.28.0'
   }
 }
