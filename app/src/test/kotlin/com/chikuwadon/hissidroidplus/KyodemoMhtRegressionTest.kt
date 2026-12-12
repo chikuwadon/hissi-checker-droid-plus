@@ -1,8 +1,8 @@
 package com.chikuwadon.hissidroidplus
 
-import org.junit.Test
+import org.junit.jupiter.api.Test
 import org.jsoup.Jsoup
-import org.junit.Assert.*
+import org.junit.jupiter.api.Assertions.*
 
 /** Minimal fixtures retaining the structure and data of the two supplied MHT captures. */
 class KyodemoMhtRegressionTest {

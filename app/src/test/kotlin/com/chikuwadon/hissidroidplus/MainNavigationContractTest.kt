@@ -2,8 +2,8 @@ package com.chikuwadon.hissidroidplus
 import java.nio.file.Files
 import java.nio.file.Paths
 import java.nio.charset.StandardCharsets
-import org.junit.Test
-import org.junit.Assert.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.*
 class MainNavigationContractTest {
     private fun source(file: String): String {
         return String(Files.readAllBytes(Paths.get("src/main/java/com/chikuwadon/hissidroidplus/" + file)), StandardCharsets.UTF_8)
