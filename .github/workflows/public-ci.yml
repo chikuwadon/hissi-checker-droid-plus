@@ -35,7 +35,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gradle --no-daemon buildEnvironment > "$RUNNER_TEMP/gradle-build-environment.txt"
+          bash tools/gradle-retry.sh --no-daemon buildEnvironment > "$RUNNER_TEMP/gradle-build-environment.txt"
           python3 tools/verify_gradle_buildscript_dependencies.py "$RUNNER_TEMP/gradle-build-environment.txt"
       - name: Unit tests, lint and debug build
         run: bash tools/gradle-retry.sh --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
