@@ -44,3 +44,8 @@ JDK 25, Gradle 9.9.4, Build Tools 37.0.0 and target API 37 passed CI. JUnit 6.1.
 ### Jupiter source migration
 
 At 6968561e all 79 test files were migrated to Jupiter and direct JUnit 4/Vintage dependencies removed. Full CI and resolved dependency verification are pending; do not treat source migration as release approval.
+
+
+## 2026-12-12 maintenance verification
+
+AGP 9.5.3 / Gradle 9.9.4 / JDK 25 / Build Tools 37.0.0 / Jupiter 6.1.3: all five workflows passed at d4e4cd58. The resolved dependency validator rejects JUnit 4 and Vintage and requires Jupiter and launcher 6.1.3. Kotlin 2.4.21 remains pinned because CodeQL 2.27.6 rejects Kotlin 2.5.0. API 37 device regression remains required before release.
