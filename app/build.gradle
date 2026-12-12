@@ -1,13 +1,13 @@
 plugins { id 'com.android.application' }
 android {
   namespace = 'com.chikuwadon.hissidroidplus'
-  // Compile against Android 17 (API 37); target 36 until behavior regression tests.
+  // API 37 target candidate; requires device behavior regression testing before release.
   compileSdk = 37
   buildToolsVersion = '37.0.0'
   defaultConfig {
     applicationId = 'com.chikuwadon.hissidroidplus'
     minSdk = 26
-    targetSdk = 36
+    targetSdk = 37
     versionCode = 135
     versionName = '1.2.3'
   }
