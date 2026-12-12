@@ -50,6 +50,8 @@ android {
   lint { lintConfig = file('lint.xml') }
 }
 dependencies {
+  // Align application coroutine dependencies without overriding AGP/compiler classpaths.
+  implementation platform('org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.11.0')
   implementation 'org.jsoup:jsoup:1.24.1'
   implementation 'androidx.core:core:1.19.1'
   implementation 'androidx.activity:activity:1.13.0'
