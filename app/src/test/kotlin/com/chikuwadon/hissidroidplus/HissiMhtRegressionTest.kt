@@ -1,6 +1,6 @@
 package com.chikuwadon.hissidroidplus
-import org.junit.Assert.*
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
 
 /** The fixture mimics the real 2026-10-23 MHT structure but is anonymized. */
 class HissiMhtRegressionTest {
