@@ -1,4 +1,4 @@
-// AGP 9.5.1's published metadata includes vulnerable build-time libraries.
+// AGP 9.5.3's published metadata includes vulnerable build-time libraries.
 // Exclude those transitive modules from its classpath and explicitly depend on
 // patched replacements. This affects the Gradle build only, not the APK.
 // Revisit when AGP publishes corrected dependency versions.
@@ -9,7 +9,7 @@ buildscript {
     gradlePluginPortal()
   }
   dependencies {
-    classpath('com.android.tools.build:gradle:9.5.1') {
+    classpath('com.android.tools.build:gradle:9.5.3') {
       exclude group: 'org.bouncycastle', module: 'bcprov-jdk18on'
       exclude group: 'org.bouncycastle', module: 'bcpkix-jdk18on'
       exclude group: 'org.bouncycastle', module: 'bcutil-jdk18on'

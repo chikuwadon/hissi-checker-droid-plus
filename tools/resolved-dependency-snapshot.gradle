@@ -106,8 +106,8 @@ gradle.projectsEvaluated {
         scanned << "${projectPath}:${configName}"
       }
 
-      if (!resolved.containsKey('com.android.tools.build:gradle:9.5.1')) {
-        throw new GradleException('AGP 9.5.1 is missing from the submitted buildscript graph')
+      if (!resolved.containsKey('com.android.tools.build:gradle:9.5.3')) {
+        throw new GradleException('AGP 9.5.3 is missing from the submitted buildscript graph')
       }
       if (!resolved.containsKey('org.jsoup:jsoup:1.24.1')) {
         throw new GradleException('App jsoup dependency is missing from the submitted graph')

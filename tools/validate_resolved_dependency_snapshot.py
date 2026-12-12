@@ -30,7 +30,7 @@ def validate(snapshot: dict) -> list[str]:
     resolved = manifest.get('resolved', {})
     if len(resolved) < 20:
         failures.append(f'Unexpectedly small graph: {len(resolved)} nodes')
-    for key in ('com.android.tools.build:gradle:9.5.1', 'org.jsoup:jsoup:1.24.1'):
+    for key in ('com.android.tools.build:gradle:9.5.3', 'org.jsoup:jsoup:1.24.1'):
         if key not in resolved:
             failures.append(f'Core dependency missing: {key}')
     for module, expected in EXPECTED.items():
