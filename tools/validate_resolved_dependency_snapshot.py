@@ -38,6 +38,13 @@ def validate(snapshot: dict) -> list[str]:
                            for key in resolved if key.startswith(module + ':')})
         if selected != [expected]:
             failures.append(f'{module}: detected {selected}, expected [{expected}]')
+    for key in ('org.junit.jupiter:junit-jupiter:6.1.3',
+                'org.junit.platform:junit-platform-launcher:6.1.3'):
+        if key not in resolved:
+            failures.append(f'Jupiter dependency missing: {key}')
+    for key in resolved:
+        if key.startswith(('junit:junit:', 'org.junit.vintage:')):
+            failures.append(f'Legacy JUnit dependency remains: {key}')
     for module, node in resolved.items():
         parts = module.split(':')
         if len(parts) != 3 or not all(parts):
