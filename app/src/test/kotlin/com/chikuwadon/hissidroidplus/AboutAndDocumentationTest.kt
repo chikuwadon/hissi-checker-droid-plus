@@ -3,8 +3,8 @@ package com.chikuwadon.hissidroidplus
 import java.nio.file.Files
 import java.nio.file.Paths
 import java.nio.charset.StandardCharsets
-import org.junit.Test
-import org.junit.Assert.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.*
 
 class AboutAndDocumentationTest {
     private fun read(path: String): String {
@@ -32,7 +32,7 @@ class AboutAndDocumentationTest {
         // release heading so the test stays valid on subsequent development branches.
         val published = java.util.regex.Pattern
             .compile("(?m)^## (v[0-9]+\\.[0-9]+\\.[0-9]+)\\r?$").matcher(changelog)
-        assertTrue("CHANGELOG must contain an official release heading", published.find())
+        assertTrue(published.find(), "CHANGELOG must contain an official release heading")
         val release = published.group(1)
         assertTrue(readme.contains("/releases/tag/" + release))
         assertFalse(readme.contains("開発中の" + release))
@@ -40,7 +40,7 @@ class AboutAndDocumentationTest {
         assertTrue(readme.contains("/releases/download/" + release + "/HissiCheckerDroidPlus-" + release + ".apk"))
         val buildVersion = java.util.regex.Pattern
             .compile("versionName\\s*=\\s*'([^']+)'").matcher(read("build.gradle"))
-        assertTrue("Gradle must declare versionName", buildVersion.find())
+        assertTrue(buildVersion.find(), "Gradle must declare versionName")
         if (buildVersion.group(1).matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+"))) {
             assertEquals("Official build and documentation must match", "v" + buildVersion.group(1), release)
         }
