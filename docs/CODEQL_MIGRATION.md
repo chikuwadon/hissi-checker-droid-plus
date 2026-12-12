@@ -40,3 +40,7 @@ Gradle 9.9.4, Gradle Actions 6.5.0 and CodeQL Action 4.39.6 passed CI. Kotlin 2.
 ## 2026-12-12: JDK, SDK and JUnit validation
 
 JDK 25, Gradle 9.9.4, Build Tools 37.0.0 and target API 37 passed CI. JUnit 6.1.3 runs existing JUnit 4 tests via Vintage; native Jupiter migration remains pending. Official repo1.maven.org is restricted to org.junit groups to address repeated Central HTTP 429 failures. Dependency audit retains original resolution exceptions. All five workflows passed at 73a28ca6; signed QA artifact 16603168018. API 37 device regression testing remains required. Kotlin 2.5.0 remains blocked by CodeQL compatibility. No production release authorized.
+
+### Jupiter source migration
+
+At 6968561e all 79 test files were migrated to Jupiter and direct JUnit 4/Vintage dependencies removed. Full CI and resolved dependency verification are pending; do not treat source migration as release approval.

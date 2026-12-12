@@ -146,7 +146,7 @@ JPNKN・オルグ・ぷにぷにが利用できない場合、設定の「Kyodem
 
 ## 開発
 
-アプリ本体・単体テストのソースコードはKotlinに統一しています。ソースからビルドする場合は、JDK 17、Android SDK 37.0（compileSdk 37、targetSdk 36）、Android Gradle Plugin 9.5.1、Gradle 9.9.4が必要です（Gradle Wrapperは同梱していません）。
+アプリ本体・単体テストのソースコードはKotlinに統一しています。ソースからビルドする場合は、JDK 25、Android SDK 37.0（compileSdk 37、targetSdk 37）、Build Tools 37.0.0、Android Gradle Plugin 9.5.1、Gradle 9.9.4が必要です（Gradle Wrapperは同梱していません）。単体テストはJUnit Jupiter 6.1.3を使用します。
 
 ```bash
 gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
