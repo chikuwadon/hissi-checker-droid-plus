@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-java@v6.3.0
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
           problem-matcher: true
       - uses: android-actions/setup-android@v4.0.4
         with:
@@ -26,7 +26,7 @@ jobs:
           gradle-version: '9.9.4'
       - name: Install Android SDK
         run: |
-          sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
           # API 37.0 may install under android-37.0 while AGP expects android-37.
           if [[ -d "$ANDROID_HOME/platforms/android-37.0" && ! -e "$ANDROID_HOME/platforms/android-37" ]]; then
             ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
@@ -76,7 +76,7 @@ jobs:
           chmod 600 "$KEYSTORE"
           HISSI_KEYSTORE_PATH="$KEYSTORE" HISSI_KEYSTORE_PASSWORD="$HISSI_KEYSTORE_PASSWORD" \
             bash tools/gradle-retry.sh --no-daemon :app:assembleRelease
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose \
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose \
             app/build/outputs/apk/release/app-release.apk
       - name: Give signed QA APK the versioned filename
         if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && startsWith(github.event.head_commit.message, 'Release v1.2.3')) }}
@@ -85,7 +85,7 @@ jobs:
           set -euo pipefail
           mv app/build/outputs/apk/release/app-release.apk \
             app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.2.3.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose \
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose \
             app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.2.3.apk
       - name: Verify official APK version and signing continuity
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && startsWith(github.event.head_commit.message, 'Release v1.2.3') }}
@@ -95,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           APK=app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.2.3.apk
-          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          TOOLS="$ANDROID_HOME/build-tools/37.0.0"
           BADGING="$("$TOOLS/aapt" dump badging "$APK")"
           grep -F "package: name='com.chikuwadon.hissidroidplus' versionCode='135' versionName='1.2.3'" <<< "$BADGING"
           if grep -q '^application-debuggable' <<< "$BADGING"; then
