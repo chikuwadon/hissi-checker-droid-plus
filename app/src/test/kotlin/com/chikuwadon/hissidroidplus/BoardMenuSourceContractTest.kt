@@ -1,6 +1,6 @@
 package com.chikuwadon.hissidroidplus
 
-import org.junit.Assert.*
+import org.junit.jupiter.api.Assertions.*
 import java.io.StringReader
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -9,7 +9,7 @@ import java.nio.file.Paths
 import java.util.HashSet
 import java.util.List
 import java.util.Set
-import org.junit.Test
+import org.junit.jupiter.api.Test
 
 /** The bundled board listing is generated from the official menu, not an original app APK. */
 class BoardMenuSourceContractTest {
