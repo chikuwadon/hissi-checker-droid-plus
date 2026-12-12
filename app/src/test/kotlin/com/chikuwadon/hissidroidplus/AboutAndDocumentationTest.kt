@@ -42,7 +42,7 @@ class AboutAndDocumentationTest {
             .compile("versionName\\s*=\\s*'([^']+)'").matcher(read("build.gradle"))
         assertTrue(buildVersion.find(), "Gradle must declare versionName")
         if (buildVersion.group(1).matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+"))) {
-            assertEquals("Official build and documentation must match", "v" + buildVersion.group(1), release)
+            assertEquals("v" + buildVersion.group(1), release, "Official build and documentation must match")
         }
         assertTrue(readme.contains("100～10,000件"))
         assertTrue(privacy.contains("100～10,000件"))
