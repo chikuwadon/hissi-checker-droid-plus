@@ -32,3 +32,20 @@ Gradle のセキュリティ修正版 9.9.2 を採用した。上記の2026-11-1
 mainにマージした後は、[CodeQL status](https://github.com/chikuwadon/hissi-checker-droid-plus/security/code-scanning/tools/CodeQL/status/) で現在の分析がKotlinを含むこと、各ジョブの終了と結果アップロードが成功したことを確認する。旧設定で生成された歴史的な警告は個々の過去の実行ログに残る場合がある。
 
 CIやAndroidアプリ本体の変更は伴わない。公開済みのリリースタグや署名済みAPKは維持する。
+
+## 2026-12-12 toolchain verification
+
+Gradle 9.9.4, Gradle Actions 6.5.0 and CodeQL Action 4.39.6 passed CI. Kotlin 2.5.0 passed Android CI and dependency auditing but CodeQL 2.27.6 rejected it (requires Kotlin below 2.4.30). Retain Kotlin 2.4.21 until extractor support advances. All five workflows passed at 6f658c4964bd8cca3fcc285f3e2b175d1bb3431c. No release authorized.
+
+## 2026-12-12: JDK, SDK and JUnit validation
+
+JDK 25, Gradle 9.9.4, Build Tools 37.0.0 and target API 37 passed CI. JUnit 6.1.3 runs existing JUnit 4 tests via Vintage; native Jupiter migration remains pending. Official repo1.maven.org is restricted to org.junit groups to address repeated Central HTTP 429 failures. Dependency audit retains original resolution exceptions. All five workflows passed at 73a28ca6; signed QA artifact 16603168018. API 37 device regression testing remains required. Kotlin 2.5.0 remains blocked by CodeQL compatibility. No production release authorized.
+
+### Jupiter source migration
+
+At 6968561e all 79 test files were migrated to Jupiter and direct JUnit 4/Vintage dependencies removed. Full CI and resolved dependency verification are pending; do not treat source migration as release approval.
+
+
+## 2026-12-12 maintenance verification
+
+AGP 9.5.3 / Gradle 9.9.4 / JDK 25 / Build Tools 37.0.0 / Jupiter 6.1.3: all five workflows passed at d4e4cd58. The resolved dependency validator rejects JUnit 4 and Vintage and requires Jupiter and launcher 6.1.3. Kotlin 2.4.21 remains pinned because CodeQL 2.27.6 rejects Kotlin 2.5.0. API 37 device regression remains required before release.

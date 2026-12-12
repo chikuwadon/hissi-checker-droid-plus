@@ -3,8 +3,8 @@ import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
-import org.junit.Test
-import org.junit.Assert.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.*
 
 class HissiRetryPolicyTest {
     private val URL = "http://hissi.org/read.php/android/20261023/ABC.html"

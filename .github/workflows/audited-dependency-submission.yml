@@ -8,6 +8,7 @@ on:
       - 'build.gradle'
       - 'settings.gradle'
       - 'app/build.gradle'
+      - 'app/src/test/**'
       - 'gradle.properties'
       - 'tools/gradle-retry.sh'
       - 'tools/resolved-dependency-snapshot.gradle'
@@ -29,18 +30,19 @@ jobs:
       - uses: actions/setup-java@v6.3.0
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
       - uses: android-actions/setup-android@v4.0.4
         with:
           packages: ''
-      - uses: gradle/actions/setup-gradle@v6.4.1
+      - uses: gradle/actions/setup-gradle@v6.5.0
         with:
-          gradle-version: '9.9.3'
+          gradle-version: '9.9.4'
+          cache-read-only: false
       - name: Install Android SDK
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
           if [[ -d "$ANDROID_HOME/platforms/android-37.0" && ! -e "$ANDROID_HOME/platforms/android-37" ]]; then
             ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
           fi
@@ -55,9 +57,9 @@ jobs:
           python3 tools/validate_resolved_dependency_snapshot.py \
             build/reports/dependencies/resolved-snapshot.json
       - name: Generate complete Gradle vendor metadata without submission
-        uses: gradle/actions/dependency-submission@v6.4.1
+        uses: gradle/actions/dependency-submission@v6.5.0
         with:
-          gradle-version: '9.9.3'
+          gradle-version: '9.9.4'
           dependency-graph: generate-and-upload
           dependency-graph-report-dir: dependency-graph-reports-official
           artifact-retention-days: 1

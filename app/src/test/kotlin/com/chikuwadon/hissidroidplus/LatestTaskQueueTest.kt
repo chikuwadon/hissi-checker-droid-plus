@@ -2,8 +2,8 @@ package com.chikuwadon.hissidroidplus
 
 import java.util.ArrayDeque
 import java.util.concurrent.Executor
-import org.junit.Test
-import org.junit.Assert.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.*
 
 class LatestTaskQueueTest {
     private class Manual : Executor {

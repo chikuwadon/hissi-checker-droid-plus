@@ -1,6 +1,6 @@
 package com.chikuwadon.hissidroidplus
-import org.junit.Test
-import org.junit.Assert.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.*
 class ArchiveHistoryTest {
     @Test fun threadOnlyAndNoShareOrSearchUrls() {
         val original =  "https://bbs.punipuni.eu/test/read.cgi/vaporeon/1795102868/"

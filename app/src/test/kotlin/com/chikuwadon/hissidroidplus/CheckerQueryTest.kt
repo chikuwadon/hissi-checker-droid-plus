@@ -1,7 +1,7 @@
 package com.chikuwadon.hissidroidplus
 
-import org.junit.Assert.*
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
 
 class CheckerQueryTest {
     @Test fun rejectsMixedIndexAndDatedCheckerArguments() {
@@ -56,19 +56,25 @@ class CheckerQueryTest {
         assertEquals("Ab+/12",q.id)
         assertTrue(q.url.contains("id%3AAb%2B%2F12"))
     }
-    @Test(expected = IllegalArgumentException::class) fun indexUrlRejectsUnknownSearchMode(){
-        CheckerQuery.parseUrl("https://www.kyodemo.net/sdemo/b/e_e_liveedge/?bs=other&k=id%3ATxxLmfrCk")
+    @Test fun indexUrlRejectsUnknownSearchMode() {
+        assertThrows(IllegalArgumentException::class.java) {
+            CheckerQuery.parseUrl("https://www.kyodemo.net/sdemo/b/e_e_liveedge/?bs=other&k=id%3ATxxLmfrCk")
+        }
     }
-    @Test(expected = IllegalArgumentException::class) fun indexUrlRejectsFakeHost(){
-        CheckerQuery.parseUrl("https://www.kyodemo.net.evil.example/sdemo/b/e_e_liveedge/?bs=hi&k=id%3ATxxLmfrCk")
+    @Test fun indexUrlRejectsFakeHost() {
+        assertThrows(IllegalArgumentException::class.java) {
+            CheckerQuery.parseUrl("https://www.kyodemo.net.evil.example/sdemo/b/e_e_liveedge/?bs=hi&k=id%3ATxxLmfrCk")
+        }
     }
-    @Test(expected = IllegalArgumentException::class)
-    fun rejectNonIdKyodemoSearch(){
-        CheckerQuery.parseUrl("https://www.kyodemo.net/sdemo/b/e_e_liveedge/?bs=&kt=k_&fr=&to=&k=keyword")
+    @Test fun rejectNonIdKyodemoSearch() {
+        assertThrows(IllegalArgumentException::class.java) {
+            CheckerQuery.parseUrl("https://www.kyodemo.net/sdemo/b/e_e_liveedge/?bs=&kt=k_&fr=&to=&k=keyword")
+        }
     }
-    @Test(expected = IllegalArgumentException::class)
-    fun rejectKyodemoThreadLink(){
-        CheckerQuery.parseUrl("https://www.kyodemo.net/sdemo/r/e_e_liveedge/1792777155/")
+    @Test fun rejectKyodemoThreadLink() {
+        assertThrows(IllegalArgumentException::class.java) {
+            CheckerQuery.parseUrl("https://www.kyodemo.net/sdemo/r/e_e_liveedge/1792777155/")
+        }
     }
     @Test fun parsesEdgeSample() {
         val q = CheckerQuery.parseUrl("https://www.kyodemo.net/sdemo/b/e_e_liveedge/?hi=Ar7vkh7JR&key=1792649855&date=20261022")
@@ -160,11 +166,15 @@ class CheckerQueryTest {
         val q = CheckerQuery.fromSharedText(post)
         assertEquals(CheckerQuery.Site.HISSI,q.site)
     }
-    @Test(expected = IllegalArgumentException::class) fun rejectsFakeDomain() {
-        CheckerQuery.parseUrl("https://kyodemo.net.invalid/sdemo/b/e_e_liveedge/?hi=x&key=1792649855&date=20261022")
+    @Test fun rejectsFakeDomain() {
+        assertThrows(IllegalArgumentException::class.java) {
+            CheckerQuery.parseUrl("https://kyodemo.net.invalid/sdemo/b/e_e_liveedge/?hi=x&key=1792649855&date=20261022")
+        }
     }
-    @Test(expected = IllegalArgumentException::class) fun rejectsInvalidDate() {
-        CheckerQuery.hissi("news4vip","20260230","xxx")
+    @Test fun rejectsInvalidDate() {
+        assertThrows(IllegalArgumentException::class.java) {
+            CheckerQuery.hissi("news4vip","20260230","xxx")
+        }
     }
     @Test fun fivechIoSourceOverridesLegacyEdgeBoardHeuristic() {
         val url = "https://egg.5ch.io/test/read.cgi/liveedge/1761342000/5"
