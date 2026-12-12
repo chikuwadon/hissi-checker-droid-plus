@@ -87,7 +87,7 @@ gradle.projectsEvaluated {
           if (parentCoord != null) addNode(parentCoord, false)
           component.dependencies.each { dependency ->
             if (dependency instanceof UnresolvedDependencyResult) {
-              throw new GradleException("Unresolved dependency in ${projectPath}:${configName}: ${dependency.attempted}")
+              throw new GradleException("Unresolved dependency in ${projectPath}:${configName}: ${dependency.attempted}", dependency.failure)
             }
             if (!(dependency instanceof ResolvedDependencyResult)) return
             def child = dependency.selected
