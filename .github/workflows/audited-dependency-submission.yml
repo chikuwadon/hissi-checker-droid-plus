@@ -8,6 +8,7 @@ on:
       - 'build.gradle'
       - 'settings.gradle'
       - 'app/build.gradle'
+      - 'app/src/test/**'
       - 'gradle.properties'
       - 'tools/gradle-retry.sh'
       - 'tools/resolved-dependency-snapshot.gradle'
@@ -36,6 +37,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6.5.0
         with:
           gradle-version: '9.9.4'
+          cache-read-only: false
       - name: Install Android SDK
         shell: bash
         run: |
