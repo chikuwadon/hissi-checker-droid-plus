@@ -287,8 +287,10 @@ jobs:
           mkdir -p transfer-tools/lib
           cp "$(find sdk -type f -name apksigner -print -quit)" "$(find sdk -type f -name zipalign -print -quit)" transfer-tools/
           cp "$(find sdk -type f -name apksigner.jar -print -quit)" transfer-tools/lib/
+          cp "$(find sdk -type f -name libc++.so -print -quit)" transfer-tools/lib/
+          LD_LIBRARY_PATH="$PWD/transfer-tools/lib" transfer-tools/zipalign -h || test "$?" = 2
           cd transfer-tools
-          sha256sum apksigner zipalign lib/apksigner.jar > SHA256SUMS
+          sha256sum apksigner zipalign lib/apksigner.jar lib/libc++.so > SHA256SUMS
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: ciisaa-build-tools
