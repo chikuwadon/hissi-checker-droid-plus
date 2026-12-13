@@ -73,6 +73,13 @@ jobs:
             --output build/reports/dependencies/audited-snapshot.json
           python3 tools/validate_resolved_dependency_snapshot.py \
             build/reports/dependencies/audited-snapshot.json
+      - name: Preserve actual selected dependency graph separately
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: actual-selected-gradle-dependency-graph
+          path: build/reports/dependencies/resolved-snapshot.json
+          if-no-files-found: error
+          retention-days: 1
       - name: Preserve audited dependency graph for inspection
         uses: actions/upload-artifact@v7.0.2
         with:
