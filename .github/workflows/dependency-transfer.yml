@@ -269,11 +269,24 @@ jobs:
       - name: Collect official SDK build tools
         run: |
           set -euo pipefail
-          sdkmanager 'build-tools;36.0.0'
-          mkdir transfer-tools
-          cp "$ANDROID_HOME/build-tools/36.0.0/apksigner" "$ANDROID_HOME/build-tools/36.0.0/zipalign" transfer-tools/
-          mkdir transfer-tools/lib
-          cp "$ANDROID_HOME/build-tools/36.0.0/lib/apksigner.jar" transfer-tools/lib/
+          curl -fsSL --proto '=https' https://dl.google.com/android/repository/repository2-3.xml -o repository.xml
+          python3 - <<'PY'
+          import xml.etree.ElementTree as E
+          root=E.parse('repository.xml')
+          for p in root.iter('remotePackage'):
+              if p.get('path')=='build-tools;36.0.0':
+                  for a in p.findall('./archives/archive'):
+                      if a.findtext('host-os')=='linux':
+                          print(a.findtext('complete/url'),a.findtext('complete/checksum'),file=open('archive.txt','w'))
+          PY
+          read -r url checksum < archive.txt
+          curl -fsSL --proto '=https' "https://dl.google.com/android/repository/$url" -o tools.zip
+          printf '%s  %s\n' "$checksum" tools.zip | sha1sum -c -
+          unzip -tq tools.zip
+          unzip -q tools.zip -d sdk
+          mkdir -p transfer-tools/lib
+          cp "$(find sdk -type f -name apksigner -print -quit)" "$(find sdk -type f -name zipalign -print -quit)" transfer-tools/
+          cp "$(find sdk -type f -name apksigner.jar -print -quit)" transfer-tools/lib/
           cd transfer-tools
           sha256sum apksigner zipalign lib/apksigner.jar > SHA256SUMS
       - uses: actions/upload-artifact@v7.0.2
