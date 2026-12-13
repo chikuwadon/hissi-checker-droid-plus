@@ -39,6 +39,8 @@ buildscript {
     // Build-time dependency candidates; validate against AGP in CI.
     classpath 'com.google.crypto.tink:tink:1.24.0'
     classpath 'com.google.dagger:dagger:2.61'
+    // Align existing build-time serialization runtime modules.
+    classpath platform('org.jetbrains.kotlinx:kotlinx-serialization-bom:1.13.0')
     // Validate the current Tink Java release against the AGP build classpath.
     classpath 'com.google.crypto.tink:tink:1.24.0'
   }
