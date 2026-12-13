@@ -1,4 +1,4 @@
-name: Maven dependency transfer probe
+name: NiceLock dependency transfer
 on:
   push:
     branches: [dependency-cache]
@@ -6,27 +6,25 @@ on:
 permissions:
   contents: read
 jobs:
-  probe:
+  transfer:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Fetch and validate JUnit
+      - name: Fetch official metadata
         shell: bash
         run: |
           set -euo pipefail
           mkdir transfer
           cd transfer
-          base=https://repo.maven.apache.org/maven2/junit/junit/4.13.2
-          for f in junit-4.13.2.jar junit-4.13.2.pom; do
-            curl --fail --silent --show-error --location --proto '=https' --retry 2 --max-time 60 "$base/$f" -o "$f"
-            curl --fail --silent --show-error --location --proto '=https' --max-time 60 "$base/$f.sha1" -o "$f.sha1"
-            printf '%s  %s\n' "$(cat "$f.sha1")" "$f" | sha1sum -c -
+          for entry in 'https://dl.google.com/dl/android/maven2/com/google/firebase/firebase-firestore/maven-metadata.xml|firestore.xml' 'https://repo.maven.apache.org/maven2/io/grpc/grpc-okhttp/maven-metadata.xml|grpc.xml' 'https://repo.maven.apache.org/maven2/com/squareup/okhttp3/okhttp/maven-metadata.xml|okhttp.xml' 'https://repo.maven.apache.org/maven2/com/squareup/okio/okio/maven-metadata.xml|okio.xml' 'https://dl.google.com/dl/android/maven2/androidx/core/core/maven-metadata.xml|androidx-core.xml'; do
+            IFS='|' read -r url file <<< "$entry"
+            curl -fsSL --proto '=https' --retry 2 --max-time 60 "$url" -o "$file"
+            python3 -c 'import sys,xml.etree.ElementTree as E; r=E.parse(sys.argv[1]); print(sys.argv[1],r.findtext("versioning/release"))' "$file"
           done
-          unzip -tq junit-4.13.2.jar
-          sha256sum *.jar *.pom > SHA256SUMS
+          sha256sum *.xml > SHA256SUMS
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: maven-transfer-probe
+          name: nicelock-dependency-metadata
           path: transfer/
           retention-days: 1
           if-no-files-found: error
