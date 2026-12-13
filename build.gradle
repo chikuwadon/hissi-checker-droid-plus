@@ -43,6 +43,11 @@ buildscript {
     classpath platform('org.jetbrains.kotlinx:kotlinx-serialization-bom:1.13.0')
     // Latest verified stable Java runtime; validate generated-code compatibility.
     classpath platform('com.google.protobuf:protobuf-bom:4.36.2')
+    // Keep JNA native bindings and platform mappings aligned on the build classpath.
+    classpath 'net.java.dev.jna:jna:5.19.1'
+    constraints {
+      classpath 'net.java.dev.jna:jna-platform:5.19.1'
+    }
     // Validate the current Tink Java release against the AGP build classpath.
     classpath 'com.google.crypto.tink:tink:1.24.0'
   }
