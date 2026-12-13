@@ -42,6 +42,9 @@ buildscript {
     // Align existing build-time serialization runtime modules.
     classpath platform('org.jetbrains.kotlinx:kotlinx-serialization-bom:1.13.0')
     classpath 'org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.13.0'
+    // Align build-time coroutine runtime independently of application configurations.
+    classpath platform('org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.11.0')
+    classpath 'org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0'
     // Latest verified stable Java runtime; validate generated-code compatibility.
     classpath platform('com.google.protobuf:protobuf-bom:4.36.2')
     // Keep JNA native bindings and platform mappings aligned on the build classpath.
