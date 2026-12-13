@@ -81,3 +81,30 @@ jobs:
           path: transfer-ciisaa/
           retention-days: 1
           if-no-files-found: error
+
+
+  nicelock-gradle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Fetch verified Gradle distribution
+        run: |
+          set -euo pipefail
+          mkdir -p transfer-gradle
+          cd transfer-gradle
+          curl -fsSL --proto '=https' https://services.gradle.org/versions/current -o current.json
+          version=$(python3 -c 'import json; print(json.load(open("current.json"))["version"])')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+          file="gradle-${version}-bin.zip"
+          url="https://services.gradle.org/distributions/$file"
+          curl -fsSL --proto '=https' --retry 2 "$url" -o "$file"
+          curl -fsSL --proto '=https' "$url.sha256" -o publisher.sha256
+          printf '%s  %s\n' "$(cat publisher.sha256)" "$file" | sha256sum -c -
+          unzip -tq "$file"
+          sha256sum "$file" > SHA256SUMS
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: nicelock-gradle-distribution
+          path: transfer-gradle/
+          retention-days: 1
+          if-no-files-found: error
