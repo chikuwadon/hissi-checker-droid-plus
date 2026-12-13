@@ -154,7 +154,7 @@ jobs:
           cd resolver
           echo "rootProject.name = 'nicelock-resolver'" > settings.gradle
           cat > build.gradle <<'EOF'
-          plugins { id 'base' }
+          plugins { id 'java-library' }
           repositories { google(); mavenCentral() }
           configurations {
             runtimeGraph {
