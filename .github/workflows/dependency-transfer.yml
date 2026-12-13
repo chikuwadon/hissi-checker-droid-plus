@@ -251,8 +251,14 @@ jobs:
           gh release download v3.0.3 -R iBotPeaches/Apktool -p apktool_3.0.3.jar
           sha256sum -c publisher.sha256
           java -jar apktool_3.0.3.jar --version
-          sdkmanager "build-tools;36.0.0"
-          cp -a "$ANDROID_HOME/build-tools/36.0.0" sdk-build-tools
+          curl -fsSL --proto '=https' --retry 4 https://dl.google.com/android/repository/repository2-1.xml -o repository.xml
+          python3 -c 'import xml.etree.ElementTree as E; r=E.parse("repository.xml"); p=next(p for p in r.iter("remotePackage") if p.get("path")=="build-tools;36.0.0"); a=next(a for a in p.findall("archives/archive") if a.findtext("host-os")=="linux"); print(a.findtext("complete/url")); print(a.findtext("complete/checksum"))' > sdk-info.txt
+          url=$(head -1 sdk-info.txt)
+          curl -fsSL --proto '=https' --retry 4 "https://dl.google.com/android/repository/$url" -o sdk.zip
+          printf '%s  sdk.zip\n' "$(tail -1 sdk-info.txt)" | sha1sum -c -
+          unzip -tq sdk.zip
+          unzip -q sdk.zip -d sdk-build-tools
+          rm sdk.zip
           find . -type f -print0 | sort -z | xargs -0 sha256sum > ../SHA256SUMS
           mv ../SHA256SUMS .
       - uses: actions/upload-artifact@v7.0.2
