@@ -36,6 +36,9 @@ buildscript {
     classpath 'commons-io:commons-io:2.22.0'
     classpath 'commons-codec:commons-codec:1.23.0'
     classpath 'org.apache.commons:commons-compress:1.28.0'
+    // Build-time dependency candidates; validate against AGP in CI.
+    classpath 'com.google.crypto.tink:tink:1.24.0'
+    classpath 'com.google.dagger:dagger:2.61'
     // Validate the current Tink Java release against the AGP build classpath.
     classpath 'com.google.crypto.tink:tink:1.24.0'
   }
