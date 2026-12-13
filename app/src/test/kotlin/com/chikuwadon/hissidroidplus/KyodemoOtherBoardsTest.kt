@@ -1,6 +1,6 @@
 package com.chikuwadon.hissidroidplus
-import org.junit.Test
-import org.junit.Assert.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.*
 
 class KyodemoOtherBoardsTest {
     @Test fun menuAcceptsOnlyExpectedServiceAndTrustedLinks() {

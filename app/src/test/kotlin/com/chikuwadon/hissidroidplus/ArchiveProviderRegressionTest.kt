@@ -1,7 +1,7 @@
 package com.chikuwadon.hissidroidplus
 
-import org.junit.Test
-import org.junit.Assert.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.*
 import java.nio.file.*
 import java.nio.charset.*
 import java.util.*

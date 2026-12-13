@@ -1,7 +1,7 @@
 package com.chikuwadon.hissidroidplus
 
-import org.junit.Test
-import org.junit.Assert.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.*
 
 /** Anonymized structural fixture, transcribed from the attached 2026-10 MHT. */
 class EdgeMhtStructureTest {

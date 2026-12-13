@@ -63,3 +63,8 @@ GitHubの表示でアラートが閉じたかどうかは、**mainのDependency 
 
 - [GitHubの提出形式と優先順位](https://docs.github.com/en/code-security/reference/supply-chain-security/automatic-dependency-submission)
 - [Gradle公式のDependency Submission](https://docs.gradle.org/current/userguide/github-actions.html)
+
+
+## 2026-12-12 maintenance verification
+
+AGP 9.5.3 / Gradle 9.9.4 / JDK 25 / Build Tools 37.0.0 / Jupiter 6.1.3: all five workflows passed at d4e4cd58. The resolved dependency validator rejects JUnit 4 and Vintage and requires Jupiter and launcher 6.1.3. Kotlin 2.4.21 remains pinned because CodeQL 2.27.6 rejects Kotlin 2.5.0. API 37 device regression remains required before release.

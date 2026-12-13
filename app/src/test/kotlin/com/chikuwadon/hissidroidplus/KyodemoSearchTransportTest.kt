@@ -1,7 +1,7 @@
 package com.chikuwadon.hissidroidplus
 
-import org.junit.Test
-import org.junit.Assert.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.*
 
 class KyodemoSearchTransportTest {
     private val CAPTURED = "https://www.kyodemo.net/sdemo/b/e_p_vaporeon/?bs=&kt=k_&fr=&to=&k=%8C%B4%90_"

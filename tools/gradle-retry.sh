@@ -3,7 +3,7 @@
 set -uo pipefail
 log=$(mktemp) || exit 1
 trap 'rm -f "$log"' EXIT
-for delay in 15 45 90 0; do
+for delay in 30 90 180 300 0; do
     if gradle "$@" 2>&1 | tee "$log"; then
         exit 0
     else
