@@ -234,3 +234,30 @@ jobs:
           path: transfer-hissi/
           retention-days: 1
           if-no-files-found: error
+
+  nicelock-build-tools-recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Fetch official Apktool and SDK tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir recovery
+          cd recovery
+          gh api repos/iBotPeaches/Apktool/releases/tags/v3.0.3 > release.json
+          python3 -c 'import json; a=next(a for a in json.load(open("release.json"))["assets"] if a["name"]=="apktool_3.0.3.jar"); print(a["digest"].split(":")[1]+"  "+a["name"])' > publisher.sha256
+          gh release download v3.0.3 -R iBotPeaches/Apktool -p apktool_3.0.3.jar
+          sha256sum -c publisher.sha256
+          java -jar apktool_3.0.3.jar --version
+          sdkmanager "build-tools;36.0.0"
+          cp -a "$ANDROID_HOME/build-tools/36.0.0" sdk-build-tools
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > ../SHA256SUMS
+          mv ../SHA256SUMS .
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: nicelock-build-tools-recovery
+          path: recovery/
+          retention-days: 1
+          if-no-files-found: error
