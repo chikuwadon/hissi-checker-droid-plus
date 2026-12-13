@@ -49,3 +49,7 @@ At 6968561e all 79 test files were migrated to Jupiter and direct JUnit 4/Vintag
 ## 2026-12-12 maintenance verification
 
 AGP 9.5.3 / Gradle 9.9.4 / JDK 25 / Build Tools 37.0.0 / Jupiter 6.1.3: all five workflows passed at d4e4cd58. The resolved dependency validator rejects JUnit 4 and Vintage and requires Jupiter and launcher 6.1.3. Kotlin 2.4.21 remains pinned because CodeQL 2.27.6 rejects Kotlin 2.5.0. API 37 device regression remains required before release.
+
+## 2026-12-13 dependency maintenance verification
+
+At `06f426af`, all five CI workflows passed, including Android CI (49088787342), CodeQL (49088787325) and audited dependency submission (49088787346). JUnit Jupiter 6.1.3 replaces JUnit 4/Vintage. AndroidX constraints and serialization 1.13.0 alignment are guarded by the actual-resolution validator. Coroutines 1.8.0 is permitted only for Kotlin compiler embeddable/runner 2.4.21; application and buildscript coroutine alignment uses 1.11.0. Kotlin 2.5.0 remains blocked by the previously observed CodeQL compiler compatibility error. Signed QA artifact: 16666235265. Android 8 and API 37 device regression testing remains outstanding; this is not release approval.
