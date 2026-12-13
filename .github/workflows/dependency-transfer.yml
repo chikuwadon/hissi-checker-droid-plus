@@ -108,3 +108,37 @@ jobs:
           path: transfer-gradle/
           retention-days: 1
           if-no-files-found: error
+
+  nicelock-firestore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Fetch verified Firestore and gRPC artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir transfer-nicelock
+          cd transfer-nicelock
+          fetch() {
+            local url="$1" f
+            f="${url##*/}"
+            curl -fsSL --proto '=https' --retry 2 "$url" -o "$f"
+            if curl -fsSL --proto '=https' "$url.sha256" -o "$f.check"; then
+              printf '%s  %s\n' "$(awk '{print $1}' "$f.check")" "$f" | sha256sum -c -
+            else
+              curl -fsSL --proto '=https' "$url.sha1" -o "$f.check"
+              printf '%s  %s\n' "$(awk '{print $1}' "$f.check")" "$f" | sha1sum -c -
+            fi
+            case "$f" in *.aar|*.jar) unzip -tq "$f";; esac
+          }
+          g=https://dl.google.com/dl/android/maven2/com/google/firebase/firebase-firestore/27.3.0
+          c=https://repo.maven.apache.org/maven2/io/grpc/grpc-okhttp/1.86.0
+          for ext in aar pom; do fetch "$g/firebase-firestore-27.3.0.$ext"; done
+          for ext in jar pom; do fetch "$c/grpc-okhttp-1.86.0.$ext"; done
+          sha256sum *.aar *.jar *.pom > SHA256SUMS
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: nicelock-firestore-grpc
+          path: transfer-nicelock/
+          retention-days: 1
+          if-no-files-found: error
