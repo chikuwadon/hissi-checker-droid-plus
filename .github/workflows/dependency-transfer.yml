@@ -28,3 +28,56 @@ jobs:
           path: transfer/
           retention-days: 1
           if-no-files-found: error
+
+  ciisaa-dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Fetch and verify official Ciisaa dependency artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p transfer-ciisaa
+          cd transfer-ciisaa
+          fetch_verified() {
+            local base="$1" file="$2" url expected algorithm
+            url="${base}/${file}"
+            curl --fail --silent --show-error --location --proto '=https' --retry 2 --max-time 90 "$url" -o "$file"
+            if curl --fail --silent --show-error --location --proto '=https' --max-time 30 "$url.sha256" -o "$file.sha256"; then
+              expected="$(awk '{print $1}' "$file.sha256")"
+              algorithm=sha256
+            elif curl --fail --silent --show-error --location --proto '=https' --max-time 30 "$url.sha1" -o "$file.sha1"; then
+              expected="$(awk '{print $1}' "$file.sha1")"
+              algorithm=sha1
+            else
+              echo "No publisher checksum available for $file" >&2
+              return 1
+            fi
+            test -n "$expected"
+            printf '%s  %s\n' "$expected" "$file" | "${algorithm}sum" -c -
+            rm -f "$file.sha256" "$file.sha1"
+            case "$file" in *.aar|*.jar) unzip -tq "$file" >/dev/null;; esac
+            printf '%s %s publisher-checksum=%s\n' "$algorithm" "$expected" "$file" >> PUBLISHER_CHECKS.txt
+          }
+          central=https://repo.maven.apache.org/maven2
+          google=https://dl.google.com/dl/android/maven2
+          fetch_verified "$central/com/squareup/okhttp3/okhttp-android/5.5.1" okhttp-android-5.5.1.aar
+          fetch_verified "$central/com/squareup/okhttp3/okhttp-jvm/5.5.1" okhttp-jvm-5.5.1.jar
+          fetch_verified "$central/com/squareup/okio/okio-jvm/3.18.1" okio-jvm-3.18.1.jar
+          fetch_verified "$central/org/jetbrains/kotlinx/kotlinx-coroutines-android/1.11.0" kotlinx-coroutines-android-1.11.0.jar
+          fetch_verified "$central/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.11.0" kotlinx-coroutines-core-jvm-1.11.0.jar
+          fetch_verified "$central/org/jetbrains/kotlin/kotlin-stdlib/2.2.21" kotlin-stdlib-2.2.21.jar
+          fetch_verified "$central/org/jetbrains/annotations/23.0.0" annotations-23.0.0.jar
+          fetch_verified "$google/androidx/core/core/1.19.1" core-1.19.1.aar
+          fetch_verified "$google/androidx/core/core-ktx/1.19.1" core-ktx-1.19.1.aar
+          fetch_verified "$google/androidx/annotation/annotation-jvm/1.10.0" annotation-jvm-1.10.0.jar
+          fetch_verified "$google/androidx/startup/startup-runtime/1.2.0" startup-runtime-1.2.0.aar
+          sha256sum *.aar *.jar > SHA256SUMS
+          cat PUBLISHER_CHECKS.txt
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ciisaa-dependency-cache
+          path: transfer-ciisaa/
+          retention-days: 1
+          if-no-files-found: error
