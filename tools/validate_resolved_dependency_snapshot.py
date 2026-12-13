@@ -38,6 +38,25 @@ def validate(snapshot: dict) -> list[str]:
                            for key in resolved if key.startswith(module + ':')})
         if selected != [expected]:
             failures.append(f'{module}: detected {selected}, expected [{expected}]')
+    # Check actual resolution only; the merged vendor graph retains metadata-only versions.
+    if snapshot.get('detector', {}).get('name') != 'Audited Gradle selection and official metadata':
+        updated = {
+            'com.google.code.gson:gson': '2.15.0',
+            'com.google.protobuf:protobuf-java': '4.36.2',
+            'com.google.protobuf:protobuf-java-util': '4.36.2',
+            'commons-io:commons-io': '2.22.0',
+            'commons-codec:commons-codec': '1.23.0',
+            'org.apache.commons:commons-compress': '1.28.0',
+            'net.java.dev.jna:jna': '5.19.1',
+            'net.java.dev.jna:jna-platform': '5.19.1',
+            'com.google.crypto.tink:tink': '1.24.0',
+            'com.google.dagger:dagger': '2.61',
+        }
+        for module, expected in updated.items():
+            versions = sorted(key.rsplit(':', 1)[1] for key in resolved
+                              if key.startswith(module + ':'))
+            if versions != [expected]:
+                failures.append(f'{module}: actual versions {versions}, expected [{expected}]')
     for key in ('org.junit.jupiter:junit-jupiter:6.1.3',
                 'org.junit.platform:junit-platform-launcher:6.1.3'):
         if key not in resolved:
