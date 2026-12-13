@@ -51,6 +51,21 @@ def validate(snapshot: dict) -> list[str]:
             'net.java.dev.jna:jna-platform': '5.19.1',
             'com.google.crypto.tink:tink': '1.24.0',
             'com.google.dagger:dagger': '2.61',
+            'androidx.annotation:annotation-experimental': '1.6.0',
+            'androidx.collection:collection': '1.7.0',
+            'androidx.collection:collection-jvm': '1.7.0',
+            'androidx.compose.runtime:runtime-annotation': '1.13.1',
+            'androidx.concurrent:concurrent-futures': '1.3.0',
+            'androidx.customview:customview': '1.2.0',
+            'androidx.loader:loader': '1.2.0',
+            'androidx.navigationevent:navigationevent': '1.2.0',
+            'androidx.profileinstaller:profileinstaller': '1.4.1',
+            'androidx.savedstate:savedstate': '1.5.0',
+            'androidx.startup:startup-runtime': '1.2.0',
+            'androidx.tracing:tracing': '2.0.5',
+            'androidx.versionedparcelable:versionedparcelable': '1.2.1',
+            'androidx.viewpager:viewpager': '1.1.0',
+            'androidx.core:core-ktx': '1.19.1',
         }
         for module, expected in updated.items():
             versions = sorted(key.rsplit(':', 1)[1] for key in resolved
