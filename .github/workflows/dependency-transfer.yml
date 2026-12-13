@@ -1,0 +1,32 @@
+name: Maven dependency transfer probe
+on:
+  push:
+    branches: [dependency-cache]
+    paths: ['.github/workflows/dependency-transfer.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fetch and validate JUnit
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir transfer
+          cd transfer
+          base=https://repo.maven.apache.org/maven2/junit/junit/4.13.2
+          for f in junit-4.13.2.jar junit-4.13.2.pom; do
+            curl --fail --silent --show-error --location --proto '=https' --retry 2 --max-time 60 "$base/$f" -o "$f"
+            curl --fail --silent --show-error --location --proto '=https' --max-time 60 "$base/$f.sha1" -o "$f.sha1"
+            printf '%s  %s\n' "$(cat "$f.sha1")" "$f" | sha1sum -c -
+          done
+          unzip -tq junit-4.13.2.jar
+          sha256sum *.jar *.pom > SHA256SUMS
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: maven-transfer-probe
+          path: transfer/
+          retention-days: 1
+          if-no-files-found: error
