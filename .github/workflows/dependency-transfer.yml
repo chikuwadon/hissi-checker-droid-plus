@@ -142,3 +142,63 @@ jobs:
           path: transfer-nicelock/
           retention-days: 1
           if-no-files-found: error
+
+  nicelock-resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Resolve Firestore runtime
+        run: |
+          set -euo pipefail
+          mkdir resolver transfer-resolved
+          cd resolver
+          echo "rootProject.name = 'nicelock-resolver'" > settings.gradle
+          cat > build.gradle <<'EOF'
+          plugins { id 'base' }
+          repositories { google(); mavenCentral() }
+          configurations {
+            runtimeGraph {
+              canBeResolved = true
+              canBeConsumed = false
+              attributes {
+                attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+              }
+            }
+          }
+          dependencies { runtimeGraph 'com.google.firebase:firebase-firestore:27.3.0' }
+          tasks.register('collectRuntime') {
+            doLast {
+              configurations.runtimeGraph.resolvedConfiguration.resolvedArtifacts.each { a ->
+                def id = a.moduleVersion.id
+                def target = file("../transfer-resolved/${id.group.replace('.', '/')}/${id.name}/${id.version}")
+                copy { from a.file; into target }
+              }
+            }
+          }
+          EOF
+          gradle --no-daemon dependencies --configuration runtimeGraph > ../transfer-resolved/graph.txt
+          gradle --no-daemon collectRuntime
+          cd ../transfer-resolved
+          find . -type f ! -name graph.txt -print0 | while IFS= read -r -d '' f; do
+            rel="${f#./}"
+            verified=false
+            for base in https://dl.google.com/dl/android/maven2 https://repo.maven.apache.org/maven2; do
+              for algo in sha256 sha1; do
+                if expected=$(curl -fsSL --proto '=https' --max-time 30 "$base/$rel.$algo"); then
+                  printf '%s  %s\n' "$(echo "$expected" | awk '{print $1}')" "$f" | "${algo}sum" -c -
+                  verified=true
+                  break 2
+                fi
+              done
+            done
+            test "$verified" = true
+            case "$f" in *.jar|*.aar) unzip -tq "$f";; esac
+          done
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > ../SHA256SUMS
+          mv ../SHA256SUMS .
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: nicelock-runtime-graph
+          path: transfer-resolved/
+          retention-days: 1
+          if-no-files-found: error
