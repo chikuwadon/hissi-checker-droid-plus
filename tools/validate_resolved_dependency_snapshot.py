@@ -66,12 +66,29 @@ def validate(snapshot: dict) -> list[str]:
             'androidx.versionedparcelable:versionedparcelable': '1.2.1',
             'androidx.viewpager:viewpager': '1.1.0',
             'androidx.core:core-ktx': '1.19.1',
+            'org.jetbrains.kotlinx:kotlinx-serialization-bom': '1.13.0',
+            'org.jetbrains.kotlinx:kotlinx-serialization-core': '1.13.0',
+            'org.jetbrains.kotlinx:kotlinx-serialization-core-jvm': '1.13.0',
+            'org.jetbrains.kotlinx:kotlinx-coroutines-android': '1.11.0',
+            'org.jetbrains.kotlinx:kotlinx-coroutines-core': '1.11.0',
+            'org.jetbrains.kotlinx:kotlinx-coroutines-bom': '1.11.0',
         }
         for module, expected in updated.items():
             versions = sorted(key.rsplit(':', 1)[1] for key in resolved
                               if key.startswith(module + ':'))
             if versions != [expected]:
                 failures.append(f'{module}: actual versions {versions}, expected [{expected}]')
+        legacy = 'org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.0'
+        current = 'org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0'
+        allowed = {'org.jetbrains.kotlin:kotlin-compiler-embeddable:2.4.21',
+                   'org.jetbrains.kotlin:kotlin-compiler-runner:2.4.21'}
+        versions = {key for key in resolved if key.startswith('org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:')}
+        if current not in versions or versions - {current, legacy}:
+            failures.append(f'Unexpected coroutine JVM versions: {sorted(versions)}')
+        if legacy in versions:
+            parents = {key for key, node in resolved.items() if legacy in node.get('dependencies', [])}
+            if not parents or parents - allowed:
+                failures.append(f'Unexpected legacy coroutine consumers: {sorted(parents)}')
     for key in ('org.junit.jupiter:junit-jupiter:6.1.3',
                 'org.junit.platform:junit-platform-launcher:6.1.3'):
         if key not in resolved:
