@@ -203,3 +203,34 @@ jobs:
           path: transfer-resolved/
           retention-days: 1
           if-no-files-found: error
+
+  hissi-androidx-metadata:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Fetch official AndroidX version metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir transfer-hissi
+          cd transfer-hissi
+          for module in collection/collection core/core-ktx profileinstaller/profileinstaller startup/startup-runtime annotation/annotation-experimental concurrent/concurrent-futures customview/customview interpolator/interpolator loader/loader navigationevent/navigationevent savedstate/savedstate tracing/tracing versionedparcelable/versionedparcelable viewpager/viewpager compose/runtime/runtime-annotation core/core-viewtree; do
+            file="${module//\//-}.xml"
+            url="https://dl.google.com/dl/android/maven2/androidx/$module/maven-metadata.xml"
+            curl -fsSL --proto '=https' --retry 3 --max-time 60 "$url" -o "$file"
+            python3 -c 'import sys,xml.etree.ElementTree as E; E.parse(sys.argv[1])' "$file"
+            if curl -fsSL --proto '=https' --max-time 20 "$url.sha256" -o "$file.check"; then
+              printf '%s  %s\n' "$(awk '{print $1}' "$file.check")" "$file" | sha256sum -c -
+              echo "$file publisher SHA256 verified" >> CHECKS.txt
+            else
+              echo "$file publisher SHA256 unavailable; HTTPS metadata" >> CHECKS.txt
+            fi
+            rm -f "$file.check"
+          done
+          sha256sum *.xml > SHA256SUMS
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: hissi-androidx-metadata
+          path: transfer-hissi/
+          retention-days: 1
+          if-no-files-found: error
