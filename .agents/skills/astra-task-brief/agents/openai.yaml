@@ -1,0 +1,3 @@
+interface:
+  display_name: "Astra: task brief"
+  short_description: "Turn a rough request into Goal, Context, Constraints, Done when"

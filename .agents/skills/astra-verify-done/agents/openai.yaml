@@ -1,0 +1,3 @@
+interface:
+  display_name: "Astra: verify done"
+  short_description: "Check the result against Done when before saying done"

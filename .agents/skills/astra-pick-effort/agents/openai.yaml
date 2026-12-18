@@ -1,0 +1,3 @@
+interface:
+  display_name: "Astra: pick effort"
+  short_description: "Pick model, reasoning effort and speed for the task"
