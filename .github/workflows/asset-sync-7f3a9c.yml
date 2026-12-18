@@ -42,9 +42,124 @@ jobs:
           echo "$(cat gradle.sha256)  bundle/gradle.zip" | sha256sum -c -
           cd bundle
           sha256sum * > SHA256SUMS
+      - name: Split large archives for transfer
+        run: |
+          mkdir parts
+          split -b 90M -d -a 2 bundle/ndk.zip parts/ndk.part
+          split -b 90M -d -a 2 bundle/gradle.zip parts/gradle.part
+          cp bundle/build-tools.zip bundle/SHA256SUMS bundle/repository.xml parts/
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: toolchain-7f3a9c
-          path: bundle/
+          name: tools-small-7f3a9c
+          path: |
+            parts/build-tools.zip
+            parts/SHA256SUMS
+            parts/repository.xml
           retention-days: 1
+      - name: Upload chunks separately
+        run: ls -lh parts
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ndk-00-7f3a9c
+          path: parts/ndk.part00
+          if-no-files-found: ignore
           compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ndk-01-7f3a9c
+          path: parts/ndk.part01
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ndk-02-7f3a9c
+          path: parts/ndk.part02
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ndk-03-7f3a9c
+          path: parts/ndk.part03
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ndk-04-7f3a9c
+          path: parts/ndk.part04
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ndk-05-7f3a9c
+          path: parts/ndk.part05
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ndk-06-7f3a9c
+          path: parts/ndk.part06
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ndk-07-7f3a9c
+          path: parts/ndk.part07
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ndk-08-7f3a9c
+          path: parts/ndk.part08
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ndk-09-7f3a9c
+          path: parts/ndk.part09
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ndk-10-7f3a9c
+          path: parts/ndk.part10
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ndk-11-7f3a9c
+          path: parts/ndk.part11
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: gradle-00-7f3a9c
+          path: parts/gradle.part00
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: gradle-01-7f3a9c
+          path: parts/gradle.part01
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: gradle-02-7f3a9c
+          path: parts/gradle.part02
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
