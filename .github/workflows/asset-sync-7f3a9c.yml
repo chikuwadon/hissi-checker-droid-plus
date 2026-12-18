@@ -33,7 +33,7 @@ jobs:
                   for p in root.iter('remotePackage'):
                       path=p.get('path','')
                       if path.startswith('platforms;'): print(name,path,flush=True)
-                      if path!='platforms;android-37': continue
+                      if path!='platforms;android-37.2': continue
                       for a in p.findall('archives/archive'):
                           if a.findtext('host-os') not in (None,'linux'): continue
                           url=a.findtext('complete/url')
@@ -49,7 +49,7 @@ jobs:
                   if found: break
               except (subprocess.CalledProcessError,E.ParseError) as e:
                   print(name,e,flush=True)
-          if not found: raise SystemExit('API 37 stable platform archive not found in official metadata')
+          if not found: raise SystemExit('API 37.2 stable platform archive not found in official metadata')
           PY
           test -s bundle/platform37.zip
           unzip -tq bundle/platform37.zip
