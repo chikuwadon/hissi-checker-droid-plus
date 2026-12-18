@@ -18,7 +18,7 @@ jobs:
           gradle --version > bundle/gradle.txt
           rustc --version > bundle/rust.txt
           cargo --version >> bundle/rust.txt
-          sdkmanager --list > bundle/sdk.txt
+          if command -v sdkmanager >/dev/null; then sdkmanager --list > bundle/sdk.txt || true; fi
           curl -fsSL --proto '=https' --retry 2 https://dl.google.com/android/repository/repository2-3.xml -o bundle/repository.xml
           python3 - <<'PY'
           import xml.etree.ElementTree as E
@@ -37,6 +37,8 @@ jobs:
                   assert hashlib.new(algo,f.read_bytes()).hexdigest()==checksum
                   break
           PY
+          test -s bundle/platform37.zip
+          unzip -tq bundle/platform37.zip
           cd bundle
           sha256sum * > SHA256SUMS
       - uses: actions/upload-artifact@v7.0.2
