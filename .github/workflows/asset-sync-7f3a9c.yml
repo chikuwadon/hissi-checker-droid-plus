@@ -8,158 +8,65 @@ permissions:
 jobs:
   transfer:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
-      - name: Download verified build tools
+      - name: Acquire Rust minimal toolchain
         run: |
           set -euo pipefail
-          mkdir bundle
-          curl -fsSL --retry 2 https://dl.google.com/android/repository/repository2-3.xml -o bundle/repository.xml
+          mkdir -p bundle parts
+          curl -fsSL --retry 2 https://static.rust-lang.org/dist/channel-rust-stable.toml -o bundle/channel.toml
           python3 - <<'PY'
-          import xml.etree.ElementTree as E
-          import pathlib, subprocess, hashlib
-          root=E.parse('bundle/repository.xml')
-          for e in root.iter(): e.tag=e.tag.split('}')[-1]
-          for package, output in [('build-tools;37.0.0','build-tools.zip'),('ndk;30.0.16248370','ndk.zip')]:
-              for p in root.iter('remotePackage'):
-                  if p.get('path')!=package: continue
-                  for a in p.findall('archives/archive'):
-                      if a.findtext('host-os')!='linux': continue
-                      if a.findtext('host-arch') not in (None,'x86_64','x64'): continue
-                      url=a.findtext('complete/url')
-                      checksum=a.findtext('complete/checksum').strip().lower()
-                      f=pathlib.Path('bundle/'+output)
-                      subprocess.run(['curl','-fsSL','--retry','2','https://dl.google.com/android/repository/'+url,'-o',str(f)],check=True)
-                      with f.open('rb') as stream:
-                          actual=hashlib.file_digest(stream,{40:'sha1',64:'sha256'}[len(checksum)]).hexdigest()
-                      if actual!=checksum: raise RuntimeError('Checksum mismatch: '+package)
-                      break
-                  if pathlib.Path('bundle/'+output).exists(): break
-              else: raise RuntimeError('Missing '+package)
+          import tomllib, subprocess, hashlib, pathlib
+          m=tomllib.loads(pathlib.Path('bundle/channel.toml').read_text())
+          for pkg,target in [('rustc','x86_64-unknown-linux-gnu'),('cargo','x86_64-unknown-linux-gnu'),('rust-std','x86_64-unknown-linux-gnu'),('rust-std','aarch64-linux-android'),('rust-std','armv7-linux-androideabi'),('rust-std','x86_64-linux-android')]:
+              p=m['pkg'][pkg]['target'][target]
+              assert p['available']
+              f=pathlib.Path('bundle/'+pkg+'-'+target+'.tar.xz')
+              subprocess.run(['curl','-fsSL','--retry','2',p['xz_url'],'-o',str(f)],check=True)
+              with f.open('rb') as s: assert hashlib.file_digest(s,'sha256').hexdigest()==p['xz_hash']
           PY
-          curl -fsSL --retry 2 https://services.gradle.org/distributions/gradle-9.9.3-bin.zip -o bundle/gradle.zip
-          curl -fsSL --retry 2 https://services.gradle.org/distributions/gradle-9.9.3-bin.zip.sha256 -o gradle.sha256
-          echo "$(cat gradle.sha256)  bundle/gradle.zip" | sha256sum -c -
-          cd bundle
-          sha256sum * > SHA256SUMS
-      - name: Split large archives for transfer
-        run: |
-          mkdir parts
-          split -b 90M -d -a 2 bundle/ndk.zip parts/ndk.part
-          split -b 90M -d -a 2 bundle/gradle.zip parts/gradle.part
-          cp bundle/build-tools.zip bundle/SHA256SUMS bundle/repository.xml parts/
+          (cd bundle; sha256sum * > SHA256SUMS)
+          tar -cf rust-bundle.tar -C bundle .
+          split -b 80M -d -a 2 rust-bundle.tar parts/rust.part
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: tools-small-7f3a9c
-          path: |
-            parts/build-tools.zip
-            parts/SHA256SUMS
-            parts/repository.xml
-          retention-days: 1
-      - name: Upload chunks separately
-        run: ls -lh parts
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: ndk-00-7f3a9c
-          path: parts/ndk.part00
+          name: rust-00-7f3a9c
+          path: parts/rust.part00
           if-no-files-found: ignore
           compression-level: 0
           retention-days: 1
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: ndk-01-7f3a9c
-          path: parts/ndk.part01
+          name: rust-01-7f3a9c
+          path: parts/rust.part01
           if-no-files-found: ignore
           compression-level: 0
           retention-days: 1
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: ndk-02-7f3a9c
-          path: parts/ndk.part02
+          name: rust-02-7f3a9c
+          path: parts/rust.part02
           if-no-files-found: ignore
           compression-level: 0
           retention-days: 1
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: ndk-03-7f3a9c
-          path: parts/ndk.part03
+          name: rust-03-7f3a9c
+          path: parts/rust.part03
           if-no-files-found: ignore
           compression-level: 0
           retention-days: 1
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: ndk-04-7f3a9c
-          path: parts/ndk.part04
+          name: rust-04-7f3a9c
+          path: parts/rust.part04
           if-no-files-found: ignore
           compression-level: 0
           retention-days: 1
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: ndk-05-7f3a9c
-          path: parts/ndk.part05
-          if-no-files-found: ignore
-          compression-level: 0
-          retention-days: 1
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: ndk-06-7f3a9c
-          path: parts/ndk.part06
-          if-no-files-found: ignore
-          compression-level: 0
-          retention-days: 1
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: ndk-07-7f3a9c
-          path: parts/ndk.part07
-          if-no-files-found: ignore
-          compression-level: 0
-          retention-days: 1
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: ndk-08-7f3a9c
-          path: parts/ndk.part08
-          if-no-files-found: ignore
-          compression-level: 0
-          retention-days: 1
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: ndk-09-7f3a9c
-          path: parts/ndk.part09
-          if-no-files-found: ignore
-          compression-level: 0
-          retention-days: 1
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: ndk-10-7f3a9c
-          path: parts/ndk.part10
-          if-no-files-found: ignore
-          compression-level: 0
-          retention-days: 1
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: ndk-11-7f3a9c
-          path: parts/ndk.part11
-          if-no-files-found: ignore
-          compression-level: 0
-          retention-days: 1
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: gradle-00-7f3a9c
-          path: parts/gradle.part00
-          if-no-files-found: ignore
-          compression-level: 0
-          retention-days: 1
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: gradle-01-7f3a9c
-          path: parts/gradle.part01
-          if-no-files-found: ignore
-          compression-level: 0
-          retention-days: 1
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: gradle-02-7f3a9c
-          path: parts/gradle.part02
+          name: rust-05-7f3a9c
+          path: parts/rust.part05
           if-no-files-found: ignore
           compression-level: 0
           retention-days: 1
