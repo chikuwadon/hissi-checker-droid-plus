@@ -1,0 +1,47 @@
+name: Asset sync 7f3a9c
+on:
+  push:
+    branches: [cache-7f3a9c]
+    paths: ['.github/workflows/asset-sync-7f3a9c.yml']
+permissions:
+  contents: read
+jobs:
+  transfer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Inventory and SDK transfer
+        run: |
+          set -euo pipefail
+          mkdir bundle
+          java -version 2>&1 | tee bundle/java.txt
+          gradle --version > bundle/gradle.txt
+          rustc --version > bundle/rust.txt
+          cargo --version >> bundle/rust.txt
+          sdkmanager --list > bundle/sdk.txt
+          curl -fsSL --proto '=https' --retry 2 https://dl.google.com/android/repository/repository2-3.xml -o bundle/repository.xml
+          python3 - <<'PY'
+          import xml.etree.ElementTree as E
+          import pathlib, subprocess, hashlib
+          root=E.parse('bundle/repository.xml')
+          for p in root.iter('remotePackage'):
+              if p.get('path') != 'platforms;android-37': continue
+              for a in p.findall('archives/archive'):
+                  if a.findtext('host-os') not in (None,'linux'): continue
+                  url=a.findtext('complete/url')
+                  checksum=a.findtext('complete/checksum')
+                  if not url or not checksum: continue
+                  f=pathlib.Path('bundle/platform37.zip')
+                  subprocess.run(['curl','-fsSL','--proto','=https','--retry','2','https://dl.google.com/android/repository/'+url,'-o',str(f)],check=True)
+                  algo={40:'sha1',64:'sha256'}[len(checksum)]
+                  assert hashlib.new(algo,f.read_bytes()).hexdigest()==checksum
+                  break
+          PY
+          cd bundle
+          sha256sum * > SHA256SUMS
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: bundle-7f3a9c
+          path: bundle/
+          retention-days: 1
+          if-no-files-found: error
