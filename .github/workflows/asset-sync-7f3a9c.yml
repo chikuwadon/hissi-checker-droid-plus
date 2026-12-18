@@ -19,23 +19,37 @@ jobs:
           rustc --version > bundle/rust.txt
           cargo --version >> bundle/rust.txt
           if command -v sdkmanager >/dev/null; then sdkmanager --list > bundle/sdk.txt || true; fi
-          curl -fsSL --proto '=https' --retry 2 https://dl.google.com/android/repository/repository2-3.xml -o bundle/repository.xml
           python3 - <<'PY'
           import xml.etree.ElementTree as E
           import pathlib, subprocess, hashlib
-          root=E.parse('bundle/repository.xml')
-          for p in root.iter('remotePackage'):
-              if p.get('path') != 'platforms;android-37': continue
-              for a in p.findall('archives/archive'):
-                  if a.findtext('host-os') not in (None,'linux'): continue
-                  url=a.findtext('complete/url')
-                  checksum=a.findtext('complete/checksum')
-                  if not url or not checksum: continue
-                  f=pathlib.Path('bundle/platform37.zip')
-                  subprocess.run(['curl','-fsSL','--proto','=https','--retry','2','https://dl.google.com/android/repository/'+url,'-o',str(f)],check=True)
-                  algo={40:'sha1',64:'sha256'}[len(checksum)]
-                  assert hashlib.new(algo,f.read_bytes()).hexdigest()==checksum
-                  break
+          base='https://dl.google.com/android/repository/'
+          found=False
+          for name in ('repository2-3.xml','repository2-2.xml','repository2-1.xml'):
+              try:
+                  data=subprocess.check_output(['curl','-fsSL','--proto','=https','--retry','2',base+name])
+                  pathlib.Path('bundle/'+name).write_bytes(data)
+                  root=E.fromstring(data)
+                  for e in root.iter(): e.tag=e.tag.split('}')[-1]
+                  for p in root.iter('remotePackage'):
+                      path=p.get('path','')
+                      if path.startswith('platforms;'): print(name,path,flush=True)
+                      if path!='platforms;android-37': continue
+                      for a in p.findall('archives/archive'):
+                          if a.findtext('host-os') not in (None,'linux'): continue
+                          url=a.findtext('complete/url')
+                          checksum=a.findtext('complete/checksum')
+                          if not url or not checksum: continue
+                          f=pathlib.Path('bundle/platform37.zip')
+                          subprocess.run(['curl','-fsSL','--proto','=https','--retry','2',base+url,'-o',str(f)],check=True)
+                          algo={40:'sha1',64:'sha256'}[len(checksum.strip())]
+                          if hashlib.new(algo,f.read_bytes()).hexdigest()!=checksum.strip().lower(): raise RuntimeError('Publisher checksum mismatch')
+                          found=True
+                          break
+                      if found: break
+                  if found: break
+              except (subprocess.CalledProcessError,E.ParseError) as e:
+                  print(name,e,flush=True)
+          if not found: raise SystemExit('API 37 stable platform archive not found in official metadata')
           PY
           test -s bundle/platform37.zip
           unzip -tq bundle/platform37.zip
