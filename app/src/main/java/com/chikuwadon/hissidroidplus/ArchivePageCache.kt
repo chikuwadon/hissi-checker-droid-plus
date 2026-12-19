@@ -19,11 +19,19 @@ class ArchivePageCache @JvmOverloads constructor(private val capacity: Int = 24)
     fun rememberPosition(provider: ArchiveProvider, query: ArchiveQuery, page: Int, index: Int, offset: Int) {
         val key = Key(provider, query, page)
         val cached = pages[key] ?: return
-        pages[key] = cached.copy(position = Position(index.coerceAtLeast(0), offset))
+        val row = index.coerceAtLeast(0)
+        if (cached.position.index == row && cached.position.offset == offset) return
+        pages[key] = cached.copy(position = Position(row, offset))
     }
 
     fun clear() = pages.clear()
-    fun clearKyodemo() { pages.keys.removeAll { it.provider in setOf(
-        ArchiveProvider.FIVECH_KYODEMO, ArchiveProvider.EDGE_KYODEMO, ArchiveProvider.OTHER_KYODEMO) } }
+    fun clearKyodemo() {
+        pages.keys.removeAll {
+            when (it.provider) {
+                ArchiveProvider.FIVECH_KYODEMO, ArchiveProvider.EDGE_KYODEMO, ArchiveProvider.OTHER_KYODEMO -> true
+                ArchiveProvider.EDGE_ARCHIVE, ArchiveProvider.FIVECH_NUKO -> false
+            }
+        }
+    }
     fun size(): Int = pages.size
 }

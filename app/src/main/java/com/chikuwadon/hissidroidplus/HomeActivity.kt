@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -169,6 +168,18 @@ class HomeActivity : CheckerActivity() {
                 toast(bad.message ?: "検索条件が不正です", Toast.LENGTH_LONG)
             }
         }
+        fun bindSearch(field: EditText, actionView: View) {
+            field.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            field.setOnEditorActionListener { _, action, _ ->
+                if (action != android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) false
+                else {
+                    if (actionView.isEnabled) actionView.performClick()
+                    true
+                }
+            }
+        }
+        bindSearch(id, findViewById(R.id.search))
+        bindSearch(edgeId, findViewById(R.id.edge_search))
         edgeId.setText(prefs.getString("edge_last_id", ""))
         dateSummary.setOnClickListener {
             CalendarDialog.show(this, LocalDate.of(selected.get(Calendar.YEAR),
@@ -624,20 +635,10 @@ class HomeActivity : CheckerActivity() {
         back: (() -> Unit)?, refresh: Boolean = false, search: (() -> Unit)? = null
     ) {
         if (isFinishing || isDestroyed) return
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                setColor(getColor(R.color.panel))
-                cornerRadius = dp(16).toFloat()
-                setStroke(dp(1), getColor(R.color.border))
-            }
-        }
+        val panel = ThemedMenu.formPanel(this).apply { setPadding(0, 0, 0, 0) }
         val titleRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         panel.addView(titleRow)
-        val heading = TextView(this).apply {
-            text = title
-            textSize = 17f
-            setTextColor(getColor(R.color.text_primary))
+        val heading = ThemedMenu.formTitle(this, title).apply {
             setPadding(dp(18), dp(17), 0, dp(11))
         }
         titleRow.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
@@ -692,7 +693,7 @@ class HomeActivity : CheckerActivity() {
             window?.apply {
                 setBackgroundDrawableResource(android.R.color.transparent)
                 setGravity(Gravity.CENTER)
-                setLayout(resources.displayMetrics.widthPixels - dp(34),
+                setLayout(min(resources.displayMetrics.widthPixels - dp(34), dp(540)),
                     min((resources.displayMetrics.heightPixels * 0.77f).toInt(), dp(700)))
             }
             show()

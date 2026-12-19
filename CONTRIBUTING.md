@@ -4,11 +4,11 @@ Pull RequestsやIssueでの改善提案を歓迎します。
 
 ## 開発環境
 
-- Android SDK Platform 37.0 / Build Tools 36.0.0（compileSdk 37、targetSdk 36）
+- Android SDK Platform 37.0 / Build Tools 36.0.0（compileSdk 37、targetSdk 37）
 - JDK 17
-- Gradle 9.9.2
+- Gradle 9.9.3
 - Android Gradle Plugin 9.5.1 (組み込みKotlin対応)
-- アプリ本体のソースコードはKotlinへ移行済みです（単体テストの一部はJava）。
+- アプリ本体・単体テストはKotlinである。UIの設計基準は [UI設計](docs/UI.md) を参照。
 
 `gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`
 

@@ -88,9 +88,9 @@ object SearchHistory {
         }
     }
 
-    private fun legacy(context: Context, key: String): MutableList<Entry> {
+    private fun legacy(preferences: android.content.SharedPreferences, key: String): MutableList<Entry> {
         val out = ArrayList<Entry>()
-        val source = context.getSharedPreferences(STORE, Context.MODE_PRIVATE).getString(key, "[]")
+        val source = preferences.getString(key, "[]")
         try {
             val json = JSONArray(source)
             for (i in 0 until json.length()) {
@@ -120,12 +120,13 @@ object SearchHistory {
     }
 
     /** SQLiteOpenHelper wraps onCreate in a transaction: preserve legacy data until import succeeds. */
-    private class Store(private val app: Context) : SQLiteOpenHelper(app, "search_history.db", null, 1) {
+    private class Store(app: Context) : SQLiteOpenHelper(app, "search_history.db", null, 1) {
+        private val migrationSource = app.getSharedPreferences(STORE, Context.MODE_PRIVATE)
         override fun onCreate(db: SQLiteDatabase) {
             for ((table, key) in listOf("recent" to RECENT, "favorites" to FAVORITES)) {
                 db.execSQL("CREATE TABLE $table (url TEXT PRIMARY KEY NOT NULL, site TEXT NOT NULL, board TEXT NOT NULL, day TEXT NOT NULL, user_id TEXT NOT NULL, viewed_at INTEGER NOT NULL, posts INTEGER NOT NULL)")
                 db.execSQL("CREATE INDEX ${table}_viewed ON $table(viewed_at DESC)")
-                for (entry in legacy(app, key)) {
+                for (entry in legacy(migrationSource, key)) {
                     check(db.insertWithOnConflict(table, null, values(entry), SQLiteDatabase.CONFLICT_REPLACE) != -1L)
                 }
             }

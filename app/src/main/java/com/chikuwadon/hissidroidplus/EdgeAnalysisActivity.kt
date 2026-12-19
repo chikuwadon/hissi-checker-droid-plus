@@ -88,21 +88,25 @@ class EdgeAnalysisActivity : CheckerActivity() {
         applyContentInsets(root)
         val toolbar = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), 0, dp(10), 0)
+            setPadding(dp(2), 0, dp(10), 0)
         }
         root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(48)))
         val back = makeText("‹", 32, getColor(R.color.text_primary)).apply {
             gravity = Gravity.CENTER
         }
-        toolbar.addView(back, LinearLayout.LayoutParams(dp(42), -1))
+        back.contentDescription = "戻る"
+        TouchFeedback.foreground(back, 24)
+        toolbar.addView(back, LinearLayout.LayoutParams(dp(48), -1))
         back.setOnClickListener { finish() }
         toolbar.addView(
-            makeText("書き込み分析", 17, getColor(R.color.text_primary)),
+            AppBar.title(this, "書き込み分析", false),
             LinearLayout.LayoutParams(0, -1, 1f)
         )
         val open = makeText("サイトで開く", 12, getColor(R.color.accent)).apply {
             gravity = Gravity.CENTER
         }
+        open.setPadding(dp(8), 0, dp(8), 0)
+        TouchFeedback.foreground(open, 14)
         toolbar.addView(open, LinearLayout.LayoutParams(-2, -1))
         open.setOnClickListener { openBrowser() }
 
@@ -111,20 +115,20 @@ class EdgeAnalysisActivity : CheckerActivity() {
         notice.setPadding(dp(16), dp(10), dp(16), dp(10))
         root.addView(notice, LinearLayout.LayoutParams(-1, -2))
 
-        runButton = makeText("分析を開始", 14, getColor(R.color.text_primary)).apply {
+        runButton = makeText("分析を開始", 14, getColor(R.color.accent)).apply {
             gravity = Gravity.CENTER
-            minHeight = dp(44)
+            minHeight = dp(48)
             visibility = View.GONE
             setPadding(dp(12), 0, dp(12), 0)
             val shape = GradientDrawable().apply {
                 setColor(getColor(R.color.button_surface))
-                cornerRadius = dp(9).toFloat()
+                cornerRadius = dp(16).toFloat()
             }
             background = RippleDrawable(
                 ColorStateList.valueOf(getColor(R.color.panel_pressed)), shape, null
             )
         }
-        val buttonParams = LinearLayout.LayoutParams(-1, dp(44)).apply {
+        val buttonParams = LinearLayout.LayoutParams(-1, -2).apply {
             setMargins(dp(16), dp(6), dp(16), dp(6))
         }
         root.addView(runButton, buttonParams)
@@ -291,7 +295,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
             setPadding(dp(13), dp(11), dp(13), dp(13))
             background = GradientDrawable().apply {
                 setColor(getColor(R.color.panel))
-                cornerRadius = dp(11).toFloat()
+                cornerRadius = dp(20).toFloat()
                 setStroke(dp(1), getColor(R.color.divider))
             }
         }
@@ -300,6 +304,8 @@ class EdgeAnalysisActivity : CheckerActivity() {
         }
         entries.addView(panel, params)
         val heading = makeText(section.title, 15, getColor(R.color.accent))
+        heading.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        androidx.core.view.ViewCompat.setAccessibilityHeading(heading, true)
         heading.setPadding(0, 0, 0, dp(10))
         panel.addView(heading)
         val body = section.body.trim()
@@ -326,7 +332,10 @@ class EdgeAnalysisActivity : CheckerActivity() {
             val label = makeText(name, 13, getColor(R.color.text_primary))
             line.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
             line.addView(makeText(value + if (isPercent) "%" else "",
-                13, getColor(R.color.accent)))
+                13, getColor(R.color.accent)).apply {
+                fontFeatureSettings = "tnum"
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            })
             if (isPercent) {
                 val count = min(100, value.toInt())
                 val track = LinearLayout(this).apply {
@@ -336,7 +345,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
                     }
                     weightSum = 100f
                 }
-                val barParams = LinearLayout.LayoutParams(-1, dp(5)).apply {
+                val barParams = LinearLayout.LayoutParams(-1, dp(6)).apply {
                     setMargins(0, dp(5), 0, 0)
                 }
                 row.addView(track, barParams)
