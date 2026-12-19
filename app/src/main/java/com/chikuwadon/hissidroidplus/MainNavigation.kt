@@ -127,7 +127,7 @@ object MainNavigation {
     fun refresh(a: Activity) {
         val bar = a.window.decorView.findViewWithTag<LinearLayout>(BAR_TAG)
         if (bar != null) {
-            Destination.values().forEachIndexed { index, destination ->
+            Destination.entries.forEachIndexed { index, destination ->
                 bar.getChildAt(index)?.visibility = if (isVisible(a, destination)) View.VISIBLE else View.GONE
             }
         }
@@ -146,10 +146,18 @@ object MainNavigation {
     fun setSelected(a: Activity, selected: Destination) {
         if (selected != Destination.ARCHIVE) setArchiveImeVisible(a, false)
         val bar = a.window.decorView.findViewWithTag<LinearLayout>(BAR_TAG) ?: return
-        Destination.values().forEachIndexed { index, destination ->
+        Destination.entries.forEachIndexed { index, destination ->
             val item = bar.getChildAt(index) as? TextView ?: return@forEachIndexed
             val active = destination == selected
+            if (item.isSelected == active) return@forEachIndexed
             item.isSelected = active
+            if (active && item.isLaidOut && AppSettings.tabAnimations(a) &&
+                android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                item.animate().cancel()
+                item.scaleX = 0.94f
+                item.scaleY = 0.94f
+                item.animate().scaleX(1f).scaleY(1f).setDuration(150L).start()
+            }
             val color = a.getColor(if (active) R.color.accent else R.color.text_secondary)
             item.setTextColor(color)
             val symbol = NavIcon(destination, color)
@@ -165,13 +173,15 @@ object MainNavigation {
     fun attach(a: Activity, root: LinearLayout, selected: Destination) {
         val divider = View(a).apply {
             tag = DIVIDER_TAG
-            setBackgroundColor(a.getColor(R.color.divider))
+            setBackgroundColor(a.getColor(R.color.surface))
         }
         root.addView(divider, LinearLayout.LayoutParams(-1, dp(a, 1)))
         val bar = LinearLayout(a).apply {
             tag = BAR_TAG
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(a.getColor(R.color.panel))
+            setBackgroundResource(R.drawable.section_background)
+            setPadding(dp(a, 4), dp(a, 4), dp(a, 4), dp(a, 4))
+            elevation = dp(a, 2).toFloat()
             gravity = Gravity.CENTER_VERTICAL
         }
         for (destination in Destination.values()) {
@@ -180,6 +190,10 @@ object MainNavigation {
             val item = TextView(a).apply {
                 text = destination.label
                 textSize = 11f
+                setAutoSizeTextTypeUniformWithConfiguration(9, 11, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setBackgroundResource(R.drawable.nav_background)
+                isFocusable = true
                 gravity = Gravity.CENTER
                 setTextColor(color)
                 isSingleLine = true
@@ -192,12 +206,14 @@ object MainNavigation {
                 symbol.setBounds(0, 0, dp(a, 24), dp(a, 24))
                 setCompoundDrawables(null, symbol, null, null)
                 compoundDrawablePadding = dp(a, 3)
-                TouchFeedback.foreground(this, 10)
+                TouchFeedback.foreground(this, 14)
                 setOnClickListener { if (!isSelected) navigate(a, destination) }
             }
             bar.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
         }
-        root.addView(bar, LinearLayout.LayoutParams(-1, dp(a, 60)))
+        root.addView(bar, LinearLayout.LayoutParams(-1, dp(a, 62)).apply {
+            setMargins(dp(a, 6), dp(a, 3), dp(a, 6), dp(a, 5))
+        })
         refresh(a)
     }
 

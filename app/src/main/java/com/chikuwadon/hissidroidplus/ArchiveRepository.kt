@@ -187,12 +187,14 @@ object ArchiveRepository {
 
     @JvmStatic
     fun parse(html: String, page: Int): ArchivePage {
+        HttpResponseReader.checkInterrupted()
         val doc = Jsoup.parse(html, ArchiveProvider.EDGE_ARCHIVE.url)
         val total = count.find(doc.text())?.groupValues?.get(1)?.replace(",", "")?.toLongOrNull()
             ?: throw IOException("検索結果の形式を確認できませんでした")
         val threads = LinkedHashMap<String, ArchiveThread>()
         var hasNext = false
         for (anchor in doc.select("a[href]")) {
+            HttpResponseReader.checkInterrupted()
             val uri = try { URI.create(anchor.absUrl("href")) } catch (_: IllegalArgumentException) { continue }
             if (uri.rawUserInfo != null || uri.port != -1) continue
             if (uri.host.equals("eddiarchive3rd.boy.jp", true) && uri.scheme == "https" && uri.path == "/") {

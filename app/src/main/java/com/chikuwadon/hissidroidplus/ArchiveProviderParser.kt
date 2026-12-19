@@ -48,6 +48,7 @@ object ArchiveProviderParser {
     }
 
     private fun parseKyodemo(html: String, page: Int, code: String, name: String, other: Boolean = false): ArchivePage {
+        HttpResponseReader.checkInterrupted()
         val doc = Jsoup.parse(html, "https://www.kyodemo.net/sdemo/")
         // The normal count header is sufficient on most pages. Only clone the
         // document for the fallback that must exclude untrusted thread titles.
@@ -68,6 +69,7 @@ object ArchiveProviderParser {
         if (!other && total == null) throw IOException("Kyodemoの検索結果件数を確認できませんでした")
         val rows = LinkedHashMap<String, ArchiveThread>()
         for (anchor in doc.select("article.panel-block a[href]")) {
+            HttpResponseReader.checkInterrupted()
             val uri = safeUri(anchor.absUrl("href"), "www.kyodemo.net") ?: continue
             val path = (if (other) otherThreadPath else kyodemoPath).matchEntire(uri.path.orEmpty()) ?: continue
             if (uri.rawQuery != null || path.groupValues[1] != code) continue
@@ -133,6 +135,7 @@ object ArchiveProviderParser {
     @JvmStatic
     @JvmOverloads
     fun nuko(html: String, page: Int, boardCode: String = ""): ArchivePage {
+        HttpResponseReader.checkInterrupted()
         val doc = Jsoup.parse(html, "https://n2ch.net/q/-/")
         val plain = normalizedNukoText(doc.text())
         val total = nukoCount.find(plain)?.groupValues?.get(1)?.replace(",", "")?.toLongOrNull()
@@ -146,6 +149,7 @@ object ArchiveProviderParser {
         }
         val rows = LinkedHashMap<String, ArchiveThread>()
         for (anchor in doc.select("a[href]")) {
+            HttpResponseReader.checkInterrupted()
             val uri = safeUri(anchor.absUrl("href"), "n2ch.net") ?: continue
             val path = nukoPath.matchEntire(uri.path.orEmpty()) ?: continue
             if (boardCode.isNotEmpty() && path.groupValues[1] != boardCode) continue

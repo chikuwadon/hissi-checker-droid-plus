@@ -77,6 +77,9 @@ class HissiAdapter {
     }
 
     companion object {
+        private val HEADER_SEPARATOR = Regex("^(?:[:：]|\\uFFFD[Ff])\\s*")
+        private val AUTHOR_SUFFIX = Regex("\\s+[（(][^）)]*[）)]\\s*$")
+        private val BROKEN_SEPARATOR = Regex("\\uFFFD[Ff](?=20\\d{2}[/.-])")
         private val LINE_SEPARATOR = Regex("\\n (?=[^\\s\\u3000])")
         private val SJIS = Charset.forName("Shift_JIS")
         private val POST = Pattern.compile(
@@ -124,6 +127,7 @@ class HissiAdapter {
         fun parse(html: String?, base: String): CheckerResult {
             val result = CheckerResult()
             if (html.isNullOrEmpty()) return result
+            HttpResponseReader.checkInterrupted()
             val doc = Jsoup.parse(html, base)
             val flat = doc.text().replace(Regex("\\s+"), " ")
             val placement = RANK.matcher(flat)
@@ -176,10 +180,14 @@ class HissiAdapter {
             }
             val section = if (postsStart < 0) html else html.substring(postsStart)
             val seen = HashSet<String>()
-            parseDomPosts(section, base, result, seen)
+            HttpResponseReader.checkInterrupted()
+            val structure = if (postsStart < 0 && !html.contains("<base", ignoreCase = true))
+                doc.body() else Jsoup.parseBodyFragment(section, base).body()
+            parseDomPosts(structure, result, seen)
             if (result.posts.isEmpty()) {
                 val matcher = POST.matcher(section)
                 while (matcher.find()) {
+                    HttpResponseReader.checkInterrupted()
                     val anchor = Jsoup.parseBodyFragment(
                         "<a href=\"" + matcher.group(1) + "\">open</a>", base
                     ).selectFirst("a") ?: continue
@@ -203,7 +211,6 @@ class HissiAdapter {
             }
             PostIndex.collectNames(result)
             if (result.posts.isEmpty()) {
-                val structure = Jsoup.parseBodyFragment(section, base)
                 result.diagnostic = "HTML構造: 見出し=" + (postsStart >= 0) +
                     ", dl=" + structure.select("dl").size +
                     ", dt=" + structure.select("dt").size +
@@ -214,10 +221,10 @@ class HissiAdapter {
         }
 
         private fun parseDomPosts(
-            html: String, base: String, result: CheckerResult, seen: MutableSet<String>
+            doc: org.jsoup.nodes.Element, result: CheckerResult, seen: MutableSet<String>
         ) {
-            val doc = Jsoup.parseBodyFragment(html, base)
             for (dd in doc.select("dd")) {
+                HttpResponseReader.checkInterrupted()
                 val dt = dd.previousElementSibling() ?: continue
                 if (dt.normalName() != "dt") continue
                 val link = dt.select("a[href]").firstOrNull {
@@ -233,17 +240,16 @@ class HissiAdapter {
                 val displayedNumber = LEADING_NUMBER.matcher(raw)
                 if (!displayedNumber.find() || number != displayedNumber.group(1)) continue
                 var tail = raw.substring(displayedNumber.end()).trim()
-                tail = tail.replaceFirst(Regex("^(?:[:：]|\\uFFFD[Ff])\\s*"), "")
-                if (!DATE_IN_HEADER.matcher(tail).find()) continue
-                var author = tail
-                val date = DATE_IN_HEADER.matcher(author)
-                if (date.find()) author = author.substring(0, date.start())
+                tail = tail.replaceFirst(HEADER_SEPARATOR, "")
+                val date = DATE_IN_HEADER.matcher(tail)
+                if (!date.find()) continue
+                var author = tail.substring(0, date.start())
                 val mail = MAIL_IN_HEADER.matcher(author)
                 if (mail.find()) author = author.substring(0, mail.start())
-                author = author.replaceFirst(Regex("\\s+[（(][^）)]*[）)]\\s*$"), "").trim()
+                author = author.replaceFirst(AUTHOR_SUFFIX, "").trim()
                 author = PostIndex.cleanAuthor(author)
                 val meta = PostFormatter.normalizedInfo(number + " " + tail)
-                    .replace(Regex("\\uFFFD[Ff](?=20\\d{2}[/.-])"), " ")
+                    .replace(BROKEN_SEPARATOR, " ")
                 val title = link.text().trim()
                 val body = normalizeBody(dd.wholeText())
                 if (seen.add(href + "|" + number)) {

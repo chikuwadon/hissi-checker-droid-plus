@@ -35,16 +35,22 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
     fun resume() { refreshKyodemo?.invoke() }
     fun populate(body: LinearLayout) = with(host) {
         caption(body, "外観")
-        row(body, "テーマ") {
-            val values = arrayOf(AppSettings.THEME_DARK, AppSettings.THEME_LIGHT, AppSettings.THEME_SYSTEM)
-            val labels = arrayOf("ダーク", "ライト", "端末の設定に合わせる")
-            val current = AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)
-            ThemedMenu.choose(this, "テーマ", labels, values.indexOf(current)) {
-                AppSettings.prefs(this).edit().putString(AppSettings.THEME, values[it]).apply()
-                recreate()
+        val themes = arrayOf(AppSettings.THEME_DARK, AppSettings.THEME_LIGHT, AppSettings.THEME_SYSTEM)
+        val themeLabels = arrayOf("ダーク", "ライト", "端末の設定に合わせる")
+        val currentTheme = themes.indexOf(AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)).coerceAtLeast(0)
+        row(body, "テーマ：" + themeLabels[currentTheme]) {
+            ThemedMenu.choose(this, "テーマ", themeLabels, currentTheme) {
+                if (it != currentTheme) {
+                    AppSettings.prefs(this).edit().putString(AppSettings.THEME, themes[it]).apply()
+                    recreate()
+                }
             }
         }
         caption(body, "操作")
+        val toggleTint = android.content.res.ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(getColor(R.color.accent), getColor(R.color.text_secondary))
+        )
         val animationLabel = "タブ切替アニメーション"
         val animationRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -62,7 +68,7 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         val checkbox = CheckBox(this).apply {
-            buttonTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.accent))
+            buttonTintList = toggleTint
             isChecked = AppSettings.tabAnimations(host)
             minimumWidth = 0
             minimumHeight = 0
@@ -99,11 +105,12 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
         }
         val retainLabel = TextView(this).apply {
             text = "アプリ終了後も検索結果を保持"
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             textSize = 15f
             setTextColor(getColor(R.color.text_primary))
         }
         val retain = CheckBox(this).apply {
-            buttonTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.accent))
+            buttonTintList = toggleTint
             isChecked = AppSettings.keepSearchResults(host)
             minimumWidth = 0
             minimumHeight = 0
@@ -192,7 +199,7 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
             val navCheck = CheckBox(this).apply {
-                buttonTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.accent))
+                buttonTintList = toggleTint
                 isChecked = MainNavigation.isVisible(host, destination)
                 minimumWidth = 0
                 minimumHeight = 0
@@ -244,16 +251,15 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
         var pendingLimit = currentLimit
         var saving = false
         val limitLabel = TextView(this).apply {
-            textSize = 15f
+            textSize = 14f
             setTextColor(getColor(R.color.text_primary))
-            setPadding(dp(12), dp(8), dp(12), 0)
+            setPadding(dp(12), 0, 0, 0)
+            fontFeatureSettings = "tnum"
         }
         val limitRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(8), dp(12), 0)
         }
-        limitLabel.setPadding(dp(12), 0, 0, 0)
-        limitLabel.textSize = 14f
         limitRow.addView(limitLabel, LinearLayout.LayoutParams(0, -2, 1f))
         val currentLabel = TextView(this).apply {
             textSize = 12f
@@ -272,15 +278,12 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
         }
         body.addView(slider, LinearLayout.LayoutParams(-1, dp(48)))
         val applyLimit = ThemedMenu.formButton(this, "保存件数を適用").apply {
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(9).toFloat()
-                setColor(getColor(R.color.accent))
-            }
-            val night = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
-            setTextColor(if (night == android.content.res.Configuration.UI_MODE_NIGHT_YES)
-                getColor(R.color.surface) else android.graphics.Color.WHITE)
+            foreground = null
+            setBackgroundResource(R.drawable.action_background)
+            setTextColor(getColor(R.color.on_accent))
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         }
-        body.addView(applyLimit, LinearLayout.LayoutParams(-1, dp(44)).apply {
+        body.addView(applyLimit, LinearLayout.LayoutParams(-1, dp(48)).apply {
             setMargins(dp(12), dp(6), dp(12), dp(12))
         })
         fun updateLimitUi() {

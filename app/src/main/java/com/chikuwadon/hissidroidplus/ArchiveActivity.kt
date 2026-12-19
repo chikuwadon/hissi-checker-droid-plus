@@ -222,8 +222,13 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
             TouchFeedback.foreground(this, 8)
             setOnClickListener { showKeywordHistory() }
         }
-        line.addView(searchHistoryButton, LinearLayout.LayoutParams(dp(44), dp(44)))
-        search = archiveButton("検索")
+        line.addView(searchHistoryButton, LinearLayout.LayoutParams(dp(48), dp(48)))
+        search = archiveButton("検索").apply {
+            foreground = null
+            setBackgroundResource(R.drawable.action_background)
+            setTextColor(host.getColor(R.color.on_accent))
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        }
         line.addView(search, LinearLayout.LayoutParams(dp(72), dp(44)).apply { marginStart = dp(6) })
         search.setOnClickListener { startSearch() }
         val links = LinearLayout(host)
@@ -267,6 +272,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         }
         message = TextView(host).apply {
             textSize = 13f
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             setTextColor(host.getColor(R.color.text_secondary))
             setPadding(dp(12), dp(6), dp(12), dp(6))
         }
@@ -1468,14 +1474,23 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         override fun getView(position: Int, convert: View?, parent: ViewGroup): View {
             val row = (convert as? LinearLayout) ?: LinearLayout(host).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(TextView(host).apply { setTextColor(host.getColor(R.color.text_primary)) },
+                gravity = Gravity.CENTER_VERTICAL
+                addView(TextView(host).apply {
+                    setTextColor(host.getColor(R.color.text_primary))
+                    typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                    setLineSpacing(0f, 1.08f)
+                },
                     LinearLayout.LayoutParams(-1, -2))
-                addView(TextView(host).apply { setTextColor(host.getColor(R.color.text_secondary)) },
+                addView(TextView(host).apply {
+                    setTextColor(host.getColor(R.color.text_secondary))
+                    setPadding(0, dp(2), 0, 0)
+                    fontFeatureSettings = "tnum"
+                },
                     LinearLayout.LayoutParams(-1, -2))
             }
             val scale = fontPercent / 100f
             val padding = dp((8 * scale).toInt())
-            row.setPadding(dp(12), padding, dp(12), padding)
+            row.setPadding(dp(16), padding, dp(16), padding)
             row.minimumHeight = dp((58 * scale).toInt())
             val entry = getItem(position)
             (row.getChildAt(0) as TextView).apply {

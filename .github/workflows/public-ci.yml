@@ -84,39 +84,49 @@ jobs:
         run: |
           set -euo pipefail
           mv app/build/outputs/apk/release/app-release.apk \
-            app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.2.3.apk
+            app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.3.0-dev.1.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose \
-            app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.2.3.apk
-      - name: Verify official APK version and signing continuity
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && startsWith(github.event.head_commit.message, 'Release v1.2.3') }}
+            app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.3.0-dev.1.apk
+      - name: Verify QA version and signing continuity
+        if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon' }}
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          APK=app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.2.3.apk
+          APK=app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.3.0-dev.1.apk
           TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           BADGING="$("$TOOLS/aapt" dump badging "$APK")"
-          grep -F "package: name='com.chikuwadon.hissidroidplus' versionCode='135' versionName='1.2.3'" <<< "$BADGING"
+          grep -F "package: name='com.chikuwadon.hissidroidplus' versionCode='136' versionName='1.3.0-dev.1'" <<< "$BADGING"
           if grep -q '^application-debuggable' <<< "$BADGING"; then
             echo "Release APK must not be debuggable."
             exit 1
           fi
-          gh release download v1.2.2 --repo "$GITHUB_REPOSITORY" --pattern 'HissiCheckerDroidPlus-v1.2.2.apk' --dir "$RUNNER_TEMP/prior-release"
+          gh release download v1.2.3 --repo "$GITHUB_REPOSITORY" --pattern 'HissiCheckerDroidPlus-v1.2.3.apk' --dir "$RUNNER_TEMP/prior-release"
           signer() {
             "$TOOLS/apksigner" verify --print-certs "$1" | grep -F 'Signer #1 certificate SHA-256 digest:'
           }
           current_signer="$(signer "$APK")"
-          prior_signer="$(signer "$RUNNER_TEMP/prior-release/HissiCheckerDroidPlus-v1.2.2.apk")"
+          prior_signer="$(signer "$RUNNER_TEMP/prior-release/HissiCheckerDroidPlus-v1.2.3.apk")"
           test -n "$current_signer"
           test "$current_signer" = "$prior_signer"
           sha256sum "$APK"
+          echo "$current_signer"
+          python3 - "$APK" <<'PYAPK'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              names = apk.namelist()
+              assert apk.testzip() is None
+              assert {'classes.dex', 'AndroidManifest.xml', 'resources.arsc'} <= set(names)
+              assert not any(n.lower().endswith(('.keystore','.jks','.p12','.kt','.java','.env')) for n in names)
+              print("APK entries", len(names), "DEX", [n for n in names if n.endswith('.dex')], "native", [n for n in names if n.endswith('.so')])
+          PYAPK
       - name: Upload signed QA APK
         if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && startsWith(github.event.head_commit.message, 'Release v1.2.3')) }}
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: hissi-checker-droid-plus-v1.2.3-signed
-          path: app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.2.3.apk
+          name: hissi-checker-droid-plus-v1.3.0-dev.1-signed
+          path: app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.3.0-dev.1.apk
           if-no-files-found: error
           retention-days: 7
 

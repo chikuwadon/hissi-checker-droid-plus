@@ -472,6 +472,7 @@ class ResultActivity : CheckerActivity() {
             getString(R.string.result_thread_tab, threadRows.size)
         findViewById<TextView>(R.id.tab_names).text =
             getString(R.string.result_name_tab, result.names.size)
+        refreshTabLabels()
         updateStats()
     }
 
@@ -512,6 +513,7 @@ class ResultActivity : CheckerActivity() {
             result.reportedThreadCount else threadRows.size)
         if (result.referencedCount >= 0) label.append("  /  被参照 ")
             .append(result.referencedCount)
+        val statsText = label.toString()
         if (dated > 0) {
             val show = AppSettings.prefs(this).getBoolean("show_hourly_chart", true)
             chart.visibility = if (show) View.VISIBLE else View.GONE
@@ -520,6 +522,11 @@ class ResultActivity : CheckerActivity() {
             chart.visibility = View.GONE
         }
         summary.text = label.toString()
+        summary.isClickable = dated > 0
+        summary.contentDescription = if (dated > 0) {
+            statsText + if (chart.visibility == View.VISIBLE)
+                "、時間帯グラフを閉じる" else "、時間帯グラフを開く"
+        } else summary.text
     }
 
     private fun rememberTabPosition() {
@@ -584,6 +591,10 @@ class ResultActivity : CheckerActivity() {
         if (index !in 0..2 || index == tab || list.width <= 0 || list.height <= 0) {
             return false
         }
+        // Skip snapshots on oversized windows and when system motion is disabled.
+        if (!android.animation.ValueAnimator.areAnimatorsEnabled() ||
+            list.width.toLong() * list.height * 4 > minOf(16L shl 20, Runtime.getRuntime().maxMemory() / 16)
+        ) return false
         val bitmap = try {
             Bitmap.createBitmap(list.width, list.height, Bitmap.Config.ARGB_8888)
         } catch (_: OutOfMemoryError) {
@@ -624,7 +635,7 @@ class ResultActivity : CheckerActivity() {
                 else dx.coerceIn(0f, width)
             previewOverlay?.translationX = distance
             list.translationX = distance + if (target > from) width else -width
-        } else if (AppSettings.tabAnimations(this)) {
+        } else if (AppSettings.tabAnimations(this) && android.animation.ValueAnimator.areAnimatorsEnabled()) {
             // Gentle resistance at the first/last tab.
             val maxBounce = dp(36).toFloat()
             list.translationX = (dx * 0.16f).coerceIn(-maxBounce, maxBounce)
@@ -755,7 +766,7 @@ class ResultActivity : CheckerActivity() {
 
     private fun panelBackground(): GradientDrawable = GradientDrawable().apply {
         setColor(getColor(R.color.panel))
-        cornerRadius = dp(17).toFloat()
+        cornerRadius = dp(20).toFloat()
         setStroke(dp(1), getColor(R.color.divider))
     }
 
@@ -765,6 +776,7 @@ class ResultActivity : CheckerActivity() {
             textSize = size.toFloat()
             setTextColor(color)
             fontFeatureSettings = "kern"
+            if (size >= 17) typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
         }
 
     private fun dialogPanel(title: String): LinearLayout =
@@ -783,7 +795,7 @@ class ResultActivity : CheckerActivity() {
         dialogText(value, 14, getColor(R.color.accent)).apply {
             gravity = Gravity.CENTER
             minWidth = dp(76)
-            minHeight = dp(46)
+            minHeight = dp(48)
             TouchFeedback.foreground(this)
         }
 
@@ -1335,6 +1347,24 @@ class ResultActivity : CheckerActivity() {
         Toast.makeText(this, message, duration).show()
     }
 
+    /** One set of child references and click handlers per physical list row. */
+    private inner class RowBinding(view: LinearLayout) {
+        val title = view.findViewById<SelectableResultTextView>(R.id.item_title)
+        val subtitle = view.findViewById<SelectableResultTextView>(R.id.item_subtitle)
+        val body = view.findViewById<SelectableResultTextView>(R.id.item_body)
+        var index = -1
+        var page = -1
+
+        init {
+            val showActions = View.OnClickListener { showEntryAfterRipple(index) }
+            title.setOnClickListener(showActions)
+            subtitle.setOnClickListener(showActions)
+            body.setOnClickListener(showActions)
+            view.minimumHeight = dp(48)
+            view.gravity = Gravity.CENTER_VERTICAL
+        }
+    }
+
     private inner class RowAdapter : BaseAdapter() {
         override fun getCount(): Int = when (tab) {
             0 -> result.posts.size
@@ -1348,21 +1378,15 @@ class ResultActivity : CheckerActivity() {
         override fun getView(index: Int, convertView: View?, parent: ViewGroup): View {
             val view = convertView ?: LayoutInflater.from(this@ResultActivity)
                 .inflate(R.layout.item_row, parent, false)
-            val title = view.findViewById<SelectableResultTextView>(R.id.item_title)
-            val subtitle = view.findViewById<SelectableResultTextView>(R.id.item_subtitle)
-            val body = view.findViewById<SelectableResultTextView>(R.id.item_body)
-            // RippleResultRow owns the full-row feedback at dispatch level.
-            // Do not attach separate ripples to selectable child text views.
-            // Recycled rows can retain stale text-selection controllers.
-            val identity = tab * 1_000_000 + index
-            val reused = (view.tag as? Int) != identity
-            view.tag = identity
-            // Selectable text receives the original long-press; short taps
-            // continue to open the existing action menu.
-            val showActions = View.OnClickListener { showEntryAfterRipple(index) }
-            title.setOnClickListener(showActions)
-            subtitle.setOnClickListener(showActions)
-            body.setOnClickListener(showActions)
+            val row = (view.tag as? RowBinding) ?: RowBinding(view as LinearLayout).also { identity ->
+                view.tag = identity
+            }
+            val reused = row.index != index || row.page != tab
+            row.index = index
+            row.page = tab
+            val title = row.title
+            val subtitle = row.subtitle
+            val body = row.body
             when (tab) {
                 0 -> {
                     val post = result.posts[index]

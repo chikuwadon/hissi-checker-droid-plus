@@ -61,12 +61,10 @@ internal open class SectionContent(protected val host: Activity) {
             minHeight = dp(52)
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            TouchFeedback.foreground(this)
+            setBackgroundResource(R.drawable.sub_action_background)
             setOnClickListener { action() }
         }
-        body.addView(item, LinearLayout.LayoutParams(-1, -2))
-        body.addView(View(host).apply { setBackgroundColor(host.getColor(R.color.divider)) },
-            LinearLayout.LayoutParams(-1, dp(1)))
+        body.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(3) })
         return item
     }
 
@@ -74,6 +72,7 @@ internal open class SectionContent(protected val host: Activity) {
         body.addView(TextView(host).apply {
             text = label
             textSize = 13f
+            setLineSpacing(dp(2).toFloat(), 1f)
             setTextColor(host.getColor(R.color.text_secondary))
             setPadding(dp(12), dp(12), dp(12), dp(8))
         })

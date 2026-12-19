@@ -1,6 +1,5 @@
 package com.chikuwadon.hissidroidplus
 
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.InterruptedIOException
@@ -25,27 +24,33 @@ object HttpResponseReader {
     fun read(input: InputStream, limit: Int, expectedLength: Long): ByteArray {
         require(limit > 0)
         if (expectedLength > limit) throw IOException("HTMLが大きすぎます")
-        val initial = if (expectedLength > 0) expectedLength.coerceAtMost(64 * 1024L).toInt()
-            else minOf(8192, limit)
-        val output = ByteArrayOutputStream(initial)
-        val buffer = ByteArray(minOf(8192, limit))
+        checkInterrupted()
+        // Treat Content-Length as a hint. Never allocate a large body on headers alone.
+        var data = ByteArray(if (expectedLength > 0) expectedLength.coerceAtMost(65536L).toInt()
+            else minOf(8192, limit))
+        var used = 0
         while (true) {
             checkInterrupted()
-            val n = input.read(buffer)
-            checkInterrupted()
-            if (n < 0) break
-            if (n == 0) {
-                // Defensive progress for a nonconforming stream.
-                val single = input.read()
+            if (used < data.size) {
+                val n = input.read(data, used, minOf(8192, data.size - used))
                 checkInterrupted()
-                if (single < 0) break
-                if (output.size() >= limit) throw IOException("HTMLが大きすぎます")
-                output.write(single)
-            } else {
-                if (n > limit - output.size()) throw IOException("HTMLが大きすぎます")
-                output.write(buffer, 0, n)
+                if (n < 0) break
+                if (n > 0) {
+                    used += n
+                    continue
+                }
             }
+            // Probe before growing, including at the hard limit and on zero-byte reads.
+            val single = input.read()
+            checkInterrupted()
+            if (single < 0) break
+            if (used == limit) throw IOException("HTMLが大きすぎます")
+            if (used == data.size) {
+                val next = minOf(limit.toLong(), maxOf(8192L, used * 2L))
+                data = data.copyOf(next.toInt())
+            }
+            data[used++] = single.toByte()
         }
-        return output.toByteArray()
+        return if (used == data.size) data else data.copyOf(used)
     }
 }

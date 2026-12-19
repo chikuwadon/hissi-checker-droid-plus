@@ -20,7 +20,8 @@ object AppBar {
     fun title(a: Activity, label: String, padded: Boolean = true): TextView =
         TextView(a).apply {
             text = label
-            textSize = 20f
+            textSize = 21f
+            androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(a.getColor(R.color.text_primary))
             gravity = Gravity.CENTER_VERTICAL
@@ -31,7 +32,7 @@ object AppBar {
 
     fun action(a: Activity, icon: Icon, description: String): ImageButton =
         ImageButton(a).apply {
-            background = null
+            setBackgroundResource(R.drawable.nav_background)
             scaleType = android.widget.ImageView.ScaleType.CENTER
             setPadding(0, 0, 0, 0)
             contentDescription = description
@@ -40,6 +41,7 @@ object AppBar {
         }
 
     fun setIcon(a: Activity, view: ImageButton, icon: Icon, active: Boolean) {
+        view.isSelected = active
         val color = a.getColor(if (active) R.color.accent else R.color.text_secondary)
         val size = MainNavigation.dp(a, 24)
         val existing = view.drawable as? Symbol
