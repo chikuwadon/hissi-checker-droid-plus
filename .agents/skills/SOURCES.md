@@ -7,7 +7,7 @@ Every rule in this repo comes from one of the sources below, checked on 17 and 1
 - GPT-6.3 Astra guide (migration and prompting): https://developers.openai.com/api/docs/guides/latest-model/gpt-6.3-astra
 - Persistent reasoning: https://developers.openai.com/api/docs/guides/persistent-reasoning
 - Reasoning models: https://developers.openai.com/api/docs/guides/reasoning
-- Prompting current models ("For GPT-6.3 Astra, describe the result you need, how to verify it, and which decisions the model can make on its own."): https://developers.openai.com/api/docs/guides/prompt-engineering
+- Prompting current models ("For GPT-6.3 Astra, describe the result you need, how to verify it, and which decisions the model can make on its own.", now in `$astra-task-brief`): https://developers.openai.com/api/docs/guides/prompt-engineering
 - Model selection (examples for low, medium and extra high effort): https://learn.chatgpt.com/docs/model-selection
 - Long-running work (Persistent mode in the desktop app, more tokens, Resting): https://learn.chatgpt.com/docs/long-running-work
 - Config profiles (`--profile NAME` overlays `~/.codex/NAME.config.toml`; since 0.134.0 it no longer reads `[profiles.NAME]`): https://learn.chatgpt.com/docs/config-file/config-advanced
@@ -16,11 +16,11 @@ Every rule in this repo comes from one of the sources below, checked on 17 and 1
 - AGENTS.md in Codex: https://developers.openai.com/codex/guides/agents-md
 - Build skills ("Starting in 0.176.0, the default list includes only names and locations."): https://learn.chatgpt.com/docs/build-skills
 - Prompting Codex ("Start with GPT-6.2 Sol for everyday coding."): https://learn.chatgpt.com/docs/prompting
-- Subagents ("subagent workflows consume more tokens than comparable single-agent runs"): https://learn.chatgpt.com/docs/agent-configuration/subagents
+- Subagents ("subagent workflows consume more tokens than comparable single-agent runs", now in `$astra-subagents`): https://learn.chatgpt.com/docs/agent-configuration/subagents
 - GPT-6.3 Astra launch post: https://openai.com/index/introducing-gpt-6-3-astra/
-- GPT-6.3 Astra system card ("when permission was required, GPT-6.3 Astra was also more likely to proceed without asking"): https://deploymentsafety.openai.com/gpt-6-3-astra
-- How OpenAI's Performance Factory keeps ChatGPT fast (adversarial review that tries to disprove the diagnosis): https://openai.com/index/how-openai-performance-factory-keeps-chatgpt-fast/
-- Building Afterlight with Astra (save the view and repeat the same movement after the fix): https://developers.openai.com/blog/building-afterlight-with-astra
+- GPT-6.3 Astra system card ("when permission was required, GPT-6.3 Astra was also more likely to proceed without asking", the source of the AGENTS.md rule to ask first before anything destructive, irreversible or outside the task): https://deploymentsafety.openai.com/gpt-6-3-astra
+- How OpenAI's Performance Factory keeps ChatGPT fast (adversarial review that tries to disprove the diagnosis, now in `$astra-verify-done`): https://openai.com/index/how-openai-performance-factory-keeps-chatgpt-fast/
+- Building Afterlight with Astra (save the view and repeat the same movement after the fix, now in `$astra-verify-done`, `$astra-ui` and `$astra-motion`): https://developers.openai.com/blog/building-afterlight-with-astra
 - Help center, Codex rate card (Fast 2x, no Ultrafast): https://help.openai.com/en/articles/12642688
 - Codex release 0.178.0, 15 Dec 2026 (/goal, /persistent, new chats default to GPT-6.3 Astra): https://github.com/openai/codex/releases/tag/rust-v0.178.0
 - Codex release 0.173.0 (a failed PreToolUse check prevents the tool from running): https://github.com/openai/codex/releases/tag/rust-v0.173.0
@@ -30,8 +30,8 @@ Every rule in this repo comes from one of the sources below, checked on 17 and 1
 ## OpenAI people
 
 - Thariq Shihipar (joined OpenAI on 25 Nov 2026): interview and spec first, HTML mockups, build piece by piece; one-shotting a big build is still bad; swarms of subagents are an anti-pattern. X posts: https://x.com/trq212/status/2132202069406994826 , https://x.com/trq212/status/2132203562897973462 , https://x.com/trq212/status/2132210603976782300
-- Peter Steinberger, agent-scripts (MIT): the codex-first skill (work orders with paths, non-goals, a proof command and an output shape; name the skill in the prompt; every hard prohibition needs an escape hatch) and AGENTS.MD (skills own workflows, AGENTS.md holds hard rules; in a fix or refactor delete the old path and ask before an alias, shim or fallback): https://github.com/steipete/agent-scripts
-- Jason Liu (jxnl), OpenAI per his GitHub profile: the ultragoal skill (a goal needs a verifier that can fail): https://github.com/jxnl/personal-monorepo-template/blob/main/.codex/skills/ultragoal/SKILL.md ; his AGENTS.md (no mocked tests, default to action, list unresolved questions at the end): https://github.com/jxnl/dots/blob/main/agents/AGENTS.md . Both were written before GPT-6.3 Astra and carry no license, so we only paraphrase ideas.
+- Peter Steinberger, agent-scripts (MIT): the codex-first skill (work orders with paths, non-goals, a proof command and an output shape; name the skill in the prompt; every hard prohibition needs an escape hatch, the source of our AGENTS.md rule to stop and say so when a rule blocks you) and AGENTS.MD (skills own workflows, AGENTS.md holds hard rules; in a fix or refactor delete the old path and ask before an alias, shim or fallback, now in `$astra-refactor`): https://github.com/steipete/agent-scripts
+- Jason Liu (jxnl), OpenAI per his GitHub profile: the ultragoal skill (a goal needs a verifier that can fail): https://github.com/jxnl/personal-monorepo-template/blob/main/.codex/skills/ultragoal/SKILL.md ; his AGENTS.md (no mocked tests): https://github.com/jxnl/dots/blob/main/agents/AGENTS.md . Both were written before GPT-6.3 Astra and carry no license, so we only paraphrase ideas.
 
 ## Andrej Karpathy
 
@@ -46,7 +46,7 @@ Every rule in this repo comes from one of the sources below, checked on 17 and 1
 
 - Codex docs, Subagents (ask for subagents directly, what a good subagent prompt says, custom agents in `.codex/agents/`, subagents inherit the sandbox and approval settings, parallel agents for read-heavy work, return summaries, `[agents] max_concurrent_threads_per_session`): https://developers.openai.com/codex/subagents
 - GPT-6 Astra prompting guide, the copy bundled in openai/codex ("The model may delegate less often than desired for your workflow. Specify when and how much it should use subagents for parallel work."): https://github.com/openai/codex/blob/main/codex-rs/skills/src/assets/samples/openai-docs/references/prompting-guide.md
-- Codex's own orchestrator prompt ("If sub-agents are running, wait for them before yielding"): https://github.com/openai/codex/blob/main/codex-rs/core/templates/agents/orchestrator.md
+- Codex's own orchestrator prompt ("If sub-agents are running, wait for them before yielding"; don't amend a commit or run `git reset --hard` or `git checkout --` unless the user asked, the source of the AGENTS.md git rule): https://github.com/openai/codex/blob/main/codex-rs/core/templates/agents/orchestrator.md
 - Codex's own multi-agent prompt (tell agents "they are not alone in the environment", and whether they may spawn agents): https://github.com/openai/codex/blob/main/codex-rs/core/templates/collab/experimental_prompt.md
 - Codex best practices (the mistake "Running live tasks on the same files without using Git worktrees"): https://learn.chatgpt.com/guides/best-practices
 - Long-running work ("Use worktrees to give parallel coding chats separate checkouts."): https://learn.chatgpt.com/docs/long-running-work
@@ -105,6 +105,7 @@ Every rule in this repo comes from one of the sources below, checked on 17 and 1
 - In `$astra-subagents`: start with 2 to 4 agents, the 15-line cap on what an agent returns, the build-split example, and `max_concurrent_threads_per_session = 4`. In `$astra-refactor`: the per-pass steps and the ExecPlan template. In the profile: the optional `model_auto_compact_token_limit = 250000` line (Flavio Copes measured the 272,000-token price step: https://flaviocopes.com/gpt-6-3-astra).
 - Installer design: a separate profile file, one marked block in AGENTS.md, backups of anything that differs, and a second run that changes nothing.
 - In `$astra-overnight`: the token budget line, the morning report and the full test run on the best commit. In `$astra-wiki`: the page types for a code project and the rule that the code and the tests win over the wiki. The AGENTS.md line to read `docs/wiki/index.md` first follows Karpathy's point that AGENTS.md is the wiki's schema.
+- AGENTS.md: open no skill and start no subagent on a small, clear task; start subagents only when the user asks; the choice of the 9 skills that load only by name (Codex's `policy: allow_implicit_invocation: false` in their agents/openai.yaml).
 
 ## Not used
 

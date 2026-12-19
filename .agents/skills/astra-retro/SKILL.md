@@ -5,8 +5,6 @@ description: Run a short retrospective when Codex makes the same mistake twice, 
 
 # Retrospective after a repeated mistake
 
-Codex best practices: "When Codex makes the same mistake twice, ask it for a retrospective and update `AGENTS.md`." Also: "A short, accurate `AGENTS.md` is more useful than a long file full of vague rules."
-
 ## Procedure
 
 1. Confirm it is a repeat. Name both occurrences in one line each. If only one happened, stop and do nothing.
@@ -14,12 +12,8 @@ Codex best practices: "When Codex makes the same mistake twice, ask it for a ret
 3. Check whether AGENTS.md already has a rule on it. If yes, fix or sharpen that line instead of adding a second one.
 4. Write ONE short, concrete line that would have prevented both mistakes. Prefer a command or a path over general advice.
 5. Show the diff of AGENTS.md. Back up the original first if the user has not committed it.
-6. Check the file size. Codex reads 32 KiB by default (`project_doc_max_bytes`). If the file is near that, shorten older lines or move task-specific detail to a linked markdown file.
-7. If the mistake belongs to one folder only, put the line in that folder's AGENTS.md. OpenAI: "Files closer to your current directory override earlier guidance because they appear later in the combined prompt."
-
-## Rules that must never break
-
-If one line in AGENTS.md is not enough (the same costly mistake keeps coming back), enforce it with a hook. Codex 0.173.0: "A failed `PreToolUse` check then prevents the tool from running."
+6. Check the file size. Codex reads 32 KiB by default (`project_doc_max_bytes`).
+7. If the mistake belongs to one folder only, put the line in that folder's AGENTS.md.
 
 ## Don't
 
@@ -27,4 +21,9 @@ If one line in AGENTS.md is not enough (the same costly mistake keeps coming bac
 - Don't add more than one line per retro.
 - Don't add vague rules such as "be careful" or "write good code".
 - Don't touch files other than AGENTS.md.
-- Don't put formatting and lint rules here. OpenAI suggests you "reserve formatting and lint checks for CI."
+- Don't put formatting and lint rules here.
+
+## References
+
+- references/edge-cases.md: read it when AGENTS.md is near 32 KiB, or one line is not enough.
+- references/quotes.md: read it when you need OpenAI's exact words behind these rules.
