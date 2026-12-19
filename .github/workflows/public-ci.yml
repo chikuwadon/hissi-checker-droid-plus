@@ -50,7 +50,7 @@ jobs:
               issues = ElementTree.parse(report).findall("issue")
               print("Lint groups", Counter(i.get("id") for i in issues))
               for issue in issues:
-                  if issue.get("severity") in ("Error", "Fatal") or issue.get("id") not in ("UseKtx", "SetTextI18n"):
+                  if issue.find("location") is not None:
                       print(issue.get("id"), issue.get("message"), issue.find("location").attrib)
           PYLINT
       - name: Verify complete Kotlin migration and regression test coverage

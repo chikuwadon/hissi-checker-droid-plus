@@ -120,8 +120,8 @@ object SearchHistory {
     }
 
     /** SQLiteOpenHelper wraps onCreate in a transaction: preserve legacy data until import succeeds. */
-    private class Store(app: Context) : SQLiteOpenHelper(app.applicationContext, "search_history.db", null, 1) {
-        private val migrationSource = app.applicationContext.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+    private class Store(app: Context) : SQLiteOpenHelper(app, "search_history.db", null, 1) {
+        private val migrationSource = app.getSharedPreferences(STORE, Context.MODE_PRIVATE)
         override fun onCreate(db: SQLiteDatabase) {
             for ((table, key) in listOf("recent" to RECENT, "favorites" to FAVORITES)) {
                 db.execSQL("CREATE TABLE $table (url TEXT PRIMARY KEY NOT NULL, site TEXT NOT NULL, board TEXT NOT NULL, day TEXT NOT NULL, user_id TEXT NOT NULL, viewed_at INTEGER NOT NULL, posts INTEGER NOT NULL)")

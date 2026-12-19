@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/home_root" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@color/surface">
+   >
     <LinearLayout android:orientation="horizontal" android:gravity="center_vertical"
         android:paddingStart="16dp" android:paddingEnd="16dp"
         android:layout_width="match_parent" android:layout_height="56dp">
@@ -12,7 +12,7 @@
             android:layout_height="wrap_content" />
     </LinearLayout>
 <ScrollView android:id="@+id/home_scroll" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-    android:fillViewport="true" android:background="@color/surface" tools:ignore="Overdraw">
+    android:fillViewport="true">
     <LinearLayout android:orientation="vertical" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:paddingStart="16dp"
         android:paddingEnd="16dp" android:paddingTop="8dp" android:paddingBottom="22dp">
