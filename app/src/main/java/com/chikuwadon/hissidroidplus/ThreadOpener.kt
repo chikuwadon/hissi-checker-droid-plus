@@ -127,7 +127,7 @@ object ThreadOpener {
 
     private fun launch(activity: Activity, intent: Intent): Boolean =
         try {
-            activity.startActivity(intent)
+            activity.startExternal(intent)
             true
         } catch (_: ActivityNotFoundException) {
             false
@@ -141,7 +141,7 @@ object ThreadOpener {
             val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE)
                 as? ClipboardManager ?: return false
             clipboard.setPrimaryClip(ClipData.newPlainText("スレッドURL", url))
-            activity.startActivity(launchIntent)
+            activity.startExternal(launchIntent)
             Toast.makeText(activity,
                 "URLをコピーしました。" + readerLabel(pkg) +
                     "の「URLを指定して開く」に貼り付けてください",

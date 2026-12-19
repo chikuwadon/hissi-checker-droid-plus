@@ -31,8 +31,9 @@ class SettingsActivity : MainSectionActivity() {
 
 /** One implementation for the hosted SettingsFragment and compatibility activity. */
 internal class SettingsContent(host: Activity) : SectionContent(host) {
+    private var refreshReader: (() -> Unit)? = null
     private var refreshKyodemo: (() -> Unit)? = null
-    fun resume() { refreshKyodemo?.invoke() }
+    fun resume() { refreshKyodemo?.invoke(); refreshReader?.invoke() }
     fun populate(body: LinearLayout) = with(host) {
         caption(body, "外観")
         val themes = arrayOf(AppSettings.THEME_DARK, AppSettings.THEME_LIGHT, AppSettings.THEME_SYSTEM)
@@ -92,8 +93,7 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
             }
         }
         body.addView(animationRow, LinearLayout.LayoutParams(-1, -2))
-        body.addView(View(this).apply { setBackgroundColor(getColor(R.color.divider)) },
-            LinearLayout.LayoutParams(-1, dp(1)))
+        separator(body)
         val retainRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -135,8 +135,7 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
             }
         }
         body.addView(retainRow, LinearLayout.LayoutParams(-1, -2))
-        body.addView(View(this).apply { setBackgroundColor(getColor(R.color.divider)) },
-            LinearLayout.LayoutParams(-1, dp(1)))
+        separator(body)
         caption(body, "過去ログ検索")
         val placementLabels = arrayOf("画面上部", "画面下部")
         fun placementText(): String = "検索欄の位置：" + placementLabels[if (AppSettings.archiveSearchAtBottom(host)) 1 else 0]
@@ -224,24 +223,33 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
                 }
             }
             body.addView(navRow, LinearLayout.LayoutParams(-1, -2))
-            body.addView(View(this).apply { setBackgroundColor(getColor(R.color.divider)) },
-                LinearLayout.LayoutParams(-1, dp(1)))
+            separator(body)
         }
         caption(body, "外部アプリ連携")
-        row(body, "スレの開き方") {
-            val labels = arrayOf("毎回選択", "ChMateで開く", "Haiagaruで開く",
+        val readerLabels = arrayOf("毎回選択", "ChMateで開く", "Haiagaruで開く",
                 "他のアプリで開く", "外部ブラウザで開く")
-            ThemedMenu.choose(this, "スレの開き方", labels,
+        fun readerTitle() = "スレの開き方：" + readerLabels[AppSettings.THREAD_MODES.indexOf(AppSettings.threadOpenMode(host))]
+        lateinit var readerRow: TextView
+        readerRow = row(body, readerTitle()) {
+            ThemedMenu.choose(this, "スレの開き方", readerLabels,
                 AppSettings.THREAD_MODES.indexOf(AppSettings.threadOpenMode(this))) {
                 AppSettings.setThreadOpenMode(this, AppSettings.THREAD_MODES[it])
+                readerRow.text = readerTitle()
             }
         }
-        row(body, "リンクの開き方") {
+        fun inboundTitle() = "リンクの開き方：" + if (AppSettings.standalone(host)) "単独アプリ" else "元の画面へ戻る"
+        lateinit var inboundRow: TextView
+        inboundRow = row(body, inboundTitle()) {
             val labels = arrayOf("ChMate連携（元の画面へ戻る）", "単独アプリ（別タスクで開く）")
             ThemedMenu.choose(this, "リンクの開き方", labels, if (AppSettings.standalone(this)) 1 else 0) {
                 AppSettings.prefs(this).edit().putString(AppSettings.LINK_MODE,
                     if (it == 1) AppSettings.MODE_STANDALONE else AppSettings.MODE_CONNECTED).apply()
+                inboundRow.text = inboundTitle()
             }
+        }
+        refreshReader = {
+            if (readerRow.text != readerTitle()) readerRow.text = readerTitle()
+            if (inboundRow.text != inboundTitle()) inboundRow.text = inboundTitle()
         }
         caption(body, "履歴管理")
         fun retentionControls(archive: Boolean) {

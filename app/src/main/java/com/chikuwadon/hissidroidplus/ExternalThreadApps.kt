@@ -65,11 +65,11 @@ object ExternalThreadApps {
     }
 
     private fun explicit(handler: Handler): Intent =
-        view(handler.url).setComponent(ComponentName(handler.packageName, handler.activityName))
+        view(handler.url).setComponent(ComponentName(handler.packageName, handler.activityName)).forExternalTask()
 
     private fun launch(activity: Activity, intent: Intent): Boolean =
         try {
-            activity.startActivity(intent)
+            activity.startExternal(intent)
             true
         } catch (_: ActivityNotFoundException) {
             false

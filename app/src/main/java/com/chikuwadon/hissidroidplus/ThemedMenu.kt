@@ -432,7 +432,7 @@ object ThemedMenu {
         panel.addView(link)
         link.setOnClickListener {
             try {
-                a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri))
+                a.startExternal(Intent(Intent.ACTION_VIEW, Uri.parse(uri))
                     .addCategory(Intent.CATEGORY_BROWSABLE))
             } catch (_: Exception) {
                 // No browser installed, no action.
