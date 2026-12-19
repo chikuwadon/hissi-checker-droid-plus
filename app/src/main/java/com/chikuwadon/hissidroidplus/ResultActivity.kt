@@ -776,7 +776,7 @@ class ResultActivity : CheckerActivity() {
             textSize = size.toFloat()
             setTextColor(color)
             fontFeatureSettings = "kern"
-            if (size >= 17) typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            if (size >= 17) typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         }
 
     private fun dialogPanel(title: String): LinearLayout =

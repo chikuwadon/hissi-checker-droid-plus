@@ -304,7 +304,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
         }
         entries.addView(panel, params)
         val heading = makeText(section.title, 15, getColor(R.color.accent))
-        heading.typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+        heading.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         androidx.core.view.ViewCompat.setAccessibilityHeading(heading, true)
         heading.setPadding(0, 0, 0, dp(10))
         panel.addView(heading)
@@ -334,7 +334,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
             line.addView(makeText(value + if (isPercent) "%" else "",
                 13, getColor(R.color.accent)).apply {
                 fontFeatureSettings = "tnum"
-                typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             })
             if (isPercent) {
                 val count = min(100, value.toInt())

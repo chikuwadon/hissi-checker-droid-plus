@@ -247,7 +247,7 @@ object ThemedMenu {
 
     private fun title(a: Activity, name: String): TextView =
         text(a, name, 18, a.getColor(R.color.text_primary)).apply {
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
             setPadding(dp(a, 8), dp(a, 4), dp(a, 8), dp(a, 11))
         }

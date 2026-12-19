@@ -39,6 +39,20 @@ jobs:
           python3 tools/verify_gradle_buildscript_dependencies.py "$RUNNER_TEMP/gradle-build-environment.txt"
       - name: Unit tests, lint and debug build
         run: bash tools/gradle-retry.sh --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Summarize lint findings
+        if: always()
+        run: |
+          python3 - <<'PYLINT'
+          from collections import Counter
+          from pathlib import Path
+          from xml.etree import ElementTree
+          for report in Path("app/build/reports").glob("lint-results-debug.xml"):
+              issues = ElementTree.parse(report).findall("issue")
+              print("Lint groups", Counter(i.get("id") for i in issues))
+              for issue in issues:
+                  if issue.get("severity") in ("Error", "Fatal"):
+                      print(issue.get("id"), issue.get("message"), issue.find("location").attrib)
+          PYLINT
       - name: Verify complete Kotlin migration and regression test coverage
         shell: bash
         run: |
@@ -112,6 +126,8 @@ jobs:
           test "$current_signer" = "$prior_signer"
           sha256sum "$APK"
           echo "$current_signer"
+          echo "$BADGING" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|uses-permission:)"
+          stat -c 'APK bytes %s' "$APK"
           python3 - "$APK" <<'PYAPK'
           import sys, zipfile
           with zipfile.ZipFile(sys.argv[1]) as apk:
