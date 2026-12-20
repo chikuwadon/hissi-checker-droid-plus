@@ -4,8 +4,8 @@
 
 **Hissi Checker Droid Plus**
 
-[![Latest Release](https://img.shields.io/badge/Release-v1.2.3-0D9488?style=flat-square)](https://github.com/chikuwadon/hissi-checker-droid-plus/releases/tag/v1.2.3)
-[![Download APK](https://img.shields.io/badge/Download-APK-0D9488?style=flat-square)](https://github.com/chikuwadon/hissi-checker-droid-plus/releases/download/v1.2.3/HissiCheckerDroidPlus-v1.2.3.apk)
+[![Latest Release](https://img.shields.io/badge/Release-v1.3.0-0D9488?style=flat-square)](https://github.com/chikuwadon/hissi-checker-droid-plus/releases/tag/v1.3.0)
+[![Download APK](https://img.shields.io/badge/Download-APK-0D9488?style=flat-square)](https://github.com/chikuwadon/hissi-checker-droid-plus/releases/download/v1.3.0/HissiCheckerDroidPlus-v1.3.0.apk)
 
 </div>
 
@@ -21,6 +21,8 @@
 | --- | --- |
 | 5ch検索 | 板・日付・IDを指定した検索、日付指定なし（直近7日）の検索 |
 | Kyodemo ID検索 | 板・IDによる検索、日付指定あり / 日付指定なしの切り替え |
+| URL直接検索 | ホームの常設欄にhissi.orgの結果URLまたはKyodemoのID検索URLを貼り付けて検索 |
+| バックアップ・復元 | 設定、履歴、お気に入り、保存板、保存済み検索結果をJSONで出力し、統合または上書きで復元 |
 | 板一覧 | カテゴリ別の板選択、板名・板コード・カテゴリ名での検索、板のお気に入り、オフライン用板一覧 |
 | 過去ログ検索 | エッヂの過去ログ（3代目）、Kyodemo / エッヂ、Kyodemo / 5ch、Kyodemo / その他の掲示板、ぬこ / 5chのスレタイ検索、詳細条件、ページ指定、検索履歴 |
 | 検索結果 | 「レス」「スレ」「名前」の3タブ、タップ・左右スワイプによる切り替え |
@@ -42,7 +44,7 @@
 
 ### KyodemoでID検索する
 
-1. 「掲示板と板を選択」で板を選び、IDを入力する。板コード（例 `liveedge`、`m_tokyo`）の直接入力にも対応する。
+1. 「掲示板と板を選択」で板を選び、IDを入力する。選択中の掲示板名と板名は選択欄で確認できる。板コード（例 `liveedge`、`m_tokyo`）の直接入力にも対応する。
 2. 特定の日を調べる場合は検索日を指定し、指定しない場合は「日付指定なし」を選びます。
 3. 「IDを検索」を押します。
 
@@ -50,7 +52,7 @@
 
 まちBBS、したらば、おーぷん2ch、ふたば、いつもch、やる夫、VIPサービスなどはKyodemoが返すID付き投稿を集計する。ID非表示の板や検索対象外の投稿は取得できない。JPNKN、ぷにぷに、オルグはKyodemoの連携状態や表示設定によって利用できない場合がある。元のスレッドURLを特定できない場合は外部ブラウザで開く。
 
-ホーム上部に常時表示されるURL検索欄からhissi.orgの結果URLとKyodemoのID検索URLを直接開ける。ChMate / HaiagaruからエッヂのID検索を開く操作にも対応しています。一般検索ページやスレッドページは対象外です。
+ホーム上部に常時表示されるURL検索欄からhissi.orgの結果URLとKyodemoのID検索URLを直接開ける。ChMate / Haiagaruから対応する掲示板のID検索を開く操作にも対応しています。一般検索ページやスレッドページは対象外です。
 
 ### 検索結果を見る
 
@@ -90,6 +92,14 @@ ID検索履歴の保存件数は初期値100件で、設定から100～10,000件
 履歴とお気に入りのヘッダーにある切替ボタンでIDと過去ログを切り替えられます。各画面で最後に選択した種類は再起動後も個別に保持します。過去ログ履歴には検索結果から開いたスレッドを記録します。過去ログのお気に入りは履歴の星または検索結果の長押しから登録できます。
 
 設定の履歴管理でID履歴・過去ログ履歴の保存件数を個別に指定できます。お気に入りには保存上限を適用しません。過去ログ履歴・お気に入りでは日付、レス数、掲示板 / 板を表示し、レス数順にも並べ替えられます。
+
+### バックアップと復元
+
+設定画面の「バックアップと復元」から、設定、検索履歴、お気に入り、保存板、保存済み検索結果をJSONに出力・復元できる。Androidのファイル選択画面を利用し、ストレージへの広範な権限は必要としない。
+
+統合では同一URLの履歴・お気に入りを重複排除し、日時が新しい行を保持する。設定値と同種の保存済み結果はインポート側を優先する。上書きでは対象データをバックアップの内容に置き換える。どちらも復元前に確認する。
+
+ファイルには検索内容が含まれるため、信頼できる保存先を利用する。Kyodemoの認証Cookie、連携状態、一時キャッシュ、署名情報は対象外である。復元時には形式・バージョン・SHA-256・データ構造を検証し、書き込みに失敗した場合は変更前のデータへの復旧を試みる。OSによる強制終了や電源断をまたぐ復元は保証されない。
 
 ## 板一覧とオフライン利用
 
@@ -135,7 +145,7 @@ JPNKN・オルグ・ぷにぷにが利用できない場合、設定の「Kyodem
 ## 動作環境
 
 - Android 8.0以降
-- 最新正式版：v1.2.3
+- 最新正式版：v1.3.0
 - アプリID：`com.chikuwadon.hissidroidplus`
 
 ## 利用上の注意
@@ -170,11 +180,3 @@ gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 
 - 必死チェッカーdroid — sauza-sk 氏
 - [必死チェッカーdroid mod](https://github.com/Kdroidwin/Desperate-checker-droid-by-kdroidwin) — Kdroidwin 氏
-
-### バックアップと復元
-
-設定画面の「バックアップと復元」から、設定、検索履歴、お気に入り、保存板、保存済み検索結果をJSONに出力・復元できる。Androidのファイル選択画面を利用し、ストレージへの広範な権限は必要としない。
-
-統合では同一URLの履歴・お気に入りを重複排除し、日時が新しい行を保持する。設定値と同種の保存済み結果はインポート側を優先する。上書きでは対象データをバックアップの内容に置き換える。どちらも復元前に確認する。
-
-ファイルには検索内容が含まれるため、信頼できる保存先を利用する。Kyodemoの認証Cookie、連携状態、一時キャッシュ、署名情報は対象外である。復元時には形式・バージョン・SHA-256・データ構造を検証し、書き込みに失敗した場合は変更前のデータへの復旧を試みる。OSによる強制終了や電源断をまたぐ復元は保証されない。
