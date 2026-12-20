@@ -59,7 +59,7 @@ class Dev4RegressionTest {
         val stores = mutableListOf(1, 2, 3)
         assertThrows(IllegalStateException::class.java) {
             BackupIntegrity.applyWithRollback({
-                stores[0] = 9
+                stores[0] = 9; stores[2] = 9
                 throw java.io.IOException()
             }, listOf({ stores[0] = 1 }, { throw java.io.IOException() }, { stores[2] = 3 }))
         }

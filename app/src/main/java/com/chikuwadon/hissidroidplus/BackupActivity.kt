@@ -28,7 +28,7 @@ class BackupActivity : CheckerActivity() {
         var restored = false
         var listener: (() -> Unit)? = null
         private val main = Handler(Looper.getMainLooper())
-        fun work(action: () -> Unit, done: () -> Unit = {}) {
+        fun <T> work(action: () -> T, done: (T) -> Unit = {}) {
             if (running) return
             running = true
             message = "処理中…"
@@ -40,7 +40,7 @@ class BackupActivity : CheckerActivity() {
                     message = if (outcome.isSuccess) "完了しました" else
                         outcome.exceptionOrNull()?.takeIf { it is IllegalStateException &&
                             it.message?.startsWith("復元") == true }?.message ?: "処理できませんでした。ファイルの形式・容量・アクセス権を確認してください"
-                    if (outcome.isSuccess) done()
+                    if (outcome.isSuccess) done(outcome.getOrThrow())
                     listener?.invoke()
                 }
             }
@@ -106,13 +106,12 @@ class BackupActivity : CheckerActivity() {
 
     private fun read(uri: Uri) {
         val app = applicationContext
-        state.preview = null
-        state.work({
+        val model = state
+        model.preview = null
+        model.work({
             require(uri.scheme == "content")
-            // State data becomes visible when the main thread receives the result.
-            val decoded = requireNotNull(app.contentResolver.openInputStream(uri)).use(AppBackup::read)
-            state.preview = decoded
-        })
+            requireNotNull(app.contentResolver.openInputStream(uri)).use(AppBackup::read)
+        }) { decoded -> model.preview = decoded }
     }
 
     private fun confirmRestore(merge: Boolean) {
@@ -123,9 +122,10 @@ class BackupActivity : CheckerActivity() {
         ThemedMenu.confirm(this, "バックアップの復元", description + "\nKyodemoの連携情報は変更しません。",
             "復元", Runnable {
                 val app = applicationContext
-                state.work({ AppBackup.restore(app, snapshot, merge) }) {
-                    state.preview = null
-                    state.restored = true
+                val model = state
+                model.work({ AppBackup.restore(app, snapshot, merge) }) {
+                    model.preview = null
+                    model.restored = true
                 }
             })
     }
@@ -135,7 +135,7 @@ class BackupActivity : CheckerActivity() {
         val preview = state.preview
         status.text = if (state.running || preview == null) state.message.ifBlank {
             "設定・履歴・お気に入り・保存した板・保存済み結果をJSONに保存できます。認証Cookieと一時キャッシュは含まれません。ファイルには検索内容が含まれるため、保管先に注意してください。"
-        } else "ファイルを確認しました。履歴・お気に入り " + preview.rows.values.sumOf { it.size } + "件。復元方法を選択してください。"
+        } else getString(R.string.backup_preview, preview.rows.values.sumOf { it.size })
         exportButton.isEnabled = !state.running
         importButton.isEnabled = !state.running
         for (button in listOf(mergeButton, replaceButton)) {

@@ -27,9 +27,14 @@ internal object BackupIntegrity {
         require(!quoted && depth == 0)
     }
 
-    fun mergeRows(old: List<SearchHistory.Entry>, incoming: List<SearchHistory.Entry>): List<SearchHistory.Entry> =
-        (old + incoming).groupBy { it.url }.values.map { rows -> rows.maxByOrNull { it.viewedAt }!! }
-            .sortedWith(compareByDescending<SearchHistory.Entry> { it.viewedAt }.thenBy { it.url })
+    fun mergeRows(old: List<SearchHistory.Entry>, incoming: List<SearchHistory.Entry>): List<SearchHistory.Entry> {
+        val merged = LinkedHashMap<String, SearchHistory.Entry>()
+        for (rows in listOf(old, incoming)) for (row in rows) {
+            val previous = merged[row.url]
+            if (previous == null || row.viewedAt > previous.viewedAt) merged[row.url] = row
+        }
+        return merged.values.sortedWith(compareByDescending<SearchHistory.Entry> { it.viewedAt }.thenBy { it.url })
+    }
 
     /** If application fails, restore every store, collecting failures independently. */
     fun applyWithRollback(apply: () -> Unit, rollback: List<() -> Unit>) {

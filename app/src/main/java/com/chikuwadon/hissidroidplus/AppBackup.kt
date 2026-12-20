@@ -48,7 +48,7 @@ internal object AppBackup {
                 "history_limit", "archive_history_limit" -> require(HistoryRetention.normalize(int(value)) == int(value))
                 "last_main_destination" -> require(value in MainNavigation.Destination.entries.map { it.name })
                 "archive_keyword_history_v1" -> {
-                    val words = JSONArray(string(value, 50000))
+                    val words = JSONArray(string(value, 50000).also(BackupIntegrity::checkDepth))
                     require(words.length() <= 100)
                     array(words).forEach { require(string(it, 200).isNotBlank()) }
                 }
@@ -72,7 +72,7 @@ internal object AppBackup {
             "other_archive_boards" -> if (key == "root") {
                 require(value in KyodemoOtherBoards.services.map { it.root } + "")
             } else {
-                val boards = JSONObject(string(value, 1500000))
+                val boards = json(string(value, 1500000))
                 require(boards.length() <= 10000)
                 entries(boards).forEach { code ->
                     require(KyodemoOtherBoards.validBoard(code))
@@ -88,8 +88,7 @@ internal object AppBackup {
                 for ((key, value) in prefs(context, name).all) {
                     if (key !in allowed || value == null) continue
                     val v = if (value is Set<*>) JSONArray(value.toList()) else value
-                    // A legacy invalid value should not prevent a backup or an import.
-                    if (runCatching { validatePref(name, key, v) }.isSuccess) put(key, v)
+                    put(key, v)
                 }
             }
         }
@@ -137,7 +136,11 @@ internal object AppBackup {
         .put("results", JSONObject(s.results)).toString()
 
     fun export(context: Context, output: OutputStream) {
-        val body = payload(capture(context))
+        val snapshot = capture(context)
+        snapshot.prefs.forEach { (name, j) -> entries(j).forEach { validatePref(name, it, j.get(it)) } }
+        snapshot.rows.forEach { (table, rows) -> decodeRows(table, JSONArray(rows.map(::rowJson))) }
+        SavedSearchResults.validateSnapshots(snapshot.results)
+        val body = payload(snapshot)
         val bytes = JSONObject().put("format", FORMAT).put("version", VERSION)
             .put("sha256", BackupIntegrity.digest(body)).put("payload", body).toString().toByteArray(Charsets.UTF_8)
         require(bytes.size <= BackupIntegrity.MAX_BYTES) { "バックアップが大きすぎます" }
@@ -147,12 +150,16 @@ internal object AppBackup {
 
     private fun json(text: String): JSONObject {
         BackupIntegrity.checkDepth(text)
-        return JSONObject(text)
+        val parser = org.json.JSONTokener(text)
+        val result = parser.nextValue() as JSONObject
+        require(parser.nextClean() == '\u0000')
+        return result
     }
 
     /** Parse and validate all stores before making any mutation. */
     fun read(input: InputStream): Snapshot {
         val envelope = json(String(HttpResponseReader.read(input, BackupIntegrity.MAX_BYTES, -1), Charsets.UTF_8))
+        require(entries(envelope).toSet() == setOf("format", "version", "sha256", "payload"))
         require(envelope.get("format") == FORMAT && int(envelope.get("version")) == VERSION) { "非対応のバックアップ形式です" }
         val body = envelope.getString("payload")
         require(envelope.getString("sha256") == BackupIntegrity.digest(body)) { "バックアップの整合性エラー" }
@@ -200,22 +207,22 @@ internal object AppBackup {
             out
         }
 
-    private fun restorePreferences(context: Context, values: Map<String, JSONObject>) {
-        for ((name, allowed) in keys) {
-            val p = prefs(context, name)
-            val edit = p.edit()
-            allowed.forEach { edit.remove(it) }
-            val j = values.getValue(name)
-            for (key in entries(j)) when (val v = j.get(key)) {
-                is Boolean -> edit.putBoolean(key, v)
-                is String -> edit.putString(key, v)
-                is JSONArray -> edit.putStringSet(key, array(v).map { it as String }.toSet())
-                is Number -> if (key == "last_date" || key == "edge_last_date") edit.putLong(key, v.toLong())
-                    else edit.putInt(key, v.toInt())
-                else -> error("Unsupported setting")
-            }
-            check(edit.commit())
+    private fun restorePreferenceStore(context: Context, name: String, j: JSONObject) {
+        val edit = prefs(context, name).edit()
+        keys.getValue(name).forEach { edit.remove(it) }
+        for (key in entries(j)) when (val v = j.get(key)) {
+            is Boolean -> edit.putBoolean(key, v)
+            is String -> edit.putString(key, v)
+            is JSONArray -> edit.putStringSet(key, array(v).map { it as String }.toSet())
+            is Number -> if (key == "last_date" || key == "edge_last_date") edit.putLong(key, v.toLong())
+                else edit.putInt(key, v.toInt())
+            else -> error("Unsupported setting")
         }
+        check(edit.commit())
+    }
+
+    private fun restorePreferences(context: Context, values: Map<String, JSONObject>) {
+        for ((name, j) in values) restorePreferenceStore(context, name, j)
     }
 
     fun restore(context: Context, incoming: Snapshot, merge: Boolean) {
@@ -236,7 +243,8 @@ internal object AppBackup {
             archive(rows)
             restorePreferences(context, preferences)
             SavedSearchResults.restoreSnapshots(context, results)
-        }, listOf({ id(old.rows) }, { archive(old.rows) }, { restorePreferences(context, old.prefs) },
-            { SavedSearchResults.restoreSnapshots(context, old.results) }))
+        }, listOf<() -> Unit>({ id(old.rows) }, { archive(old.rows) }) +
+            old.prefs.map { (name, j) -> { restorePreferenceStore(context, name, j) } } +
+            listOf({ SavedSearchResults.restoreSnapshots(context, old.results) }))
     }
 }

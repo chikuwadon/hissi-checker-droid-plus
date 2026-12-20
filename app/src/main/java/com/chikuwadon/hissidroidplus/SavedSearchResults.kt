@@ -212,14 +212,16 @@ object SavedSearchResults {
                 target.delete()
                 check(!target.baseFile.exists())
             } else {
+                val bytes = data.toString().toByteArray(Charsets.UTF_8)
                 val stream = target.startWrite()
                 try {
-                    stream.write(data.toString().toByteArray(Charsets.UTF_8))
+                    stream.write(bytes)
                     target.finishWrite(stream)
                 } catch (failure: Exception) {
                     target.failWrite(stream)
                     throw failure
                 }
+                check(target.openRead().use { HttpResponseReader.read(it, LIMIT, -1) }.contentEquals(bytes))
             }
         }
     }

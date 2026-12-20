@@ -53,4 +53,5 @@ dependencies {
   implementation 'androidx.lifecycle:lifecycle-runtime:2.11.1'
   implementation 'androidx.lifecycle:lifecycle-viewmodel:2.11.1'
   testImplementation 'junit:junit:4.13.2'
+  testImplementation 'org.json:json:20250517'
 }
