@@ -1,5 +1,7 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.view.isVisible
 import android.app.Activity
 import android.content.Context
 import android.content.ClipData
@@ -247,8 +249,8 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         buildFontControls()
         searchControls.addView(fontControls, LinearLayout.LayoutParams(-1, -2))
         fontButton.setOnClickListener {
-            fontControls.visibility = if (fontControls.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-            fontButton.isSelected = fontControls.visibility == View.VISIBLE
+            fontControls.isVisible = !fontControls.isVisible
+            fontButton.isSelected = fontControls.isVisible
         }
         options.setOnClickListener { showOptions() }
         browser.setOnClickListener {
@@ -278,7 +280,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         }
         root.addView(message, LinearLayout.LayoutParams(-1, -2))
         list = ListView(host).apply {
-            divider = android.graphics.drawable.ColorDrawable(host.getColor(R.color.divider))
+            divider = host.getColor(R.color.divider).toDrawable()
             dividerHeight = dp(1)
             selector = TouchFeedback.listSelector(host)
             adapter = this@ArchiveContent.adapter
@@ -348,7 +350,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
             visibility = View.GONE
         }
         val value = TextView(host).apply {
-            text = "$fontPercent%"
+            text = host.getString(R.string.archive_percent, fontPercent)
             textSize = 13f
             gravity = Gravity.CENTER
             setTextColor(host.getColor(R.color.text_primary))
@@ -367,7 +369,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
                 val percent = ArchiveFontScale.fromProgress(progress)
-                value.text = "$percent%"
+                value.text = host.getString(R.string.archive_percent, percent)
                 applyFontPercent(percent)
                 if (fromUser) AppSettings.setArchiveFontPercent(host, percent)
             }
@@ -475,7 +477,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         val request = ++generation
         val sessionRevision = KyodemoCookieControl.revision()
         refresh()
-        message.text = "元スレッドURLを取得中…"
+        message.setText(R.string.original_loading)
         worker.execute {
             val original = runCatching { ArchiveOriginalLink.resolveOther(entry.url) }.getOrDefault("")
             host.runOnUiThread {
@@ -851,13 +853,13 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
     private fun updateBoardButtons() {
         val fivech = supportsBoardSelection()
         boardRow.visibility = if (fivech) View.VISIBLE else View.GONE
-        boardButton.text = (state.draft.boardName.ifBlank { state.draft.boardCode.ifBlank { if (state.provider == ArchiveProvider.FIVECH_NUKO) "全板" else "板を選択" } }) + " ▾"
+        boardButton.text = host.getString(R.string.menu_value, (state.draft.boardName.ifBlank { state.draft.boardCode.ifBlank { if (state.provider == ArchiveProvider.FIVECH_NUKO) "全板" else "板を選択" } }))
         boardButton.isEnabled = !loading
         otherServiceButton.visibility = if (otherBoards()) View.VISIBLE else View.GONE
-        otherServiceButton.text = (KyodemoOtherBoards.services.firstOrNull { it.root == otherServiceRoot }?.label ?: "掲示板を選択") + " ▾"
+        otherServiceButton.text = host.getString(R.string.menu_value, (KyodemoOtherBoards.services.firstOrNull { it.root == otherServiceRoot }?.label ?: "掲示板を選択"))
         otherServiceButton.isEnabled = !loading
         if (otherBoards()) {
-            boardButton.text = state.draft.boardName.ifBlank { "カテゴリを選択" } + " ▾"
+            boardButton.text = host.getString(R.string.menu_value, state.draft.boardName.ifBlank { "カテゴリを選択" })
             boardButton.isEnabled = !loading && otherServiceRoot.isNotEmpty()
         }
         saveBoardButton.visibility = View.VISIBLE
@@ -914,7 +916,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
                 }
         }
         val choices = ListView(host).apply {
-            divider = android.graphics.drawable.ColorDrawable(host.getColor(R.color.divider))
+            divider = host.getColor(R.color.divider).toDrawable()
             dividerHeight = dp(1)
             selector = TouchFeedback.listSelector(host)
             adapter = rows
@@ -948,7 +950,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
             })
             searchIcon?.contentDescription = "カテゴリ・板を検索"
             searchIcon?.setOnClickListener {
-                if (input.visibility == View.VISIBLE) {
+                if (input.isVisible) {
                     (host.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
                         ?.hideSoftInputFromWindow(input.windowToken, 0)
                     input.setText("")
@@ -1115,7 +1117,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
                         ThemedMenu.choose(host, label, labels.toTypedArray(), index) { selectedIndex ->
                             if (selectedIndex in values.indices) {
                                 index = selectedIndex
-                                button.text = labels[index] + " ▾"
+                                button.text = host.getString(R.string.menu_value, labels[index])
                                 apply(values[index])
                             }
                         }
@@ -1195,7 +1197,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
                 choices.indexOfFirst { it.value == sort }) { index ->
                 choices.getOrNull(index)?.let { choice ->
                     sort = choice.value
-                    sortButton.text = choice.label + " ▾"
+                    sortButton.text = host.getString(R.string.menu_value, choice.label)
                 }
             }
         }
@@ -1413,7 +1415,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
     }
 
     private fun refresh() {
-        provider.text = state.provider.label + " ▾"
+        provider.text = host.getString(R.string.menu_value, state.provider.label)
         provider.isEnabled = !loading
         updateBoardButtons()
         searchHistoryButton.isEnabled = !loading

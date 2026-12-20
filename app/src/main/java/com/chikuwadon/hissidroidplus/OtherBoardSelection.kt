@@ -1,5 +1,6 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.content.edit
 import android.content.Context
 import org.json.JSONObject
 
@@ -13,7 +14,7 @@ object OtherBoardSelection {
     }
     fun setRoot(context: Context, root: String) {
         require(KyodemoOtherBoards.services.any { it.root == root })
-        prefs(context).edit().putString("root", root).apply()
+        prefs(context).edit { putString("root", root) }
     }
     private fun entries(context: Context): JSONObject = runCatching {
         JSONObject(prefs(context).getString("favorites", "{}").orEmpty())
@@ -35,6 +36,6 @@ object OtherBoardSelection {
         require(KyodemoOtherBoards.validBoard(code))
         val j = entries(context)
         j.put(code, label.take(100).ifBlank { code })
-        prefs(context).edit().putString("favorites", j.toString()).apply()
+        prefs(context).edit { putString("favorites", j.toString()) }
     }
 }

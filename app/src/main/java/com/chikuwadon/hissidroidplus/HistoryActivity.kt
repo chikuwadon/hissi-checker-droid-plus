@@ -1,13 +1,13 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.net.toUri
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.TextUtils
@@ -266,7 +266,7 @@ internal class HistoryContent(
         selectionActions = actions
 
         list = ListView(host).apply {
-            divider = ColorDrawable(getColor(R.color.divider))
+            divider = getColor(R.color.divider).toDrawable()
             dividerHeight = dp(1)
             selector = TouchFeedback.listSelector(host)
             // Platform fast-scroll can intercept touches well inside the row.
@@ -310,7 +310,7 @@ internal class HistoryContent(
                 Toast.makeText(host, "履歴のURLが無効です", Toast.LENGTH_SHORT).show()
                 return@setOnItemClickListener
             }
-            host.startActivity(Intent(host, ResultActivity::class.java).setData(Uri.parse(entry.url))
+            host.startActivity(Intent(host, ResultActivity::class.java).setData(entry.url.toUri())
                 .putExtra(ResultActivity.EXTRA_RETURN_DESTINATION,
                     if (favoritesScreen) MainNavigation.Destination.FAVORITES.name else MainNavigation.Destination.HISTORY.name))
         }

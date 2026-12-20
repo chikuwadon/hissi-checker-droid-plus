@@ -1,14 +1,14 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.net.toUri
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -79,7 +79,7 @@ object ThemedMenu {
         val width = min(panelWidth(a, 304), max(dp(a, 156), desired))
         val popup = PopupWindow(panel, width, ViewGroup.LayoutParams.WRAP_CONTENT, true)
         popup.isOutsideTouchable = true
-        popup.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        popup.setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
         popup.elevation = dp(a, 10).toFloat()
         var actionPending = false
         items.forEachIndexed { index, value ->
@@ -130,7 +130,7 @@ object ThemedMenu {
         val width = min(availableWidth, max(dp(a, 170), max(ordinaryWidth, checkableWidth)))
         val popup = PopupWindow(panel, width, ViewGroup.LayoutParams.WRAP_CONTENT, true)
         popup.isOutsideTouchable = true
-        popup.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        popup.setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
         popup.elevation = dp(a, 10).toFloat()
         var actionPending = false
         items.forEachIndexed { index, value ->
@@ -432,7 +432,7 @@ object ThemedMenu {
         panel.addView(link)
         link.setOnClickListener {
             try {
-                a.startExternal(Intent(Intent.ACTION_VIEW, Uri.parse(uri))
+                a.startExternal(Intent(Intent.ACTION_VIEW, uri.toUri())
                     .addCategory(Intent.CATEGORY_BROWSABLE))
             } catch (_: Exception) {
                 // No browser installed, no action.

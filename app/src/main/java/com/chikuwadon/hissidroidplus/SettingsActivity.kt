@@ -1,5 +1,6 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.content.edit
 import android.app.Activity
 import android.os.Bundle
 import android.view.Gravity
@@ -42,7 +43,7 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
         row(body, "テーマ：" + themeLabels[currentTheme]) {
             ThemedMenu.choose(this, "テーマ", themeLabels, currentTheme) {
                 if (it != currentTheme) {
-                    AppSettings.prefs(this).edit().putString(AppSettings.THEME, themes[it]).apply()
+                    AppSettings.prefs(this).edit { putString(AppSettings.THEME, themes[it]) }
                     recreate()
                 }
             }
@@ -242,8 +243,9 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
         inboundRow = row(body, inboundTitle()) {
             val labels = arrayOf("ChMate連携（元の画面へ戻る）", "単独アプリ（別タスクで開く）")
             ThemedMenu.choose(this, "リンクの開き方", labels, if (AppSettings.standalone(this)) 1 else 0) {
-                AppSettings.prefs(this).edit().putString(AppSettings.LINK_MODE,
-                    if (it == 1) AppSettings.MODE_STANDALONE else AppSettings.MODE_CONNECTED).apply()
+                AppSettings.prefs(this).edit {
+                    putString(AppSettings.LINK_MODE, if (it == 1) AppSettings.MODE_STANDALONE else AppSettings.MODE_CONNECTED)
+                }
                 inboundRow.text = inboundTitle()
             }
         }
@@ -295,8 +297,8 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
             setMargins(dp(12), dp(6), dp(12), dp(12))
         })
         fun updateLimitUi() {
-            currentLabel.text = "現在：${HistoryRetention.label(currentLimit)}"
-            limitLabel.text = historyName + "の保存件数：${HistoryRetention.label(pendingLimit)}"
+            currentLabel.text = getString(R.string.saved_limit, HistoryRetention.label(currentLimit))
+            limitLabel.text = getString(R.string.proposed_limit, historyName, HistoryRetention.label(pendingLimit))
             applyLimit.isEnabled = !saving && pendingLimit != currentLimit
             applyLimit.alpha = if (applyLimit.isEnabled) 1f else 0.4f
             slider.isEnabled = !saving

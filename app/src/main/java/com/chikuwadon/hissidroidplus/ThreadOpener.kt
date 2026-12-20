@@ -1,5 +1,6 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.net.toUri
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -7,7 +8,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.widget.Toast
 import java.net.URI
 import java.util.LinkedHashSet
@@ -76,7 +76,7 @@ object ThreadOpener {
 
     @JvmStatic
     fun viewIntent(url: String, pkg: String?): Intent =
-        Intent(Intent.ACTION_VIEW, Uri.parse(url)).also {
+        Intent(Intent.ACTION_VIEW, url.toUri()).also {
             if (pkg != null) it.setPackage(pkg) else it.addCategory(Intent.CATEGORY_BROWSABLE)
         }
 
@@ -124,7 +124,7 @@ object ThreadOpener {
     }
 
     private fun directThreadIntent(url: String, pkg: String, activityClass: String): Intent =
-        Intent(Intent.ACTION_VIEW, Uri.parse(url)).setClassName(pkg, activityClass)
+        Intent(Intent.ACTION_VIEW, url.toUri()).setClassName(pkg, activityClass)
 
     private fun launch(activity: Activity, intent: Intent): Boolean =
         try {

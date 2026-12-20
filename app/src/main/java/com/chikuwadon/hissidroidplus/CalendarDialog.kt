@@ -66,7 +66,7 @@ object CalendarDialog {
         content.addView(grid, LinearLayout.LayoutParams(-1, -2))
         fun render() {
             summary.text = selected.format(dateFormat)
-            monthLabel.text = month.format(monthFormat) + " ▾"
+            monthLabel.text = a.getString(R.string.menu_value, month.format(monthFormat))
             monthLabel.contentDescription = month.format(monthFormat) + "、年月を選択"
             grid.removeAllViews()
             val start = month.atDay(1).dayOfWeek.value % 7
@@ -82,7 +82,7 @@ object CalendarDialog {
                     val date = month.atDay(number)
                     val active = date == selected
                     val cell = TextView(a).apply {
-                        text = number.toString()
+                        text = a.getString(R.string.day_number, number)
                         textSize = 14f
                         gravity = Gravity.CENTER
                         contentDescription = date.format(dateFormat)

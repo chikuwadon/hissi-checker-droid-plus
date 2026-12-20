@@ -1,5 +1,8 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.content.edit
+import androidx.core.graphics.createBitmap
+import androidx.core.view.isVisible
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
@@ -11,10 +14,8 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -142,7 +143,7 @@ class ResultActivity : CheckerActivity() {
             val chart = findViewById<View>(R.id.hourly_chart)
             val expanding = chart.visibility != View.VISIBLE
             chart.visibility = if (expanding) View.VISIBLE else View.GONE
-            AppSettings.prefs(this).edit().putBoolean("show_hourly_chart", expanding).apply()
+            AppSettings.prefs(this).edit { putBoolean("show_hourly_chart", expanding) }
             updateStats()
         }
         HttpTransport.setUserAgent(WebSettings.getDefaultUserAgent(this))
@@ -524,7 +525,7 @@ class ResultActivity : CheckerActivity() {
         summary.text = label.toString()
         summary.isClickable = dated > 0
         summary.contentDescription = if (dated > 0) {
-            statsText + if (chart.visibility == View.VISIBLE)
+            statsText + if (chart.isVisible)
                 "、時間帯グラフを閉じる" else "、時間帯グラフを開く"
         } else summary.text
     }
@@ -596,7 +597,7 @@ class ResultActivity : CheckerActivity() {
             list.width.toLong() * list.height * 4 > minOf(16L shl 20, Runtime.getRuntime().maxMemory() / 16)
         ) return false
         val bitmap = try {
-            Bitmap.createBitmap(list.width, list.height, Bitmap.Config.ARGB_8888)
+            createBitmap(list.width, list.height, Bitmap.Config.ARGB_8888)
         } catch (_: OutOfMemoryError) {
             return false
         }

@@ -36,4 +36,12 @@
     <string name="result_thread_tab">スレ (%1$d)</string>
     <string name="result_name_tab">名前 (%1$d)</string>
     <string name="choose_network">掲示板と板を選択 ▾</string>
+    <string name="archive_percent">%1$d%%</string>
+    <string name="original_loading">元スレッドURLを取得中…</string>
+    <string name="menu_value">%1$s ▾</string>
+    <string name="board_entry">%1$s (%2$s)</string>
+    <string name="board_hits">%1$d板</string>
+    <string name="day_number">%1$d</string>
+    <string name="saved_limit">現在：%1$s</string>
+    <string name="proposed_limit">%1$sの保存件数：%2$s</string>
 </resources>

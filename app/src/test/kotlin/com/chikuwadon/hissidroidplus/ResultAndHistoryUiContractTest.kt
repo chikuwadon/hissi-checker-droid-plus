@@ -38,7 +38,8 @@ class ResultAndHistoryUiContractTest {
     }
     @Test fun retentionShowsSavedAndProposedValues() {
         val settings =  source("SettingsActivity.kt")
-        assertTrue(settings.contains("現在："))
+        assertTrue(settings.contains("getString(R.string.saved_limit, HistoryRetention.label(currentLimit))"))
+        assertTrue(Files.readString(Paths.get("src/main/res/values/strings.xml")).contains("現在：%1\$s"))
         assertTrue(settings.contains("HistoryRetention.label(currentLimit)"))
         assertTrue(settings.contains("HistoryRetention.label(pendingLimit)"))
         assertTrue(settings.contains("ThemedMenu.formButton(this, \"保存件数を適用\")"))

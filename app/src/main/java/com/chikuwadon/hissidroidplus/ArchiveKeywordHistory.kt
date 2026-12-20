@@ -1,5 +1,6 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.content.edit
 import android.content.Context
 import org.json.JSONArray
 
@@ -22,8 +23,8 @@ object ArchiveKeywordHistory {
     }
     fun record(context: Context, keyword: String) = write(context, recent(read(context), keyword))
     fun remove(context: Context, keyword: String) = write(context, read(context).filterNot { it == keyword })
-    fun clear(context: Context) { AppSettings.prefs(context).edit().remove(KEY).apply() }
+    fun clear(context: Context) { AppSettings.prefs(context).edit { remove(KEY) } }
     private fun write(context: Context, entries: List<String>) {
-        AppSettings.prefs(context).edit().putString(KEY, JSONArray(entries).toString()).apply()
+        AppSettings.prefs(context).edit { putString(KEY, JSONArray(entries).toString()) }
     }
 }

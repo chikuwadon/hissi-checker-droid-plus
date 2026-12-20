@@ -1,5 +1,7 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.content.edit
+import androidx.core.database.sqlite.transaction
 import android.content.Context
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
@@ -144,7 +146,7 @@ object SearchHistory {
         // The old records are removed only after the SQLite creation transaction committed.
         val old = app.getSharedPreferences(STORE, Context.MODE_PRIVATE)
         if (old.contains(RECENT) || old.contains(FAVORITES)) {
-            old.edit().remove(RECENT).remove(FAVORITES).apply()
+            old.edit { remove(RECENT).remove(FAVORITES) }
         }
         return database
     }
@@ -228,14 +230,10 @@ object SearchHistory {
         val app = context.applicationContext
         runAsync {
             val database = db(app)
-            database.beginTransaction()
-            try {
+            database.transaction {
                 check(database.insertWithOnConflict("recent", null, values(entry), SQLiteDatabase.CONFLICT_REPLACE) != -1L)
                 trim(database, limit(app))
                 database.update("favorites", values(entry), "url = ?", arrayOf(url))
-                database.setTransactionSuccessful()
-            } finally {
-                database.endTransaction()
             }
         }
     }
@@ -253,15 +251,11 @@ object SearchHistory {
 
     private fun deleteEntries(context: Context, table: String, urls: Set<String>) {
         val database = db(context)
-        database.beginTransaction()
-        try {
+        database.transaction {
             for (chunk in urls.chunked(400)) {
                 val placeholders = chunk.joinToString(",") { "?" }
                 database.delete(table, "url IN ($placeholders)", chunk.toTypedArray())
             }
-            database.setTransactionSuccessful()
-        } finally {
-            database.endTransaction()
         }
     }
 

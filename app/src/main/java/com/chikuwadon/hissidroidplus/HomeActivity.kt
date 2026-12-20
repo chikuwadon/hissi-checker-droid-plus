@@ -1,12 +1,14 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.content.edit
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.net.toUri
+import androidx.core.view.isVisible
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.graphics.drawable.ColorDrawable
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
@@ -113,8 +115,8 @@ class HomeActivity : CheckerActivity() {
         val panel = findViewById<View>(R.id.url_panel)
         panel.visibility = if (state?.getBoolean("urlExpanded") == true) View.VISIBLE else View.GONE
         findViewById<View>(R.id.toggle_url).setOnClickListener {
-            panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-            if (panel.visibility == View.VISIBLE) edge.requestFocus()
+            panel.isVisible = !panel.isVisible
+            if (panel.isVisible) edge.requestFocus()
         }
         findViewById<View>(R.id.choose_network).setOnClickListener { chooseNetwork() }
         edgeBoard = findViewById(R.id.edge_board)
@@ -130,11 +132,11 @@ class HomeActivity : CheckerActivity() {
         dateSummary.visibility = if (hissiAnyDate.isChecked) View.GONE else View.VISIBLE
         edgeDateSummary.visibility = if (edgeAnyDate.isChecked) View.GONE else View.VISIBLE
         hissiAnyDate.setOnCheckedChangeListener { _, checked ->
-            prefs.edit().putBoolean("hissi_recent_search", checked).apply()
+            prefs.edit { putBoolean("hissi_recent_search", checked) }
             dateSummary.visibility = if (checked) View.GONE else View.VISIBLE
         }
         edgeAnyDate.setOnCheckedChangeListener { _, checked ->
-            prefs.edit().putBoolean("edge_any_date", checked).apply()
+            prefs.edit { putBoolean("edge_any_date", checked) }
             edgeDateSummary.visibility = if (checked) View.GONE else View.VISIBLE
         }
         board.setText(prefs.getString("board", ""))
@@ -149,7 +151,7 @@ class HomeActivity : CheckerActivity() {
             CalendarDialog.show(this, LocalDate.of(edgeSelected.get(Calendar.YEAR),
                 edgeSelected.get(Calendar.MONTH) + 1, edgeSelected.get(Calendar.DAY_OF_MONTH))) { day ->
                 edgeSelected.set(day.year, day.monthValue - 1, day.dayOfMonth)
-                prefs.edit().putLong("edge_last_date", edgeSelected.timeInMillis).apply()
+                prefs.edit { putLong("edge_last_date", edgeSelected.timeInMillis) }
                 refreshEdgeDate()
             }
         }
@@ -166,8 +168,10 @@ class HomeActivity : CheckerActivity() {
                 }
                 val date = formatDate(edgeSelected)
                 CheckerQuery.validateDate(date)
-                prefs.edit().putString("edge_board", code)
-                    .putString("edge_last_id", user).apply()
+                prefs.edit {
+                    putString("edge_board", code)
+                    putString("edge_last_id", user)
+                }
                 cancelHomeWork()
                 // Resolve the site's real thread key without intermediate UI.
                 openEdgeDirect(code, date, user, edgeAnyDate.isChecked)
@@ -194,7 +198,7 @@ class HomeActivity : CheckerActivity() {
                 selected.get(Calendar.MONTH) + 1, selected.get(Calendar.DAY_OF_MONTH))) { day ->
                 selected.set(day.year, day.monthValue - 1, day.dayOfMonth)
                 refreshDate()
-                prefs.edit().putLong("last_date", selected.timeInMillis).apply()
+                prefs.edit { putLong("last_date", selected.timeInMillis) }
             }
         }
         findViewById<View>(R.id.search).setOnClickListener {
@@ -202,8 +206,10 @@ class HomeActivity : CheckerActivity() {
                 val query = CheckerQuery.hissi(
                     board.text.toString().trim(), formatDate(selected), id.text.toString().trim()
                 )
-                prefs.edit().putString("board", query.board)
-                    .putString("last_id", query.id).apply()
+                prefs.edit {
+                    putString("board", query.board)
+                    putString("last_id", query.id)
+                }
                 cancelHomeWork()
                 if (hissiAnyDate.isChecked) {
                     searchHissiRecent(query.board, query.id)
@@ -222,7 +228,7 @@ class HomeActivity : CheckerActivity() {
                 val query = CheckerQuery.parseUrl(edge.text.toString())
                 cancelHomeWork()
                 startActivity(Intent(this, ResultActivity::class.java)
-                    .setData(Uri.parse(query.url)))
+                    .setData(query.url.toUri()))
             } catch (bad: IllegalArgumentException) {
                 toast(bad.message ?: "URLが不正です", Toast.LENGTH_LONG)
             }
@@ -313,7 +319,7 @@ class HomeActivity : CheckerActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("main_destination", activeDestination.name)
-        outState.putBoolean("urlExpanded", findViewById<View>(R.id.url_panel).visibility == View.VISIBLE)
+        outState.putBoolean("urlExpanded", findViewById<View>(R.id.url_panel).isVisible)
         super.onSaveInstanceState(outState)
     }
 
@@ -509,7 +515,7 @@ class HomeActivity : CheckerActivity() {
         if (!KyodemoId.legacy(code)) {
             val query = KyodemoId.search(code, user, date.takeUnless { anyDate })
             startActivity(Intent(this, ResultActivity::class.java)
-                .setData(Uri.parse(query.url))
+                .setData(query.url.toUri())
                 .putExtra(ResultActivity.EXTRA_CONNECTED_ORIGIN, finishAfterDeepLink && !AppSettings.standalone(this)))
             if (finishAfterDeepLink && !retainHostForDeepLink) finish()
             return
@@ -540,7 +546,7 @@ class HomeActivity : CheckerActivity() {
                         if (token != null) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
                             { EdgeResultTransfer.shared.expire(token) }, EdgeResultTransfer.TTL_MILLIS)
                         startActivity(Intent(this, ResultActivity::class.java)
-                            .setData(Uri.parse(ready))
+                            .setData(ready.toUri())
                             .putExtra(ResultActivity.EXTRA_EDGE_TRANSFER, token)
                             .putExtra(ResultActivity.EXTRA_CONNECTED_ORIGIN, finishAfterDeepLink && !AppSettings.standalone(this))
                             .putExtra(ResultActivity.EXTRA_VERIFY_EDGE_SEARCH_DATE, !anyDate))
@@ -717,7 +723,7 @@ class HomeActivity : CheckerActivity() {
         titleRow.addView(update, LinearLayout.LayoutParams(dp(54), dp(54)))
         TouchFeedback.foreground(update, 12)
         val list = ListView(this).apply {
-            divider = ColorDrawable(getColor(R.color.divider))
+            divider = getColor(R.color.divider).toDrawable()
             dividerHeight = dp(1)
             selector = TouchFeedback.listSelector(this@HomeActivity)
         }

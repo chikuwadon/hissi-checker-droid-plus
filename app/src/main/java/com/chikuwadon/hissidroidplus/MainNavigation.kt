@@ -1,5 +1,7 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.content.edit
+import androidx.core.graphics.withRotation
 import android.app.Activity
 import android.app.ActivityOptions
 import android.content.Intent
@@ -27,7 +29,7 @@ object MainNavigation {
     private const val LAST_DESTINATION = "last_main_destination"
     private val tabHistories = HashMap<Int, TabHistory>()
     fun rememberDestination(context: Context, destination: Destination) {
-        AppSettings.prefs(context).edit().putString(LAST_DESTINATION, destination.name).apply()
+        AppSettings.prefs(context).edit { putString(LAST_DESTINATION, destination.name) }
         if (context is Activity) tabHistories.getOrPut(context.taskId) { TabHistory() }.visit(destination)
     }
 
@@ -67,7 +69,7 @@ object MainNavigation {
 
     fun setVisible(context: Context, destination: Destination, visible: Boolean) {
         if (destination !in configurable) return
-        AppSettings.prefs(context).edit().putBoolean("navigation_visible_" + destination.name, visible).apply()
+        AppSettings.prefs(context).edit { putBoolean("navigation_visible_" + destination.name, visible) }
     }
     private val results = HashMap<Int, WeakReference<ResultActivity>>()
     private val homes = HashMap<Int, WeakReference<HomeActivity>>()
@@ -301,10 +303,9 @@ object MainNavigation {
                     canvas.drawCircle(12f, 12f, 4f, paint)
                     canvas.drawCircle(12f, 12f, 8f, paint)
                     for (i in 0 until 8) {
-                        canvas.save()
-                        canvas.rotate(i * 45f, 12f, 12f)
-                        line(12f, 2f, 12f, 4f)
-                        canvas.restore()
+                        canvas.withRotation(i * 45f, 12f, 12f) {
+                            line(12f, 2f, 12f, 4f)
+                        }
                     }
                 }
             }

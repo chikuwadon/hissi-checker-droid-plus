@@ -1,9 +1,9 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.graphics.drawable.toDrawable
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.view.View
@@ -26,7 +26,7 @@ object TouchFeedback {
         }
         return RippleDrawable(
             ColorStateList.valueOf(rippleColor),
-            ColorDrawable(Color.TRANSPARENT),
+            Color.TRANSPARENT.toDrawable(),
             mask
         )
     }

@@ -1,5 +1,6 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.database.sqlite.transaction
 import android.app.Activity
 import android.content.Context
 import android.content.ContentValues
@@ -182,13 +183,11 @@ object ArchiveHistory {
         val app = context.applicationContext
         SearchHistory.runAsync {
             val database = db(app)
-            database.beginTransaction()
-            try {
+            database.transaction {
                 check(database.insertWithOnConflict("recent",null,values(updated),SQLiteDatabase.CONFLICT_REPLACE) != -1L)
                 trim(database,limit(app))
                 database.update("favorites",values(updated),"url = ?",arrayOf(updated.url))
-                database.setTransactionSuccessful()
-            } finally { database.endTransaction() }
+            }
         }
     }
     fun setFavorite(context: Context, entry: SearchHistory.Entry, enabled: Boolean) {
@@ -204,12 +203,10 @@ object ArchiveHistory {
     }
     private fun delete(context: Context, table: String, urls: Set<String>) {
         val database = db(context)
-        database.beginTransaction()
-        try {
+        database.transaction {
             for (chunk in urls.chunked(400)) database.delete(table,
                 "url IN (" + chunk.joinToString(",") { "?" } + ")", chunk.toTypedArray())
-            database.setTransactionSuccessful()
-        } finally { database.endTransaction() }
+        }
     }
     fun deleteRecents(context: Context, urls: Set<String>) = delete(context,"recent",urls)
     fun removeFavorites(context: Context, urls: Set<String>) = delete(context,"favorites",urls)

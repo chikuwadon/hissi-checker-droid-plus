@@ -31,7 +31,7 @@ class SwipeTabInteractionContractTest {
 
     @Test fun slideTransitionsHaveTwoPagesAndCleanBitmap() {
         val code =  source("java/com/chikuwadon/hissidroidplus/ResultActivity.kt")
-        assertTrue(code.contains("Bitmap.createBitmap(list.width, list.height"))
+        assertTrue(code.contains("createBitmap(list.width, list.height, Bitmap.Config.ARGB_8888)"))
         assertTrue(code.contains("swipeContainer.addView(image"))
         assertTrue(code.contains("previewOverlay?.translationX = distance"))
         assertTrue(code.contains("finishTabPreview(target == previewTo)"))
