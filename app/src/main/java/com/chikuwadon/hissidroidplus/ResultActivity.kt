@@ -286,7 +286,7 @@ class ResultActivity : CheckerActivity() {
             return
         }
         status.text = if (initial.site == CheckerQuery.Site.EDGE)
-            "エッヂ / 取得中…" else "5ch / 取得中…"
+            KyodemoId.label(initial.board) + " / 取得中…" else "5ch / 取得中…"
         val verifyDate = verifyEdgeSearchDate()
         val sessionRevision = KyodemoCookieControl.revision()
         val transfer = if (verifyDate && initial.site == CheckerQuery.Site.EDGE)
@@ -305,7 +305,7 @@ class ResultActivity : CheckerActivity() {
                     ResultRepository.Load.NotFound -> {
                         loading = false
                         showMessage("該当する投稿が見つかりませんでした",
-                            "エッヂで指定した板・日付・IDの投稿を確認できませんでした。",
+                            "指定した板・日付・IDの投稿を確認できませんでした。",
                             "閉じる", { exitResults() }, null, null)
                     }
                     is ResultRepository.Load.WrongDay -> {
@@ -335,7 +335,7 @@ class ResultActivity : CheckerActivity() {
                     is ResultRepository.Load.Failed -> {
                         if (outcome.resolvingEdge) {
                             loading = false
-                            showMessage("エッヂのID検索に失敗しました",
+                            showMessage("KyodemoのID検索",
                                 outcome.message ?: "検索結果を取得できませんでした",
                                 "閉じる", { exitResults() }, null, null)
                         } else {
@@ -461,7 +461,7 @@ class ResultActivity : CheckerActivity() {
 
     private fun updateHeader() {
         val request = query ?: return
-        val source = if (request.site == CheckerQuery.Site.EDGE) "エッヂ" else "5ch"
+        val source = if (request.site == CheckerQuery.Site.EDGE) KyodemoId.label(request.board) else "5ch"
         val reported = if (result.reportedPostCount < 0) ""
             else getString(R.string.result_reported_count, result.reportedPostCount)
         status.text = getString(R.string.result_summary_status, source,
@@ -938,7 +938,7 @@ class ResultActivity : CheckerActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun loadEdgeWithWebView(firstError: String?, sessionRevision: Int) {
         if (fallbackAttempted) {
-            showError(firstError ?: "エッヂのページ構造を解析できませんでした")
+            showError(firstError ?: "Kyodemoのページ構造を解析できませんでした")
             return
         }
         val request = query ?: return
@@ -952,7 +952,7 @@ class ResultActivity : CheckerActivity() {
         }
         fallbackAttempted = true
         edgeDiagnostic = firstError ?: "通信成功 / ネイティブ解析0件"
-        status.text = "エッヂ / ブラウザ方式で再取得中…"
+        status.text = "Kyodemo / ブラウザ方式で再取得中…"
         val web = WebView(this).apply {
             alpha = 0.01f
             isClickable = false
@@ -1013,7 +1013,7 @@ class ResultActivity : CheckerActivity() {
                 view: WebView, incoming: WebResourceRequest, response: WebResourceResponse
             ) {
                 if (incoming.isForMainFrame) {
-                    detail[0] = "エッヂ側のHTTP応答: " + response.statusCode
+                    detail[0] = "Kyodemo側のHTTP応答: " + response.statusCode
                     edgeDiagnostic = detail[0]
                 }
             }
@@ -1156,6 +1156,34 @@ class ResultActivity : CheckerActivity() {
     }
 
     private fun openThread(url: String) {
+        val current = query
+        if (current != null && current.site == CheckerQuery.Site.EDGE && !KyodemoId.legacy(current.board)) {
+            val target = KyodemoId.target(url, current.board) ?: return
+            val base = PostIndex.openableThreadUrl(url)
+            val revision = KyodemoCookieControl.revision()
+            worker.execute {
+                val original = runCatching {
+                    if (current.board.startsWith("5_")) {
+                        val code = KyodemoId.path(current.board)
+                        val address = BoardMenu.fetch().asSequence().flatMap { it.boards.asSequence() }
+                            .firstOrNull { it.code == code }?.address.orEmpty()
+                        ArchiveOriginalLink.kyodemo5ch(base, code, address).takeUnless { it == base }.orEmpty()
+                    } else ArchiveOriginalLink.resolveOther(base)
+                }.getOrDefault("")
+                runOnUiThread {
+                    if (isFinishing || isDestroyed || query !== current) return@runOnUiThread
+                    if (!hasWindowFocus() || revision != KyodemoCookieControl.revision()) return@runOnUiThread
+                    when {
+                        original.isEmpty() -> BrowserLauncher.open(this, url)
+                        ThreadOpener.validated5chThreadUrl(original).isNotEmpty() ||
+                            ThreadOpener.validatedOtherThreadUrl(original).isNotEmpty() ->
+                            ThreadOpener.open(this, original.trimEnd('/') + "/" + target.response.orEmpty(), false)
+                        else -> BrowserLauncher.open(this, original)
+                    }
+                }
+            }
+            return
+        }
         ThreadOpener.open(this, url, query?.site == CheckerQuery.Site.EDGE)
     }
 

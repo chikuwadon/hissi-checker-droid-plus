@@ -66,7 +66,7 @@ object SearchHistory {
     ) {
         val isArchive: Boolean get() = archiveTitle.isNotEmpty()
         fun displayId(): String = id.replaceFirst(ID_PREFIX, "")
-        fun title(): String = if (isArchive) archiveTitle else (if (site == "edge") "エッヂ" else "5ch") +
+        fun title(): String = if (isArchive) archiveTitle else (if (site == "edge") KyodemoId.label(board) else "5ch") +
             " / " + (if (board.isEmpty()) "不明な板" else board)
 
         fun effectiveDate(): String {

@@ -110,6 +110,13 @@ class HomeActivity : CheckerActivity() {
         board = findViewById(R.id.board)
         id = findViewById(R.id.user_id)
         edge = findViewById(R.id.edge_url)
+        val panel = findViewById<View>(R.id.url_panel)
+        panel.visibility = if (state?.getBoolean("urlExpanded") == true) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.toggle_url).setOnClickListener {
+            panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            if (panel.visibility == View.VISIBLE) edge.requestFocus()
+        }
+        findViewById<View>(R.id.choose_network).setOnClickListener { chooseNetwork() }
         edgeBoard = findViewById(R.id.edge_board)
         edgeId = findViewById(R.id.edge_user_id)
         edgeDateSummary = findViewById(R.id.edge_date_summary)
@@ -152,10 +159,10 @@ class HomeActivity : CheckerActivity() {
                 val user = edgeId.text.toString().trim()
                     .replaceFirst(Regex("(?i)^ID\\s*[:：]\\s*"), "").trim()
                 if (!code.matches(Regex("[A-Za-z0-9_]{1,60}"))) {
-                    throw IllegalArgumentException("エッヂの板名が不正です")
+                    throw IllegalArgumentException("板コードが不正です")
                 }
                 if (!user.matches(Regex("[A-Za-z0-9+./_-]{1,64}"))) {
-                    throw IllegalArgumentException("エッヂのIDが不正です")
+                    throw IllegalArgumentException("IDが不正です")
                 }
                 val date = formatDate(edgeSelected)
                 CheckerQuery.validateDate(date)
@@ -163,7 +170,11 @@ class HomeActivity : CheckerActivity() {
                     .putString("edge_last_id", user).apply()
                 cancelHomeWork()
                 // Resolve the site's real thread key without intermediate UI.
-                openEdgeDirect(code, date, user, edgeAnyDate.isChecked)
+                if (KyodemoId.legacy(code)) openEdgeDirect(code, date, user, edgeAnyDate.isChecked)
+                else {
+                    val query = KyodemoId.search(code, user, date.takeUnless { edgeAnyDate.isChecked })
+                    startActivity(Intent(this, ResultActivity::class.java).setData(Uri.parse(query.url)))
+                }
             } catch (bad: IllegalArgumentException) {
                 toast(bad.message ?: "検索条件が不正です", Toast.LENGTH_LONG)
             }
@@ -212,9 +223,6 @@ class HomeActivity : CheckerActivity() {
         findViewById<View>(R.id.open_edge).setOnClickListener {
             try {
                 val query = CheckerQuery.parseUrl(edge.text.toString())
-                if (query.site != CheckerQuery.Site.EDGE) {
-                    throw IllegalArgumentException("エッヂのURLを指定してください")
-                }
                 cancelHomeWork()
                 startActivity(Intent(this, ResultActivity::class.java)
                     .setData(Uri.parse(query.url)))
@@ -308,6 +316,7 @@ class HomeActivity : CheckerActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("main_destination", activeDestination.name)
+        outState.putBoolean("urlExpanded", findViewById<View>(R.id.url_panel).visibility == View.VISIBLE)
         super.onSaveInstanceState(outState)
     }
 
@@ -449,6 +458,51 @@ class HomeActivity : CheckerActivity() {
                 } else {
                     toast("直近7日間に該当する投稿は見つかりませんでした", Toast.LENGTH_LONG)
                 }
+            }
+        }
+    }
+
+    private fun chooseNetwork() {
+        val networks = KyodemoOtherBoards.services
+        val favorites = OtherBoardSelection.allFavorites(this)
+        val labels = listOf("エッヂ", "5ch（上の板コードを使用）") +
+            networks.map { it.label } + favorites.map { "★ " + OtherBoardSelection.displayLabel(it) }
+        showList("Kyodemo · 掲示板", labels, { index ->
+            when {
+                index == 0 -> edgeBoard.setText("liveedge")
+                index == 1 -> {
+                    val code = board.text.toString().trim()
+                    if (code.matches(Regex("[A-Za-z0-9]{1,58}"))) edgeBoard.setText("5_" + code)
+                    else toast("先に5chの板を選択してください")
+                }
+                index - 2 < networks.size -> chooseKyodemoBoard(networks[index - 2], emptyList())
+                else -> edgeBoard.setText(favorites[index - 2 - networks.size].code)
+            }
+        }, null)
+    }
+
+    private fun chooseKyodemoBoard(service: KyodemoOtherBoards.Service, parents: List<String>) {
+        if (busy) return
+        val category = parents.lastOrNull() ?: service.root
+        val request = homeRequests.begin()
+        val revision = KyodemoCookieControl.revision()
+        toast("板一覧を取得中…")
+        pendingHomeWork = worker.submit {
+            val menu = runCatching { KyodemoOtherBoards.fetch(service, category) }.getOrNull()
+            runOnUiThread {
+                if (!completeHomeWork(request) || revision != KyodemoCookieControl.revision()) return@runOnUiThread
+                if (menu == null || (menu.boards.isEmpty() && menu.categories.isEmpty())) {
+                    toast("板一覧を取得できませんでした")
+                    return@runOnUiThread
+                }
+                val children = menu.categories.filter { it.code !in parents && it.code != service.root }
+                val names = children.map { it.label + "  ›" } + menu.boards.map { it.toString() }
+                showList(service.label, names, { index ->
+                    if (index < children.size) chooseKyodemoBoard(service, parents + children[index].code)
+                    else edgeBoard.setText(KyodemoId.fromPath(menu.boards[index - children.size].code))
+                }, {
+                    if (parents.isEmpty()) chooseNetwork() else chooseKyodemoBoard(service, parents.dropLast(1))
+                })
             }
         }
     }

@@ -67,13 +67,13 @@
                 <!-- ID-only search mode, with or without an id: prefix.
                      CheckerQuery validates the actual ID before routing. -->
                 <uri-relative-filter-group android:allow="true">
-                    <data android:pathPrefix="/sdemo/b/e_e_" />
+                    <data android:pathPrefix="/sdemo/b/" />
                     <data android:query="bs=hi" />
                     <data android:queryPrefix="k=" />
                 </uri-relative-filter-group>
                 <!-- Previously supported thread-scoped ID checker pages. -->
                 <uri-relative-filter-group android:allow="true">
-                    <data android:pathPrefix="/sdemo/b/e_e_" />
+                    <data android:pathPrefix="/sdemo/b/" />
                     <data android:queryPrefix="hi=" />
                     <data android:queryPrefix="key=" />
                     <data android:queryPrefix="date=" />

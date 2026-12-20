@@ -16,8 +16,20 @@
     <LinearLayout android:orientation="vertical" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:paddingStart="16dp"
         android:paddingEnd="16dp" android:paddingTop="8dp" android:paddingBottom="22dp">
+        <Button android:id="@+id/toggle_url" android:text="@string/paste_checker_url"
+            style="@style/HissiSubButton" android:layout_width="match_parent" android:layout_height="48dp" />
+        <LinearLayout android:id="@+id/url_panel" android:orientation="vertical"
+            android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <EditText android:importantForAutofill="no" android:id="@+id/edge_url" android:hint="@string/edge_url_hint"
+                android:inputType="textUri" android:singleLine="false" android:maxLines="2"
+                android:background="@drawable/input_background" android:padding="12dp"
+                android:layout_marginTop="7dp" android:textSize="14sp" android:textColor="@color/text_primary"
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"/>
+            <Button android:id="@+id/open_edge" android:text="@string/open_url_button" style="@style/HissiSubButton"
+                android:layout_marginTop="10dp" android:layout_width="match_parent" android:layout_height="48dp"/>
+        </LinearLayout>
         <LinearLayout android:orientation="vertical" android:background="@drawable/section_background"
-            android:padding="14dp" android:layout_marginTop="0dp"
+            android:padding="14dp" android:layout_marginTop="10dp"
             android:layout_width="match_parent" android:layout_height="wrap_content">
             <TextView android:text="@string/site_5ch" android:textSize="17sp" android:fontFamily="sans-serif-medium"
                 android:textColor="@color/accent" android:layout_width="match_parent" android:layout_height="wrap_content" />
@@ -63,8 +75,9 @@
             <TextView android:text="@string/site_edge" android:textSize="17sp"
                 android:fontFamily="sans-serif-medium" android:textColor="@color/accent"
                 android:layout_width="match_parent" android:layout_height="wrap_content" />
-            <TextView android:text="@string/board_label" android:textSize="12sp" android:textColor="@color/text_secondary"
-                android:layout_marginTop="13dp" android:layout_width="match_parent" android:layout_height="wrap_content" />
+            <Button android:id="@+id/choose_network" android:text="@string/choose_network"
+                style="@style/HissiSubButton" android:layout_marginTop="8dp"
+                android:layout_width="match_parent" android:layout_height="48dp" />
             <EditText android:importantForAutofill="no" android:id="@+id/edge_board" android:hint="@string/board_hint_edge"
                 android:singleLine="true" android:inputType="textNoSuggestions"
                 android:background="@drawable/input_background" android:paddingStart="12dp"
@@ -94,16 +107,6 @@
             <Button android:id="@+id/edge_search" android:text="@string/search_id_button"
                 style="@style/HissiPrimaryButton" android:layout_marginTop="16dp"
                 android:layout_width="match_parent" android:layout_height="48dp" />
-            <TextView android:text="@string/paste_checker_url" android:textSize="12sp"
-                android:layout_marginTop="18dp" android:textColor="@color/text_secondary"
-                android:layout_width="match_parent" android:layout_height="wrap_content" />
-            <EditText android:importantForAutofill="no" android:id="@+id/edge_url" android:hint="@string/edge_url_hint"
-                android:inputType="textUri" android:singleLine="false" android:maxLines="2"
-                android:background="@drawable/input_background" android:padding="12dp"
-                android:layout_marginTop="7dp" android:textSize="14sp" android:textColor="@color/text_primary"
-                android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"/>
-            <Button android:id="@+id/open_edge" android:text="@string/open_url_button" style="@style/HissiSubButton"
-                android:layout_marginTop="10dp" android:layout_width="match_parent" android:layout_height="44dp"/>
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

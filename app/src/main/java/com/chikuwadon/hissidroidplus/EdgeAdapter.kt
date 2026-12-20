@@ -54,7 +54,7 @@ class EdgeAdapter {
             if (html.isNullOrEmpty()) return result
             HttpResponseReader.checkInterrupted()
             val doc = Jsoup.parse(html, query.url)
-            parseKyodemo(doc, result)
+            parseKyodemo(doc, result, query)
             if (result.posts.isNotEmpty()) {
                 PostIndex.collectNames(result)
                 result.diagnostic = describeDocument(doc, html.length)
@@ -65,6 +65,14 @@ class EdgeAdapter {
             if (hasSearchError(doc)) return CheckerResult().apply {
                 diagnostic = SEARCH_ERROR_MESSAGE
                 edgeRetryNotice = SEARCH_ERROR_MESSAGE
+            }
+            if (!KyodemoId.legacy(query.board)) {
+                val notice = when {
+                    doc.text().contains("IDが見つかりませんでした") -> "該当するIDの投稿が見つかりませんでした"
+                    doc.title().trim() == "ビュアデモ" -> "この板を利用できません。Kyodemo連携と板の設定を確認してください"
+                    else -> null
+                }
+                return CheckerResult().apply { edgeRetryNotice = notice }
             }
             val seen = HashSet<String>()
             for (node in doc.select(BLOCKS)) parseBlock(node, result, seen, false)
@@ -97,7 +105,7 @@ class EdgeAdapter {
             return result
         }
 
-        private fun parseKyodemo(doc: Document, result: CheckerResult) {
+        private fun parseKyodemo(doc: Document, result: CheckerResult, query: CheckerQuery) {
             val summary = doc.selectFirst("textarea#copy-mess")
             if (summary != null) {
                 val info = summary.wholeText()
@@ -114,13 +122,14 @@ class EdgeAdapter {
                     }
                 }
             }
+            val strict = !KyodemoId.legacy(query.board)
             val seen = HashSet<EdgeThreadLink.Target>()
             for (section in doc.select(".box.content, .box.post-group, .thread-content")) {
                 val heading = section.selectFirst("h2 a[href], h3 a[href], .thread-title a[href]")
                     ?: continue
                 val title = heading.text().trim()
                 val groupLink = heading.absUrl("href")
-                val group = EdgeThreadLink.parse(groupLink) ?: continue
+                val group = KyodemoId.target(groupLink, query.board) ?: continue
                 if (title.isEmpty()) continue
                 val threadUrl = PostIndex.openableThreadUrl(groupLink)
                 for (node in section.select(".post")) {
@@ -128,7 +137,7 @@ class EdgeAdapter {
                     val head = node.selectFirst(".r-head") ?: continue
                     val link = head.selectFirst("a[href]") ?: continue
                     val href = link.absUrl("href")
-                    val target = EdgeThreadLink.parse(href) ?: continue
+                    val target = KyodemoId.target(href, query.board) ?: continue
                     if (target.board != group.board || target.key != group.key || target.response == null) continue
                     val meta = head.text().trim()
                     val linkedNumber = link.text().trim()
@@ -156,6 +165,11 @@ class EdgeAdapter {
                     val header = PostFormatter.header(
                         CheckerResult.Post(title, author, number + " " + raw, "", href)
                     )
+                    if (strict) {
+                        val post = CheckerResult.Post(title, author, header, "", href)
+                        if (PostFormatter.id(post) != "ID:" + query.id ||
+                            (query.date.isNotEmpty() && !EdgeSearchValidation.matches(post, query.date, query.id))) continue
+                    }
                     val bodyNode = node.clone()
                     bodyNode.selectFirst(".r-head")?.remove()
                     var body = bodyNode.wholeText().replace('\u00a0', ' ').trim()
@@ -165,6 +179,12 @@ class EdgeAdapter {
                     result.threads.putIfAbsent(threadUrl, title)
                     result.posts.add(CheckerResult.Post(title, author, header, body, href, refs))
                 }
+            }
+            if (strict) {
+                result.reportedPostCount = result.posts.size
+                result.reportedThreadCount = result.threads.size
+                result.sourceThreadSummary = ""
+                result.referencedCount = result.posts.sumOf { it.referenceCount }
             }
         }
 

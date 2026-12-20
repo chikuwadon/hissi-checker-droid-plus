@@ -9,7 +9,7 @@ import java.util.regex.Pattern
 /** Canonical per-thread key and unique author names shared by both sites. */
 object PostIndex {
     private val EDGE_THREAD = Pattern.compile(
-        "^(/sdemo/r/e_e_[A-Za-z0-9_]+/\\d{10,20})(?:/\\d{1,6})?/?$"
+        "^(/sdemo/r/[A-Za-z0-9_]+/\\d{1,20})(?:/\\d{1,6})?/?$"
     )
     private val THREAD_PATH = Pattern.compile(
         "^(/test/read\\.cgi/[A-Za-z0-9_]+/\\d{10,20})(?:/(?:\\d{1,6}|l\\d{1,6}|\\d{1,6}-\\d{1,6}))?/?$"

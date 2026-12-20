@@ -14,10 +14,10 @@
     <string name="id_label">ID</string>
     <string name="id_search_hint">検索したいID</string>
     <string name="search_id_button">IDを検索</string>
-    <string name="site_edge">エッヂ</string>
-    <string name="board_hint_edge">例：liveedge</string>
-    <string name="paste_checker_url">必死チェッカーのURLを貼り付け</string>
-    <string name="edge_url_hint">https://www.kyodemo.net/…</string>
+    <string name="site_edge">Kyodemo · エッヂほか</string>
+    <string name="board_hint_edge">板コード（例：liveedge、m_tokyo）</string>
+    <string name="paste_checker_url">5ch・Kyodemo のURLを貼り付け</string>
+    <string name="edge_url_hint">hissi.org または kyodemo.net</string>
     <string name="open_url_button">URLを開く</string>
     <string name="menu_description">メニュー</string>
     <string name="initial_posts_tab">レス (0)</string>
@@ -35,4 +35,5 @@
     <string name="result_post_tab">レス (%1$d)</string>
     <string name="result_thread_tab">スレ (%1$d)</string>
     <string name="result_name_tab">名前 (%1$d)</string>
+    <string name="choose_network">掲示板と板を選択 ▾</string>
 </resources>

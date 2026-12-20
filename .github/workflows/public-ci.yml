@@ -98,9 +98,9 @@ jobs:
         run: |
           set -euo pipefail
           mv app/build/outputs/apk/release/app-release.apk \
-            app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.3.0-dev.2.apk
+            app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.3.0-dev.3.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose \
-            app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.3.0-dev.2.apk
+            app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.3.0-dev.3.apk
       - name: Verify QA version and signing continuity
         if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon' }}
         env:
@@ -108,10 +108,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APK=app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.3.0-dev.2.apk
+          APK=app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.3.0-dev.3.apk
           TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           BADGING="$("$TOOLS/aapt" dump badging "$APK")"
-          grep -F "package: name='com.chikuwadon.hissidroidplus' versionCode='137' versionName='1.3.0-dev.2'" <<< "$BADGING"
+          grep -F "package: name='com.chikuwadon.hissidroidplus' versionCode='138' versionName='1.3.0-dev.3'" <<< "$BADGING"
           if grep -q '^application-debuggable' <<< "$BADGING"; then
             echo "Release APK must not be debuggable."
             exit 1
@@ -143,8 +143,8 @@ jobs:
         if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && startsWith(github.event.head_commit.message, 'Release v1.2.3')) }}
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: hissi-checker-droid-plus-v1.3.0-dev.2-signed
-          path: app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.3.0-dev.2.apk
+          name: hissi-checker-droid-plus-v1.3.0-dev.3-signed
+          path: app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.3.0-dev.3.apk
           if-no-files-found: error
           retention-days: 7
 

@@ -113,10 +113,10 @@ object ThreadOpener {
         val path = uri.rawPath.orEmpty()
         val host = uri.host.lowercase(Locale.ROOT)
         val accepted = when (host) {
-            "jbbs.shitaraba.net" -> path.matches(Regex("^/bbs/read\\.cgi/[A-Za-z0-9]+/\\d+/\\d{10}/?$"))
-            "machi.to", "www.machi.to" -> path.matches(Regex("^/bbs/read\\.cgi/[A-Za-z0-9_]+/\\d{10}/?$"))
+            "jbbs.shitaraba.net" -> path.matches(Regex("^/bbs/read\\.cgi/[A-Za-z0-9]+/\\d+/\\d{10}(?:/\\d{1,6})?/?$"))
+            "machi.to", "www.machi.to" -> path.matches(Regex("^/bbs/read\\.cgi/[A-Za-z0-9_]+/\\d{10}(?:/\\d{1,6})?/?$"))
             "bbs.punipuni.eu", "bbs.jpnkn.com", "kenmo.org", "00c.org" ->
-                path.matches(Regex("^/test/read\\.cgi/[A-Za-z0-9_]+/\\d{10}/?$"))
+                path.matches(Regex("^/test/read\\.cgi/[A-Za-z0-9_]+/\\d{10}(?:/\\d{1,6})?/?$"))
             else -> false
         }
         return if (accepted) raw.orEmpty() else ""
