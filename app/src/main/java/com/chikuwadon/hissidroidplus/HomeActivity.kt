@@ -3,7 +3,6 @@ package com.chikuwadon.hissidroidplus
 import androidx.core.content.edit
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.net.toUri
-import androidx.core.view.isVisible
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
@@ -112,12 +111,6 @@ class HomeActivity : CheckerActivity() {
         board = findViewById(R.id.board)
         id = findViewById(R.id.user_id)
         edge = findViewById(R.id.edge_url)
-        val panel = findViewById<View>(R.id.url_panel)
-        panel.visibility = if (state?.getBoolean("urlExpanded") == true) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.toggle_url).setOnClickListener {
-            panel.isVisible = !panel.isVisible
-            if (panel.isVisible) edge.requestFocus()
-        }
         findViewById<View>(R.id.choose_network).setOnClickListener { chooseNetwork() }
         edgeBoard = findViewById(R.id.edge_board)
         edgeId = findViewById(R.id.edge_user_id)
@@ -319,7 +312,6 @@ class HomeActivity : CheckerActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("main_destination", activeDestination.name)
-        outState.putBoolean("urlExpanded", findViewById<View>(R.id.url_panel).isVisible)
         super.onSaveInstanceState(outState)
     }
 

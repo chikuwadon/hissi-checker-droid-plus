@@ -184,6 +184,21 @@ object SearchHistory {
     }
 
     /** Called on the history worker. Only the visible collection is decoded into Entry objects. */
+    /** Called only on the shared history worker, with validated records. */
+    internal fun backupRows(context: Context, favorites: Boolean): List<Entry> =
+        load(db(context), if (favorites) "favorites" else "recent")
+
+    internal fun restoreRows(context: Context, recent: List<Entry>, favorites: List<Entry>) {
+        val database = db(context)
+        database.transaction {
+            for ((table, rows) in listOf("recent" to recent, "favorites" to favorites)) {
+                database.delete(table, null, null)
+                for (row in rows) check(database.insertWithOnConflict(table, null, values(row),
+                    SQLiteDatabase.CONFLICT_REPLACE) != -1L)
+            }
+        }
+    }
+
     fun screenSnapshot(context: Context, favoritesScreen: Boolean, filter: HistoryFilter, sort: Int): ScreenSnapshot {
         val database = db(context)
         val source = load(database, if (favoritesScreen) "favorites" else "recent")

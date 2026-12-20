@@ -37,7 +37,7 @@ object KyodemoId {
             "kenmo.org" -> "e_o_"
             "ex14.vip2ch.com" -> "v_"
             "yaruozatsudan.com" -> "e_y_"
-            "jbbs.shitaraba.net" -> {
+            "jbbs.shitaraba.net", "jbbs.livedoor.jp" -> {
                 require(code.matches(Regex("[A-Za-z0-9]+_[0-9]+"))) { "したらばの板コードを指定してください" }
                 "s_"
             }

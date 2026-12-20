@@ -40,7 +40,7 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
         val themes = arrayOf(AppSettings.THEME_DARK, AppSettings.THEME_LIGHT, AppSettings.THEME_SYSTEM)
         val themeLabels = arrayOf("ダーク", "ライト", "端末の設定に合わせる")
         val currentTheme = themes.indexOf(AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)).coerceAtLeast(0)
-        row(body, "テーマ：" + themeLabels[currentTheme]) {
+        row(body, settingValue("テーマ：" + themeLabels[currentTheme])) {
             ThemedMenu.choose(this, "テーマ", themeLabels, currentTheme) {
                 if (it != currentTheme) {
                     AppSettings.prefs(this).edit { putString(AppSettings.THEME, themes[it]) }
@@ -141,11 +141,11 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
         val placementLabels = arrayOf("画面上部", "画面下部")
         fun placementText(): String = "検索欄の位置：" + placementLabels[if (AppSettings.archiveSearchAtBottom(host)) 1 else 0]
         lateinit var placementRow: TextView
-        placementRow = row(body, placementText()) {
+        placementRow = row(body, settingValue(placementText())) {
             ThemedMenu.choose(this, "検索欄の位置", placementLabels,
                 if (AppSettings.archiveSearchAtBottom(host)) 1 else 0) { index ->
                 AppSettings.setArchiveSearchAtBottom(host, index == 1)
-                placementRow.text = placementText()
+                placementRow.text = settingValue(placementText())
             }
         }
         KyodemoCookieControl.initialize(host)
@@ -153,7 +153,7 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
         lateinit var linkRow: TextView
         lateinit var cookieRow: TextView
         fun updateKyodemoRows() {
-            linkRow.text = linkLabel()
+            linkRow.text = settingValue(linkLabel())
             val idle = !KyodemoLinkDialog.isBusy()
             linkRow.isEnabled = idle
             val canDelete = idle && KyodemoCookieControl.hasCookies(host)
@@ -163,7 +163,7 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
             cookieRow.setTextColor(getColor(if (canDelete) R.color.text_primary else R.color.text_secondary))
             cookieRow.alpha = if (canDelete) 1f else 0.5f
         }
-        linkRow = row(body, linkLabel()) {
+        linkRow = row(body, settingValue(linkLabel())) {
             KyodemoLinkDialog.show(host, ::updateKyodemoRows)
         }
         cookieRow = row(body, "KyodemoのCookieを削除") {
@@ -231,27 +231,27 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
                 "他のアプリで開く", "外部ブラウザで開く")
         fun readerTitle() = "スレの開き方：" + readerLabels[AppSettings.THREAD_MODES.indexOf(AppSettings.threadOpenMode(host))]
         lateinit var readerRow: TextView
-        readerRow = row(body, readerTitle()) {
+        readerRow = row(body, settingValue(readerTitle())) {
             ThemedMenu.choose(this, "スレの開き方", readerLabels,
                 AppSettings.THREAD_MODES.indexOf(AppSettings.threadOpenMode(this))) {
                 AppSettings.setThreadOpenMode(this, AppSettings.THREAD_MODES[it])
-                readerRow.text = readerTitle()
+                readerRow.text = settingValue(readerTitle())
             }
         }
         fun inboundTitle() = "リンクの開き方：" + if (AppSettings.standalone(host)) "単独アプリ" else "元の画面へ戻る"
         lateinit var inboundRow: TextView
-        inboundRow = row(body, inboundTitle()) {
+        inboundRow = row(body, settingValue(inboundTitle())) {
             val labels = arrayOf("ChMate連携（元の画面へ戻る）", "単独アプリ（別タスクで開く）")
             ThemedMenu.choose(this, "リンクの開き方", labels, if (AppSettings.standalone(this)) 1 else 0) {
                 AppSettings.prefs(this).edit {
                     putString(AppSettings.LINK_MODE, if (it == 1) AppSettings.MODE_STANDALONE else AppSettings.MODE_CONNECTED)
                 }
-                inboundRow.text = inboundTitle()
+                inboundRow.text = settingValue(inboundTitle())
             }
         }
         refreshReader = {
-            if (readerRow.text != readerTitle()) readerRow.text = readerTitle()
-            if (inboundRow.text != inboundTitle()) inboundRow.text = inboundTitle()
+            if (readerRow.text.toString() != readerTitle()) readerRow.text = settingValue(readerTitle())
+            if (inboundRow.text.toString() != inboundTitle()) inboundRow.text = settingValue(inboundTitle())
         }
         caption(body, "履歴管理")
         fun retentionControls(archive: Boolean) {
@@ -297,8 +297,8 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
             setMargins(dp(12), dp(6), dp(12), dp(12))
         })
         fun updateLimitUi() {
-            currentLabel.text = getString(R.string.saved_limit, HistoryRetention.label(currentLimit))
-            limitLabel.text = getString(R.string.proposed_limit, historyName, HistoryRetention.label(pendingLimit))
+            currentLabel.text = settingValue(getString(R.string.saved_limit, HistoryRetention.label(currentLimit)))
+            limitLabel.text = settingValue(getString(R.string.proposed_limit, historyName, HistoryRetention.label(pendingLimit)))
             applyLimit.isEnabled = !saving && pendingLimit != currentLimit
             applyLimit.alpha = if (applyLimit.isEnabled) 1f else 0.4f
             slider.isEnabled = !saving
@@ -340,6 +340,9 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
         }
         retentionControls(false)
         retentionControls(true)
+        caption(body, "バックアップと復元")
+        row(body, "バックアップを作成") { BackupActivity.open(host, false) }
+        row(body, "バックアップをインポート") { BackupActivity.open(host, true) }
         caption(body, "アプリ情報")
         row(body, "このアプリについて") { ThemedMenu.showAbout(this) }
     }

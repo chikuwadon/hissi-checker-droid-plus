@@ -16,10 +16,11 @@
     <LinearLayout android:orientation="vertical" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:paddingStart="16dp"
         android:paddingEnd="16dp" android:paddingTop="8dp" android:paddingBottom="22dp">
-        <Button android:id="@+id/toggle_url" android:text="@string/paste_checker_url"
-            style="@style/HissiSubButton" android:layout_width="match_parent" android:layout_height="48dp" />
-        <LinearLayout android:id="@+id/url_panel" android:orientation="vertical"
-            android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content">
+        <LinearLayout android:orientation="vertical" android:background="@drawable/section_background"
+            android:padding="14dp" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <TextView android:text="@string/paste_checker_url" android:textSize="17sp"
+                android:fontFamily="sans-serif-medium" android:textColor="@color/accent"
+                android:layout_width="match_parent" android:layout_height="wrap_content" />
             <EditText android:importantForAutofill="no" android:id="@+id/edge_url" android:hint="@string/edge_url_hint"
                 android:inputType="textUri" android:singleLine="false" android:maxLines="2"
                 android:background="@drawable/input_background" android:padding="12dp"

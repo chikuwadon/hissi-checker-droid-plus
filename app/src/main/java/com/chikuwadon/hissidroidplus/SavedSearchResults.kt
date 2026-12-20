@@ -108,8 +108,11 @@ object SavedSearchResults {
                 } }).put("threads", JSONObject(threads)).put("names", JSONArray(names))
         }
     }
-    fun readId(context: Context): ResultScreenState.Snapshot? = runCatching {
-        val j = read(context, ID) ?: return null
+    fun readId(context: Context): ResultScreenState.Snapshot? =
+        read(context, ID)?.let(::decodeId)
+
+    private fun decodeId(j: JSONObject): ResultScreenState.Snapshot? = runCatching {
+        require(j.getInt("version") == 1)
         val url = j.getString("url")
         val site = CheckerQuery.Site.valueOf(j.getString("site"))
         val q = if (url.isNotEmpty()) CheckerQuery.parseUrl(url)
@@ -151,8 +154,11 @@ object SavedSearchResults {
                 } })
         }
     }
-    fun readArchive(context: Context): ArchiveSaved? = runCatching {
-        val j = read(context, ARCHIVE) ?: return null
+    fun readArchive(context: Context): ArchiveSaved? =
+        read(context, ARCHIVE)?.let(::decodeArchive)
+
+    private fun decodeArchive(j: JSONObject): ArchiveSaved? = runCatching {
+        require(j.getInt("version") == 1)
         val provider = ArchiveProvider.valueOf(j.getString("provider"))
         val a = j.getJSONArray("query")
         val q = ArchiveQuery(a.getString(0),a.getString(1),a.getString(2),a.getString(3),a.getString(4),a.getString(5),
@@ -168,4 +174,54 @@ object SavedSearchResults {
             j.getBoolean("next"),pageSize=j.getInt("size").coerceIn(1,50),totalCapped=j.getBoolean("capped"))
         ArchiveSaved(provider,q,page)
     }.getOrNull()
+    internal fun backupSnapshots(context: Context): Map<String, JSONObject> =
+        listOf(ID, ARCHIVE).mapNotNull { name ->
+            read(context, name)?.let { name to it }
+        }.toMap()
+
+    internal fun validateSnapshots(snapshots: Map<String, JSONObject>) {
+        for ((name, data) in snapshots) {
+            require(data.toString().toByteArray(Charsets.UTF_8).size <= LIMIT)
+            when (name) {
+                ID -> {
+                    val decoded = requireNotNull(decodeId(data))
+                    require(decoded.result.posts.all { it.link.isEmpty() || ExternalUrlPolicy.isWebUrl(it.link) })
+                    require(decoded.result.threads.keys.all(ExternalUrlPolicy::isWebUrl))
+                }
+                ARCHIVE -> {
+                    val decoded = requireNotNull(decodeArchive(data))
+                    require(decoded.page.items.all {
+                        ArchiveHistory.threadUrl(it.url).isNotEmpty() &&
+                            (it.originalUrl.isEmpty() || ArchiveHistory.threadUrl(it.originalUrl).isNotEmpty())
+                    })
+                }
+                else -> error("Unrecognized snapshot")
+            }
+        }
+    }
+
+    internal fun restoreSnapshots(context: Context, snapshots: Map<String, JSONObject>) = synchronized(lock) {
+        // Cancel any pending writes and invalidate reads before replacing the files.
+        idGeneration++
+        archiveGeneration++
+        for (name in listOf(ID, ARCHIVE)) {
+            worker.remove(name)
+            val target = file(context, name)
+            val data = snapshots[name]
+            if (data == null) {
+                target.delete()
+                check(!target.baseFile.exists())
+            } else {
+                val stream = target.startWrite()
+                try {
+                    stream.write(data.toString().toByteArray(Charsets.UTF_8))
+                    target.finishWrite(stream)
+                } catch (failure: Exception) {
+                    target.failWrite(stream)
+                    throw failure
+                }
+            }
+        }
+    }
+
 }

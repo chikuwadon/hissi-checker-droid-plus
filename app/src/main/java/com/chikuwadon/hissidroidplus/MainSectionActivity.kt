@@ -53,7 +53,16 @@ internal open class SectionContent(protected val host: Activity) {
         return body
     }
 
-    fun row(body: LinearLayout, label: String, action: () -> Unit): TextView {
+    protected fun settingValue(label: String): CharSequence {
+        val start = label.indexOf('：') + 1
+        if (start <= 0 || start == label.length) return label
+        return android.text.SpannableString(label).apply {
+            setSpan(android.text.style.ForegroundColorSpan(host.getColor(R.color.accent)),
+                start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
+    fun row(body: LinearLayout, label: CharSequence, action: () -> Unit): TextView {
         val item = TextView(host).apply {
             text = label
             textSize = 15f
