@@ -170,11 +170,7 @@ class HomeActivity : CheckerActivity() {
                     .putString("edge_last_id", user).apply()
                 cancelHomeWork()
                 // Resolve the site's real thread key without intermediate UI.
-                if (KyodemoId.legacy(code)) openEdgeDirect(code, date, user, edgeAnyDate.isChecked)
-                else {
-                    val query = KyodemoId.search(code, user, date.takeUnless { edgeAnyDate.isChecked })
-                    startActivity(Intent(this, ResultActivity::class.java).setData(Uri.parse(query.url)))
-                }
+                openEdgeDirect(code, date, user, edgeAnyDate.isChecked)
             } catch (bad: IllegalArgumentException) {
                 toast(bad.message ?: "検索条件が不正です", Toast.LENGTH_LONG)
             }
@@ -189,6 +185,7 @@ class HomeActivity : CheckerActivity() {
                 }
             }
         }
+        bindSearch(edge, findViewById(R.id.open_edge))
         bindSearch(id, findViewById(R.id.search))
         bindSearch(edgeId, findViewById(R.id.edge_search))
         edgeId.setText(prefs.getString("edge_last_id", ""))
@@ -509,6 +506,14 @@ class HomeActivity : CheckerActivity() {
 
     private fun openEdgeDirect(code: String, date: String, user: String, anyDate: Boolean) {
         if (busy) return
+        if (!KyodemoId.legacy(code)) {
+            val query = KyodemoId.search(code, user, date.takeUnless { anyDate })
+            startActivity(Intent(this, ResultActivity::class.java)
+                .setData(Uri.parse(query.url))
+                .putExtra(ResultActivity.EXTRA_CONNECTED_ORIGIN, finishAfterDeepLink && !AppSettings.standalone(this)))
+            if (finishAfterDeepLink && !retainHostForDeepLink) finish()
+            return
+        }
         val request = homeRequests.begin()
         toast("エッヂのIDを検索中…")
         pendingHomeWork = worker.submit {

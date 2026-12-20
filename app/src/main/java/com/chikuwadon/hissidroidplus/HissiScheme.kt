@@ -37,7 +37,9 @@ class HissiScheme private constructor(
                 throw IllegalArgumentException("ホスト・板・IDを指定してください")
             }
             val host = raw.substring(0, first).lowercase(Locale.ROOT)
-            val board = raw.substring(first + 1, second)
+            val code = raw.substring(first + 1, second)
+            val mapped = KyodemoId.readerBoard(host, code)
+            val board = mapped ?: code
             val idAndQuery = raw.substring(second + 1)
             val marker = idAndQuery.indexOf('?')
             val encodedId = if (marker < 0) idAndQuery else idAndQuery.substring(0, marker)
@@ -60,6 +62,7 @@ class HissiScheme private constructor(
                 throw IllegalArgumentException("IDに制御文字を含めることはできません")
             }
             val site = when {
+                mapped != null -> CheckerQuery.Site.EDGE
                 host == "bbs.eddibb.cc" || host == "eddibb.cc" ||
                     host == "kyodemo.net" || host == "www.kyodemo.net" ->
                     CheckerQuery.Site.EDGE

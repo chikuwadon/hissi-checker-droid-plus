@@ -4,9 +4,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class KyodemoIdTest {
+    @Test fun preservesTerminalDotAndVipResponse() {
+        assertEquals("abc.", KyodemoId.search("v_part4vip", "abc.", null).id)
+        val original = ArchiveOriginalLink.kyodemoOther("https://www.kyodemo.net/sdemo/r/v_part4vip/1786174917/")
+        assertEquals("https://ex14.vip2ch.com/test/read.cgi/part4vip/1786174917/", original)
+        assertEquals(original + "5", ThreadOpener.validatedOtherThreadUrl(original + "5"))
+    }
+    @Test fun readerHostSelectsBoardNamespace() {
+        for ((host, board) in mapOf("machi.to" to "m_", "bbs.punipuni.eu" to "e_p_",
+            "bbs.jpnkn.com" to "e_j_", "kenmo.org" to "e_o_", "ex14.vip2ch.com" to "v_", "hayabusa.open2ch.net" to "o_")) {
+            val request = HissiScheme.parse("hissi:$host/test/abc%2B?date=20261206")
+            assertEquals(board + "test", request.board)
+            assertEquals("abc+", request.id)
+            assertEquals("20261206", request.date)
+        }
+        assertThrows(IllegalArgumentException::class.java) { HissiScheme.parse("hissi:machi.to.evil.net/test/id") }
+    }
     @Test fun roundTripBoardFamiliesAndIdEscapes() {
         for (board in listOf("5_poverty", "m_tokyo", "o_livejupiter", "s_music_28254",
-            "f_84", "i_5chpopular", "e_y_yaruo100", "e_d_demo", "e_j_hololiveneet",
+            "v_part4vip", "f_84", "i_5chpopular", "e_y_yaruo100", "e_d_demo", "e_j_hololiveneet",
             "e_p_vaporeon", "e_o_poverty", "liveedge", "edge")) {
             val q = KyodemoId.search(board, "A+/b", "20261206")
             assertEquals(board, q.board)

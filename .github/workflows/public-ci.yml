@@ -68,7 +68,7 @@ jobs:
           skipped = sum(int(suite.attrib.get("skipped", 0)) for suite in suites)
           failures = sum(int(suite.attrib.get("failures", 0)) + int(suite.attrib.get("errors", 0)) for suite in suites)
           print(f"Java sources: {len(java)}; test classes: {len(suites)}; tests: {tests}; skipped: {skipped}; failures: {failures}")
-          if len(suites) < 81 or tests - skipped < 379 or skipped or failures:
+          if len(suites) < 82 or tests - skipped < 386 or skipped or failures:
               raise SystemExit("Existing regression test coverage was not preserved")
           PY
       # Sign only the maintainer's own PR or the explicitly authorized v1.2.3 main release push.

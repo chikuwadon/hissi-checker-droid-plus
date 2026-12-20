@@ -1155,6 +1155,9 @@ class ResultActivity : CheckerActivity() {
             "閉じる", { exitResults() })
     }
 
+    // Accessed only by the single result worker. Never fetch the full menu per post.
+    private var resolvedFiveBoard: BoardCatalog.Board? = null
+
     private fun openThread(url: String) {
         val current = query
         if (current != null && current.site == CheckerQuery.Site.EDGE && !KyodemoId.legacy(current.board)) {
@@ -1165,8 +1168,10 @@ class ResultActivity : CheckerActivity() {
                 val original = runCatching {
                     if (current.board.startsWith("5_")) {
                         val code = KyodemoId.path(current.board)
-                        val address = BoardMenu.fetch().asSequence().flatMap { it.boards.asSequence() }
-                            .firstOrNull { it.code == code }?.address.orEmpty()
+                        val source = resolvedFiveBoard?.takeIf { it.code == code }
+                            ?: BoardMenu.fetch().asSequence().flatMap { it.boards.asSequence() }
+                                .firstOrNull { it.code == code }?.also { resolvedFiveBoard = it }
+                        val address = source?.address.orEmpty()
                         ArchiveOriginalLink.kyodemo5ch(base, code, address).takeUnless { it == base }.orEmpty()
                     } else ArchiveOriginalLink.resolveOther(base)
                 }.getOrDefault("")

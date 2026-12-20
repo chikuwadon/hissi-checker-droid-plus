@@ -25,7 +25,7 @@
     <string name="initial_names_tab">名前 (0)</string>
     <string name="chart_toggle_description">統計グラフの開閉</string>
     <string name="analysis_link_label">書き込み分析  ›</string>
-    <string name="analysis_link_description">エッヂの書き込み分析を開く</string>
+    <string name="analysis_link_description">Kyodemoの書き込み分析を開く</string>
     <string name="history_recent_count">履歴 (%1$d)</string>
     <string name="history_favorite_count">お気に入り (%1$d)</string>
     <string name="history_sort_label">%1$s ▾</string>

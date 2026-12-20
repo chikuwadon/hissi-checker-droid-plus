@@ -235,7 +235,10 @@ class CheckerQuery private constructor(
         private fun findUrl(shared: String): String {
             val matcher = URL.matcher(shared.replace("&amp;", "&"))
             if (!matcher.find()) throw IllegalArgumentException("URLが見つかりません")
-            return matcher.group().replace(Regex("[.,。]+$"), "")
+            val found = matcher.group()
+            // A terminal dot can be part of an ID in the k parameter.
+            return if (found.substringAfterLast('&').contains("k="))
+                found.trimEnd(',', '。') else found.replace(Regex("[.,。]+$"), "")
         }
 
         // Reject ambiguous repeated checker parameters before choosing either URL form.

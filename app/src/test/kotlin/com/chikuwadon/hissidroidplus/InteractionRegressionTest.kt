@@ -80,7 +80,11 @@ class InteractionRegressionTest {
         assertTrue(home.contains("if (target != activeDestination) {\n            cancelHomeWork()"))
         assertTrue(home.contains("super.onNewIntent(newIntent)\n        cancelHomeWork()"))
         assertTrue(home.contains("override fun onStop() {\n        cancelHomeWork()"))
-        assertEquals(4, Regex("pendingHomeWork = worker.submit").findAll(home).count())
+        val jobs = home.lineSequence().filter { "worker.submit" in it || "worker.execute" in it }.toList()
+        assertEquals(5, jobs.size)
+        assertTrue(jobs.all { it.trimStart().startsWith("pendingHomeWork = worker.submit") })
+        val picker = home.substringAfter("private fun chooseKyodemoBoard(").substringBefore("private fun openEdgeDirect(")
+        assertTrue(picker.contains("!completeHomeWork(request) || revision != KyodemoCookieControl.revision()"))
         assertFalse(home.contains("busy = false"))
     }
 

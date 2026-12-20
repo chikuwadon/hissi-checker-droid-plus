@@ -25,6 +25,28 @@ object KyodemoId {
     fun label(board: String) = KyodemoOtherBoards.serviceFor(board)?.label
         ?: if (board.startsWith("5_")) "5ch (Kyodemo)" else "エッヂ"
 
+    /** Map only known reader origins. Never use the supplied host as a network target. */
+    fun readerBoard(host: String, code: String): String? {
+        val prefix = when (host) {
+            "machi.to", "www.machi.to" -> "m_"
+            "bbs.punipuni.eu" -> "e_p_"
+            "bbs.jpnkn.com" -> "e_j_"
+            "kenmo.org" -> "e_o_"
+            "ex14.vip2ch.com" -> "v_"
+            "yaruozatsudan.com" -> "e_y_"
+            "jbbs.shitaraba.net" -> {
+                require(code.matches(Regex("[A-Za-z0-9]+_[0-9]+"))) { "したらばの板コードを指定してください" }
+                "s_"
+            }
+            "kyodemo.net", "www.kyodemo.net" -> return if (code.startsWith("e_e_")) fromPath(code) else null
+            else -> if (host.matches(Regex("[a-z0-9-]+[.]open2ch[.]net"))) "o_" else return null
+        }
+        require(code.matches(Regex("[A-Za-z0-9_]+")) && KyodemoOtherBoards.validBoard(prefix + code)) {
+            "板コードが不正です"
+        }
+        return prefix + code
+    }
+
     fun search(board: String, id: String, date: String?): CheckerQuery {
         require(fromPath(path(board)) == board) { "板コードが不正です" }
         require(id.matches(Regex("[A-Za-z0-9+./_-]{1,64}"))) { "IDが不正です" }

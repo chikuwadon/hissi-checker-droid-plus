@@ -20,11 +20,11 @@ class KyodemoOtherBoardsTest {
         assertTrue(ArchiveExternalSearch.url(ArchiveProvider.OTHER_KYODEMO, q, 2).startsWith("https://www.kyodemo.net/sdemo/b/m_tokyo/51?"))
     }
 
-    @Test fun observedRootMenuLinksCoverAllTenServices() {
-        val roots = arrayOf("m_", "f_", "s_", "o_", "i_", "e_y_", "e_j_", "e_p_", "e_o_", "e_")
-        val paths = arrayOf("b/m_hokkaidou/", "b/f_84/", "k/s_music", "k/o_1", "k/i_1", "b/e_y_yaruzatsu01/", "b/e_j_hololiveneet/", "b/e_p_vaporeon/", "b/e_o_poverty/", "b/e_e_edge/")
-        val labels = arrayOf("北海道地区", "ホロライブ", "音楽/芸能/芸術/ファッション", "人気", "人気", "やる夫系雑談", "ホロライブニート", "ぷにぷに板", "嫌儲.org", "なんでも実況(エッジ2)")
-        assertEquals(10, KyodemoOtherBoards.services.size)
+    @Test fun observedRootMenuLinksCoverAllServices() {
+        val roots = arrayOf("m_", "f_", "s_", "o_", "i_", "e_y_", "e_j_", "e_p_", "e_o_", "e_", "v_")
+        val paths = arrayOf("b/m_hokkaidou/", "b/f_84/", "k/s_music", "k/o_1", "k/i_1", "b/e_y_yaruzatsu01/", "b/e_j_hololiveneet/", "b/e_p_vaporeon/", "b/e_o_poverty/", "b/e_e_edge/", "b/v_part4vip/")
+        val labels = arrayOf("北海道地区", "ホロライブ", "音楽/芸能/芸術/ファッション", "人気", "人気", "やる夫系雑談", "ホロライブニート", "ぷにぷに板", "嫌儲.org", "なんでも実況(エッジ2)", "ニュー速VIP避難所（パート）")
+        assertEquals(roots.size, KyodemoOtherBoards.services.size)
         for (i in roots.indices) {
             val service =  KyodemoOtherBoards.services.get(i)
             assertEquals(roots[i], service.root)
