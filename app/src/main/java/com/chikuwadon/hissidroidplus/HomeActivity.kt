@@ -17,6 +17,8 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.text.TextWatcher
+import android.text.Editable
 import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.fragment.app.FragmentContainerView
@@ -117,6 +119,12 @@ class HomeActivity : CheckerActivity() {
         edgeDateSummary = findViewById(R.id.edge_date_summary)
         prefs = getPreferences(MODE_PRIVATE)
         edgeBoard.setText(prefs.getString("edge_board", KyodemoId.DEFAULT_BOARD))
+        edgeBoard.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { refreshKyodemoSelection() }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        refreshKyodemoSelection()
         dateSummary = findViewById(R.id.date_summary)
         hissiAnyDate = findViewById(R.id.hissi_any_date)
         edgeAnyDate = findViewById(R.id.edge_any_date)
@@ -457,6 +465,33 @@ class HomeActivity : CheckerActivity() {
         }
     }
 
+    private fun refreshKyodemoSelection() {
+        val code = edgeBoard.text.toString().trim()
+        val service = KyodemoOtherBoards.serviceFor(code)
+        val network = when {
+            code == KyodemoId.DEFAULT_BOARD -> "エッヂ"
+            code.startsWith("5_") -> "5ch"
+            service != null -> service.label
+            else -> "掲示板未判定"
+        }
+        val savedLabel = prefs.getString("edge_selected_label", "").orEmpty()
+        val label = if (prefs.getString("edge_selected_label_code", "") == code && savedLabel.isNotBlank())
+            savedLabel else service?.let { s ->
+                KyodemoOtherBoards.knownBoards(s).firstOrNull { it.code == code }?.name
+            } ?: OtherBoardSelection.allFavorites(this).firstOrNull { it.code == code }?.label ?: code
+        findViewById<Button>(R.id.choose_network).text = "$network・$label  ▾"
+    }
+
+    private fun setKyodemoBoard(code: String, label: String? = null) {
+        prefs.edit {
+            putString("edge_board", code)
+            putString("edge_selected_label_code", code)
+            putString("edge_selected_label", label.orEmpty())
+        }
+        edgeBoard.setText(code)
+        refreshKyodemoSelection()
+    }
+
     private fun chooseNetwork() {
         val networks = KyodemoOtherBoards.services
         val favorites = OtherBoardSelection.allFavorites(this)
@@ -464,14 +499,14 @@ class HomeActivity : CheckerActivity() {
             networks.map { it.label } + favorites.map { "★ " + OtherBoardSelection.displayLabel(it) }
         showList("Kyodemo · 掲示板", labels, { index ->
             when {
-                index == 0 -> edgeBoard.setText(KyodemoId.DEFAULT_BOARD)
+                index == 0 -> setKyodemoBoard(KyodemoId.DEFAULT_BOARD, "エッヂ")
                 index == 1 -> {
                     val code = KyodemoId.fiveBoard(board.text.toString().trim())
-                    if (code != null) edgeBoard.setText(code)
+                    if (code != null) setKyodemoBoard(code, board.text.toString().trim())
                     else toast("先に5chの板を選択してください")
                 }
                 index - 2 < networks.size -> chooseKyodemoBoard(networks[index - 2], emptyList())
-                else -> edgeBoard.setText(favorites[index - 2 - networks.size].code)
+                else -> favorites[index - 2 - networks.size].let { setKyodemoBoard(it.code, it.label) }
             }
         }, null)
     }
@@ -494,7 +529,7 @@ class HomeActivity : CheckerActivity() {
                 val names = children.map { it.label + "  ›" } + menu.boards.map { it.toString() }
                 showList(service.label, names, { index ->
                     if (index < children.size) chooseKyodemoBoard(service, parents + children[index].code)
-                    else edgeBoard.setText(KyodemoId.fromPath(menu.boards[index - children.size].code))
+                    else menu.boards[index - children.size].let { setKyodemoBoard(KyodemoId.fromPath(it.code), it.name) }
                 }, {
                     if (parents.isEmpty()) chooseNetwork() else chooseKyodemoBoard(service, parents.dropLast(1))
                 })
@@ -747,13 +782,13 @@ class HomeActivity : CheckerActivity() {
         val dialog = AlertDialog.Builder(this).create().apply {
             setView(panel)
             create()
+            show()
             window?.apply {
                 setBackgroundDrawableResource(android.R.color.transparent)
                 setGravity(Gravity.CENTER)
                 setLayout(min(resources.displayMetrics.widthPixels - dp(34), dp(540)),
                     min((resources.displayMetrics.heightPixels * 0.77f).toInt(), dp(700)))
             }
-            show()
         }
         searchIcon?.setOnClickListener {
             dialog.dismiss()
