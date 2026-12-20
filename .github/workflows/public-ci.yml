@@ -118,14 +118,22 @@ jobs:
           fi
           gh release download v1.2.3 --repo "$GITHUB_REPOSITORY" --pattern 'HissiCheckerDroidPlus-v1.2.3.apk' --dir "$RUNNER_TEMP/prior-release"
           signer() {
-            "$TOOLS/apksigner" verify --print-certs "$1" | grep -F 'Signer #1 certificate SHA-256 digest:'
+            # Build Tools 37 labels the certificate by signing scheme (V2 Signer).
+            # Compare exactly one validated SHA-256 digest, not the presentation label.
+            local digest
+            digest="$("$TOOLS/apksigner" verify --print-certs "$1" | awk '/^(Signer #1|V2 Signer): certificate SHA-256 digest: / {print $NF}')"
+            if [[ ! "$digest" =~ ^[[:xdigit:]]{64}$ ]]; then
+              echo "Expected exactly one APK signing certificate SHA-256 digest." >&2
+              return 1
+            fi
+            printf '%s\n' "${digest,,}"
           }
           current_signer="$(signer "$APK")"
           prior_signer="$(signer "$RUNNER_TEMP/prior-release/HissiCheckerDroidPlus-v1.2.3.apk")"
           test -n "$current_signer"
           test "$current_signer" = "$prior_signer"
           sha256sum "$APK"
-          echo "$current_signer"
+          echo "Signer certificate SHA-256 digest: $current_signer"
           echo "$BADGING" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|uses-permission:)"
           grep -Fx "sdkVersion:'26'" <<< "$BADGING"
           grep -Fx "targetSdkVersion:'37'" <<< "$BADGING"
