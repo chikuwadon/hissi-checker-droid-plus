@@ -2,6 +2,7 @@ package com.chikuwadon.hissidroidplus
 
 import androidx.core.content.edit
 import androidx.core.graphics.withRotation
+import androidx.core.graphics.withTranslation
 import android.app.Activity
 import android.app.ActivityOptions
 import android.content.Intent
@@ -267,49 +268,48 @@ object MainNavigation {
             strokeJoin = Paint.Join.ROUND
         }
         override fun draw(canvas: Canvas) {
-            canvas.save()
-            canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
-            canvas.scale(bounds.width() / 24f, bounds.height() / 24f)
-            fun line(x: Float, y: Float, xx: Float, yy: Float) =
-                canvas.drawLine(x, y, xx, yy, paint)
-            fun path(vararg points: Float) {
-                val p = Path()
-                p.moveTo(points[0], points[1])
-                for (i in 2 until points.size step 2) p.lineTo(points[i], points[i + 1])
-                canvas.drawPath(p, paint)
-            }
-            when (destination) {
-                Destination.HOME -> {
-                    path(3f, 11f, 12f, 3f, 21f, 11f)
-                    path(5f, 10f, 5f, 21f, 10f, 21f, 10f, 15f, 14f, 15f, 14f, 21f, 19f, 21f, 19f, 10f)
+            canvas.withTranslation(bounds.left.toFloat(), bounds.top.toFloat()) {
+                canvas.scale(bounds.width() / 24f, bounds.height() / 24f)
+                fun line(x: Float, y: Float, xx: Float, yy: Float) =
+                    canvas.drawLine(x, y, xx, yy, paint)
+                fun path(vararg points: Float) {
+                    val p = Path()
+                    p.moveTo(points[0], points[1])
+                    for (i in 2 until points.size step 2) p.lineTo(points[i], points[i + 1])
+                    canvas.drawPath(p, paint)
                 }
-                Destination.RESULT -> {
-                    path(5f, 3f, 19f, 3f, 19f, 21f, 5f, 21f, 5f, 3f)
-                    line(8f, 8f, 16f, 8f)
-                    line(8f, 12f, 16f, 12f)
-                    line(8f, 16f, 13f, 16f)
-                }
-                Destination.ARCHIVE -> {
-                    canvas.drawCircle(10f, 10f, 6.5f, paint)
-                    line(15f, 15f, 21f, 21f)
-                }
-                Destination.HISTORY -> {
-                    canvas.drawCircle(12f, 12f, 9f, paint)
-                    path(12f, 6f, 12f, 12f, 16f, 14f)
-                }
-                Destination.FAVORITES -> path(12f, 3f, 15f, 9f, 22f, 10f, 17f, 15f,
-                    18f, 22f, 12f, 18f, 6f, 22f, 7f, 15f, 2f, 10f, 9f, 9f, 12f, 3f)
-                Destination.SETTINGS -> {
-                    canvas.drawCircle(12f, 12f, 4f, paint)
-                    canvas.drawCircle(12f, 12f, 8f, paint)
-                    for (i in 0 until 8) {
-                        canvas.withRotation(i * 45f, 12f, 12f) {
-                            line(12f, 2f, 12f, 4f)
+                when (destination) {
+                    Destination.HOME -> {
+                        path(3f, 11f, 12f, 3f, 21f, 11f)
+                        path(5f, 10f, 5f, 21f, 10f, 21f, 10f, 15f, 14f, 15f, 14f, 21f, 19f, 21f, 19f, 10f)
+                    }
+                    Destination.RESULT -> {
+                        path(5f, 3f, 19f, 3f, 19f, 21f, 5f, 21f, 5f, 3f)
+                        line(8f, 8f, 16f, 8f)
+                        line(8f, 12f, 16f, 12f)
+                        line(8f, 16f, 13f, 16f)
+                    }
+                    Destination.ARCHIVE -> {
+                        canvas.drawCircle(10f, 10f, 6.5f, paint)
+                        line(15f, 15f, 21f, 21f)
+                    }
+                    Destination.HISTORY -> {
+                        canvas.drawCircle(12f, 12f, 9f, paint)
+                        path(12f, 6f, 12f, 12f, 16f, 14f)
+                    }
+                    Destination.FAVORITES -> path(12f, 3f, 15f, 9f, 22f, 10f, 17f, 15f,
+                        18f, 22f, 12f, 18f, 6f, 22f, 7f, 15f, 2f, 10f, 9f, 9f, 12f, 3f)
+                    Destination.SETTINGS -> {
+                        canvas.drawCircle(12f, 12f, 4f, paint)
+                        canvas.drawCircle(12f, 12f, 8f, paint)
+                        for (i in 0 until 8) {
+                            canvas.withRotation(i * 45f, 12f, 12f) {
+                                line(12f, 2f, 12f, 4f)
+                            }
                         }
                     }
                 }
             }
-            canvas.restore()
         }
         override fun setAlpha(alpha: Int) { paint.alpha = alpha; invalidateSelf() }
         override fun setColorFilter(filter: ColorFilter?) { paint.colorFilter = filter; invalidateSelf() }

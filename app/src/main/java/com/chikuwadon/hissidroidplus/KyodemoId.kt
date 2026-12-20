@@ -5,8 +5,11 @@ import java.net.URI
 /** Keep legacy Edge board names in storage. Other services use their menu codes.
  * 5_ is a local namespace only, as Kyodemo uses bare 5ch board paths. */
 object KyodemoId {
+    const val DEFAULT_BOARD = "liveedge"
     private val five = Regex("[A-Za-z0-9]{1,58}")
     private val thread = Regex("^/sdemo/r/([A-Za-z0-9_]{1,60})/([0-9]{1,20})(?:/([0-9]{1,6}))?/?$")
+
+    fun fiveBoard(code: String): String? = if (five.matches(code)) "5_" + code else null
 
     fun fromPath(code: String): String = when {
         code.startsWith("e_e_") && code.length > 4 -> code.drop(4)
@@ -22,7 +25,7 @@ object KyodemoId {
     }
 
     fun legacy(board: String) = path(board).startsWith("e_e_")
-    fun label(board: String) = KyodemoOtherBoards.serviceFor(board)?.label
+    fun label(board: String) = if (board == "edge") "エッジ2" else KyodemoOtherBoards.serviceFor(board)?.label
         ?: if (board.startsWith("5_")) "5ch (Kyodemo)" else "エッヂ"
 
     /** Map only known reader origins. Never use the supplied host as a network target. */

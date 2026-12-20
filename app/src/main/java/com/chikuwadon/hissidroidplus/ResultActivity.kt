@@ -953,7 +953,7 @@ class ResultActivity : CheckerActivity() {
         }
         fallbackAttempted = true
         edgeDiagnostic = firstError ?: "通信成功 / ネイティブ解析0件"
-        status.text = "Kyodemo / ブラウザ方式で再取得中…"
+        status.setText(R.string.kyodemo_retry)
         val web = WebView(this).apply {
             alpha = 0.01f
             isClickable = false

@@ -123,7 +123,7 @@ class HomeActivity : CheckerActivity() {
         edgeId = findViewById(R.id.edge_user_id)
         edgeDateSummary = findViewById(R.id.edge_date_summary)
         prefs = getPreferences(MODE_PRIVATE)
-        edgeBoard.setText(prefs.getString("edge_board", "liveedge"))
+        edgeBoard.setText(prefs.getString("edge_board", KyodemoId.DEFAULT_BOARD))
         dateSummary = findViewById(R.id.date_summary)
         hissiAnyDate = findViewById(R.id.hissi_any_date)
         edgeAnyDate = findViewById(R.id.edge_any_date)
@@ -472,10 +472,10 @@ class HomeActivity : CheckerActivity() {
             networks.map { it.label } + favorites.map { "★ " + OtherBoardSelection.displayLabel(it) }
         showList("Kyodemo · 掲示板", labels, { index ->
             when {
-                index == 0 -> edgeBoard.setText("liveedge")
+                index == 0 -> edgeBoard.setText(KyodemoId.DEFAULT_BOARD)
                 index == 1 -> {
-                    val code = board.text.toString().trim()
-                    if (code.matches(Regex("[A-Za-z0-9]{1,58}"))) edgeBoard.setText("5_" + code)
+                    val code = KyodemoId.fiveBoard(board.text.toString().trim())
+                    if (code != null) edgeBoard.setText(code)
                     else toast("先に5chの板を選択してください")
                 }
                 index - 2 < networks.size -> chooseKyodemoBoard(networks[index - 2], emptyList())
