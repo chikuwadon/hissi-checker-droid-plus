@@ -173,6 +173,7 @@ class HomeActivity : CheckerActivity() {
                     putString("edge_board", code)
                     putString("edge_last_id", user)
                 }
+                refreshKyodemoSelection()
                 cancelHomeWork()
                 // Resolve the site's real thread key without intermediate UI.
                 openEdgeDirect(code, date, user, edgeAnyDate.isChecked)
@@ -364,7 +365,7 @@ class HomeActivity : CheckerActivity() {
         try {
             val request = HissiScheme.parse(inbound.dataString)
             if (request.site == CheckerQuery.Site.EDGE) {
-                edgeBoard.setText(request.board)
+                setKyodemoBoard(request.board)
                 edgeId.setText(request.id)
                 val anyDate = request.date.isEmpty()
                 edgeAnyDate.isChecked = anyDate
