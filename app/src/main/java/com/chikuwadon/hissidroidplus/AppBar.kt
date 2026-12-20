@@ -1,5 +1,6 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.graphics.withTranslation
 import android.app.Activity
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -20,7 +21,8 @@ object AppBar {
     fun title(a: Activity, label: String, padded: Boolean = true): TextView =
         TextView(a).apply {
             text = label
-            textSize = 20f
+            textSize = 21f
+            androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(a.getColor(R.color.text_primary))
             gravity = Gravity.CENTER_VERTICAL
@@ -31,7 +33,7 @@ object AppBar {
 
     fun action(a: Activity, icon: Icon, description: String): ImageButton =
         ImageButton(a).apply {
-            background = null
+            setBackgroundResource(R.drawable.nav_background)
             scaleType = android.widget.ImageView.ScaleType.CENTER
             setPadding(0, 0, 0, 0)
             contentDescription = description
@@ -40,6 +42,7 @@ object AppBar {
         }
 
     fun setIcon(a: Activity, view: ImageButton, icon: Icon, active: Boolean) {
+        view.isSelected = active
         val color = a.getColor(if (active) R.color.accent else R.color.text_secondary)
         val size = MainNavigation.dp(a, 24)
         val existing = view.drawable as? Symbol
@@ -58,34 +61,33 @@ object AppBar {
             strokeJoin = Paint.Join.ROUND
         }
         override fun draw(canvas: Canvas) {
-            canvas.save()
-            canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
-            canvas.scale(bounds.width() / 24f, bounds.height() / 24f)
-            fun line(x: Float, y: Float, x2: Float, y2: Float) = canvas.drawLine(x, y, x2, y2, pen)
-            fun check(x: Float, y: Float) {
-                val path = Path().apply { moveTo(x, y); lineTo(x + 3f, y + 3f); lineTo(x + 8f, y - 3f) }
-                canvas.drawPath(path, pen)
+            canvas.withTranslation(bounds.left.toFloat(), bounds.top.toFloat()) {
+                canvas.scale(bounds.width() / 24f, bounds.height() / 24f)
+                fun line(x: Float, y: Float, x2: Float, y2: Float) = canvas.drawLine(x, y, x2, y2, pen)
+                fun check(x: Float, y: Float) {
+                    val path = Path().apply { moveTo(x, y); lineTo(x + 3f, y + 3f); lineTo(x + 8f, y - 3f) }
+                    canvas.drawPath(path, pen)
+                }
+                when (icon) {
+                    Icon.SEARCH -> { canvas.drawCircle(10.5f, 10.5f, 6.8f, pen); line(15.5f, 15.5f, 21f, 21f) }
+                    Icon.SELECT -> {
+                        canvas.drawRoundRect(3f, 4f, 10f, 11f, 1.2f, 1.2f, pen)
+                        canvas.drawRoundRect(3f, 14f, 10f, 21f, 1.2f, 1.2f, pen)
+                        line(14f, 7.5f, 21f, 7.5f)
+                        line(14f, 17.5f, 21f, 17.5f)
+                    }
+                    Icon.MORE -> {
+                        pen.style = Paint.Style.FILL
+                        for (y in listOf(5f, 12f, 19f)) canvas.drawCircle(12f, y, 1.7f, pen)
+                        pen.style = Paint.Style.STROKE
+                    }
+                    Icon.SWITCH -> {
+                        line(3f, 7f, 20f, 7f); line(16f, 3f, 20f, 7f); line(16f, 11f, 20f, 7f)
+                        line(21f, 17f, 4f, 17f); line(8f, 13f, 4f, 17f); line(8f, 21f, 4f, 17f)
+                    }
+                    Icon.DONE -> { val path = Path().apply { moveTo(4f, 12f); lineTo(10f, 18f); lineTo(21f, 6f) }; canvas.drawPath(path, pen) }
+                }
             }
-            when (icon) {
-                Icon.SEARCH -> { canvas.drawCircle(10.5f, 10.5f, 6.8f, pen); line(15.5f, 15.5f, 21f, 21f) }
-                Icon.SELECT -> {
-                    canvas.drawRoundRect(3f, 4f, 10f, 11f, 1.2f, 1.2f, pen)
-                    canvas.drawRoundRect(3f, 14f, 10f, 21f, 1.2f, 1.2f, pen)
-                    line(14f, 7.5f, 21f, 7.5f)
-                    line(14f, 17.5f, 21f, 17.5f)
-                }
-                Icon.MORE -> {
-                    pen.style = Paint.Style.FILL
-                    for (y in listOf(5f, 12f, 19f)) canvas.drawCircle(12f, y, 1.7f, pen)
-                    pen.style = Paint.Style.STROKE
-                }
-                Icon.SWITCH -> {
-                    line(3f, 7f, 20f, 7f); line(16f, 3f, 20f, 7f); line(16f, 11f, 20f, 7f)
-                    line(21f, 17f, 4f, 17f); line(8f, 13f, 4f, 17f); line(8f, 21f, 4f, 17f)
-                }
-                Icon.DONE -> { val path = Path().apply { moveTo(4f, 12f); lineTo(10f, 18f); lineTo(21f, 6f) }; canvas.drawPath(path, pen) }
-            }
-            canvas.restore()
         }
         fun matches(icon: Icon, color: Int, size: Int): Boolean =
             this.icon == icon && pen.color == color && this.size == size

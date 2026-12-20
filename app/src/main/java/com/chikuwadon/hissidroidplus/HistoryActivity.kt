@@ -1,13 +1,13 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.net.toUri
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.TextUtils
@@ -108,6 +108,8 @@ internal class HistoryContent(
     private lateinit var menuButton: ImageButton
     private lateinit var selectedActions: TextView
     private lateinit var deleteSelected: TextView
+    private lateinit var emptyMessage: TextView
+    private var loadFailed = false
     private lateinit var list: ListView
     private lateinit var selectionActions: LinearLayout
     private val rows = ArrayList<SearchHistory.Entry>()
@@ -264,7 +266,7 @@ internal class HistoryContent(
         selectionActions = actions
 
         list = ListView(host).apply {
-            divider = ColorDrawable(getColor(R.color.divider))
+            divider = getColor(R.color.divider).toDrawable()
             dividerHeight = dp(1)
             selector = TouchFeedback.listSelector(host)
             // Platform fast-scroll can intercept touches well inside the row.
@@ -276,6 +278,17 @@ internal class HistoryContent(
             adapter = this@HistoryContent.adapter
         }
         val listFrame = FrameLayout(host)
+        emptyMessage = text("", 14, getColor(R.color.text_secondary)).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(24), dp(12), dp(24), dp(12))
+            setLineSpacing(dp(4).toFloat(), 1f)
+            setOnClickListener {
+                if (loadFailed) refresh() else if (filter.active()) showHistoryFilter()
+            }
+            TouchFeedback.foreground(this, 18)
+        }
+        listFrame.addView(emptyMessage, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        list.emptyView = emptyMessage
         listFrame.addView(list, FrameLayout.LayoutParams(-1, -1))
         listFrame.addView(HistoryScrollRail(host, list),
             FrameLayout.LayoutParams(dp(12), -1, Gravity.RIGHT))
@@ -297,7 +310,7 @@ internal class HistoryContent(
                 Toast.makeText(host, "履歴のURLが無効です", Toast.LENGTH_SHORT).show()
                 return@setOnItemClickListener
             }
-            host.startActivity(Intent(host, ResultActivity::class.java).setData(Uri.parse(entry.url))
+            host.startActivity(Intent(host, ResultActivity::class.java).setData(entry.url.toUri())
                 .putExtra(ResultActivity.EXTRA_RETURN_DESTINATION,
                     if (favoritesScreen) MainNavigation.Destination.FAVORITES.name else MainNavigation.Destination.HISTORY.name))
         }
@@ -446,6 +459,7 @@ internal class HistoryContent(
         if (disposed || !::list.isInitialized) return
         val generation = ++refreshGeneration
         refreshing = true
+        loadFailed = false
         updateSelectionUi()
         val requestedTab = tab
         val requestedArchive = screenState.archive
@@ -479,6 +493,7 @@ internal class HistoryContent(
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed && generation == refreshGeneration) {
                         refreshing = false
+                        loadFailed = true
                         // Do not expose stale rows under newly selected filter conditions.
                         rows.clear()
                         chosen.clear()
@@ -651,6 +666,18 @@ internal class HistoryContent(
         selectedActions.text = getString(R.string.history_selected_count, chosen.size)
         deleteSelected.isEnabled = !refreshing && chosen.isNotEmpty()
         deleteSelected.alpha = if (deleteSelected.isEnabled) 1f else 0.45f
+        if (rows.isEmpty()) {
+            emptyMessage.isClickable = !refreshing && (loadFailed || filter.active())
+            emptyMessage.isFocusable = emptyMessage.isClickable
+            emptyMessage.text = when {
+                refreshing -> "読み込み中…"
+                loadFailed -> "読み込めませんでした\nタップして再試行"
+                filter.active() -> "該当する項目がありません\nタップして検索条件を変更"
+                favoritesScreen -> "お気に入りはまだありません\n履歴の ☆ から登録できます"
+                screenState.archive -> "過去ログの検索結果から開いたスレッドがここに表示されます"
+                else -> "IDを検索するとここに履歴が表示されます"
+            }
+        }
         adapter.notifyDataSetChanged()
     }
 
@@ -681,6 +708,10 @@ internal class HistoryContent(
                     descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
                 }
                 val number = text("", 12, getColor(R.color.text_secondary)).apply {
+                    fontFeatureSettings = "tnum"
+                    isSingleLine = true
+                    setHorizontallyScrolling(false)
+                    setAutoSizeTextTypeUniformWithConfiguration(8, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                     gravity = Gravity.CENTER
                 }
                 row.addView(number, LinearLayout.LayoutParams(dp(34), dp(48)))
@@ -689,11 +720,13 @@ internal class HistoryContent(
                     gravity = Gravity.CENTER_VERTICAL
                 }
                 val title = text("", 14, getColor(R.color.text_primary)).apply {
+                    typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
                     isSingleLine = true
                     ellipsize = TextUtils.TruncateAt.END
                 }
                 labels.addView(title)
-                val detail = text("", 11, getColor(R.color.text_secondary)).apply {
+                val detail = text("", 12, getColor(R.color.text_secondary)).apply {
+                    fontFeatureSettings = "tnum"
                     isSingleLine = true
                     ellipsize = TextUtils.TruncateAt.END
                 }
@@ -716,7 +749,12 @@ internal class HistoryContent(
                 holder.root.background = null
             }
             holder.number.text = if (selection) (if (checked) "☑" else "☐") else (position + 1).toString()
-            holder.number.textSize = if (selection) 21f else 12f
+            if (holder.number.isSelected != selection) {
+                holder.number.isSelected = selection
+                holder.number.setAutoSizeTextTypeUniformWithConfiguration(
+                    8, if (selection) 21 else 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP
+                )
+            }
             holder.number.setTextColor(getColor(
                 if (checked) R.color.accent else R.color.text_secondary
             ))

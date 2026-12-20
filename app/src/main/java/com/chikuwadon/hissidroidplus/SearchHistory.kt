@@ -1,5 +1,7 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.content.edit
+import androidx.core.database.sqlite.transaction
 import android.content.Context
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
@@ -66,7 +68,7 @@ object SearchHistory {
     ) {
         val isArchive: Boolean get() = archiveTitle.isNotEmpty()
         fun displayId(): String = id.replaceFirst(ID_PREFIX, "")
-        fun title(): String = if (isArchive) archiveTitle else (if (site == "edge") "エッヂ" else "5ch") +
+        fun title(): String = if (isArchive) archiveTitle else (if (site == "edge") KyodemoId.label(board) else "5ch") +
             " / " + (if (board.isEmpty()) "不明な板" else board)
 
         fun effectiveDate(): String {
@@ -88,9 +90,9 @@ object SearchHistory {
         }
     }
 
-    private fun legacy(context: Context, key: String): MutableList<Entry> {
+    private fun legacy(preferences: android.content.SharedPreferences, key: String): MutableList<Entry> {
         val out = ArrayList<Entry>()
-        val source = context.getSharedPreferences(STORE, Context.MODE_PRIVATE).getString(key, "[]")
+        val source = preferences.getString(key, "[]")
         try {
             val json = JSONArray(source)
             for (i in 0 until json.length()) {
@@ -120,12 +122,13 @@ object SearchHistory {
     }
 
     /** SQLiteOpenHelper wraps onCreate in a transaction: preserve legacy data until import succeeds. */
-    private class Store(private val app: Context) : SQLiteOpenHelper(app, "search_history.db", null, 1) {
+    private class Store(app: Context) : SQLiteOpenHelper(app, "search_history.db", null, 1) {
+        private val migrationSource = app.getSharedPreferences(STORE, Context.MODE_PRIVATE)
         override fun onCreate(db: SQLiteDatabase) {
             for ((table, key) in listOf("recent" to RECENT, "favorites" to FAVORITES)) {
                 db.execSQL("CREATE TABLE $table (url TEXT PRIMARY KEY NOT NULL, site TEXT NOT NULL, board TEXT NOT NULL, day TEXT NOT NULL, user_id TEXT NOT NULL, viewed_at INTEGER NOT NULL, posts INTEGER NOT NULL)")
                 db.execSQL("CREATE INDEX ${table}_viewed ON $table(viewed_at DESC)")
-                for (entry in legacy(app, key)) {
+                for (entry in legacy(migrationSource, key)) {
                     check(db.insertWithOnConflict(table, null, values(entry), SQLiteDatabase.CONFLICT_REPLACE) != -1L)
                 }
             }
@@ -143,7 +146,7 @@ object SearchHistory {
         // The old records are removed only after the SQLite creation transaction committed.
         val old = app.getSharedPreferences(STORE, Context.MODE_PRIVATE)
         if (old.contains(RECENT) || old.contains(FAVORITES)) {
-            old.edit().remove(RECENT).remove(FAVORITES).apply()
+            old.edit { remove(RECENT).remove(FAVORITES) }
         }
         return database
     }
@@ -181,6 +184,21 @@ object SearchHistory {
     }
 
     /** Called on the history worker. Only the visible collection is decoded into Entry objects. */
+    /** Called only on the shared history worker, with validated records. */
+    internal fun backupRows(context: Context, favorites: Boolean): List<Entry> =
+        load(db(context), if (favorites) "favorites" else "recent")
+
+    internal fun restoreRows(context: Context, recent: List<Entry>, favorites: List<Entry>) {
+        val database = db(context)
+        database.transaction {
+            for ((table, rows) in listOf("recent" to recent, "favorites" to favorites)) {
+                database.delete(table, null, null)
+                for (row in rows) check(database.insertWithOnConflict(table, null, values(row),
+                    SQLiteDatabase.CONFLICT_REPLACE) != -1L)
+            }
+        }
+    }
+
     fun screenSnapshot(context: Context, favoritesScreen: Boolean, filter: HistoryFilter, sort: Int): ScreenSnapshot {
         val database = db(context)
         val source = load(database, if (favoritesScreen) "favorites" else "recent")
@@ -227,14 +245,10 @@ object SearchHistory {
         val app = context.applicationContext
         runAsync {
             val database = db(app)
-            database.beginTransaction()
-            try {
+            database.transaction {
                 check(database.insertWithOnConflict("recent", null, values(entry), SQLiteDatabase.CONFLICT_REPLACE) != -1L)
                 trim(database, limit(app))
                 database.update("favorites", values(entry), "url = ?", arrayOf(url))
-                database.setTransactionSuccessful()
-            } finally {
-                database.endTransaction()
             }
         }
     }
@@ -252,15 +266,11 @@ object SearchHistory {
 
     private fun deleteEntries(context: Context, table: String, urls: Set<String>) {
         val database = db(context)
-        database.beginTransaction()
-        try {
+        database.transaction {
             for (chunk in urls.chunked(400)) {
                 val placeholders = chunk.joinToString(",") { "?" }
                 database.delete(table, "url IN ($placeholders)", chunk.toTypedArray())
             }
-            database.setTransactionSuccessful()
-        } finally {
-            database.endTransaction()
         }
     }
 

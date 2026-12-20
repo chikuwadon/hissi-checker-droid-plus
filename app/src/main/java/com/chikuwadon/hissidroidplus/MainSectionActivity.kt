@@ -53,7 +53,16 @@ internal open class SectionContent(protected val host: Activity) {
         return body
     }
 
-    fun row(body: LinearLayout, label: String, action: () -> Unit): TextView {
+    protected fun settingValue(label: String): CharSequence {
+        val start = label.indexOf('：') + 1
+        if (start <= 0 || start == label.length) return label
+        return android.text.SpannableString(label).apply {
+            setSpan(android.text.style.ForegroundColorSpan(host.getColor(R.color.accent)),
+                start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
+    fun row(body: LinearLayout, label: CharSequence, action: () -> Unit): TextView {
         val item = TextView(host).apply {
             text = label
             textSize = 15f
@@ -61,19 +70,36 @@ internal open class SectionContent(protected val host: Activity) {
             minHeight = dp(52)
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
+            isFocusable = true
+            compoundDrawablePadding = dp(8)
+            setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_setting_next, 0)
             TouchFeedback.foreground(this)
             setOnClickListener { action() }
         }
         body.addView(item, LinearLayout.LayoutParams(-1, -2))
-        body.addView(View(host).apply { setBackgroundColor(host.getColor(R.color.divider)) },
-            LinearLayout.LayoutParams(-1, dp(1)))
+        separator(body)
         return item
+    }
+
+    protected fun separator(body: LinearLayout) {
+        val line = View(host).apply {
+            setBackgroundColor(host.getColor(R.color.divider))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        body.addView(line, LinearLayout.LayoutParams(-1,
+            host.resources.getDimensionPixelSize(R.dimen.hairline)).apply {
+            marginStart = dp(12)
+            marginEnd = dp(12)
+        })
     }
 
     fun caption(body: LinearLayout, label: String) {
         body.addView(TextView(host).apply {
             text = label
             textSize = 13f
+            androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setLineSpacing(dp(2).toFloat(), 1f)
             setTextColor(host.getColor(R.color.text_secondary))
             setPadding(dp(12), dp(12), dp(12), dp(8))
         })

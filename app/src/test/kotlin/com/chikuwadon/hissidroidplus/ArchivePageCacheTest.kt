@@ -1,8 +1,8 @@
 package com.chikuwadon.hissidroidplus
 
 import java.util.Collections
-import org.junit.Test
-import org.junit.Assert.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.*
 
 class ArchivePageCacheTest {
     private val query = ArchiveQuery("Android")

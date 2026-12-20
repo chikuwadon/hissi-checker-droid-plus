@@ -40,6 +40,7 @@ object ArchiveOriginalLink {
             return "https://jbbs.shitaraba.net/bbs/read.cgi/" + shitaraba.groupValues[1] + "/" + shitaraba.groupValues[2] + "/$key/"
         if (key.length == 10) {
             val suffix = board.substringAfter('_')
+            if (board.startsWith("v_")) return "https://ex14.vip2ch.com/test/read.cgi/$suffix/$key/"
             if (board.startsWith("m_")) return "https://machi.to/bbs/read.cgi/$suffix/$key/"
             if (board.startsWith("e_p_")) return "https://bbs.punipuni.eu/test/read.cgi/" + board.removePrefix("e_p_") + "/$key/"
             if (board.startsWith("e_j_")) return "https://bbs.jpnkn.com/test/read.cgi/" + board.removePrefix("e_j_") + "/$key/"

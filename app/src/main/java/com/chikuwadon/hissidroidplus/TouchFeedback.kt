@@ -1,9 +1,9 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.graphics.drawable.toDrawable
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.view.View
@@ -19,14 +19,14 @@ object TouchFeedback {
     @JvmStatic
     fun ripple(context: Context, cornerDp: Int = 8): RippleDrawable {
         val accent = context.getColor(R.color.accent)
-        val rippleColor = Color.argb(75, Color.red(accent), Color.green(accent), Color.blue(accent))
+        val rippleColor = Color.argb(48, Color.red(accent), Color.green(accent), Color.blue(accent))
         val mask = GradientDrawable().apply {
             setColor(Color.WHITE)
             cornerRadius = dp(context, cornerDp)
         }
         return RippleDrawable(
             ColorStateList.valueOf(rippleColor),
-            ColorDrawable(Color.TRANSPARENT),
+            Color.TRANSPARENT.toDrawable(),
             mask
         )
     }
@@ -52,7 +52,7 @@ object TouchFeedback {
             view.invalidate()
             view.postDelayed({
                 if (view.foreground === ripple) {
-                    ripple.state = intArrayOf(android.R.attr.state_enabled)
+                    ripple.state = view.drawableState
                     view.invalidate()
                 }
             }, 170L)

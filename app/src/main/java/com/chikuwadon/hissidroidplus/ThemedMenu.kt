@@ -1,14 +1,14 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.net.toUri
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -65,7 +65,7 @@ object ThemedMenu {
         LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(a, padding), dp(a, padding), dp(a, padding), dp(a, padding))
-            background = panelBackground(a, 15)
+            setBackgroundResource(R.drawable.section_background)
         }
 
     /** Compact popup attached to toolbar action, not a modal dialog. */
@@ -79,7 +79,7 @@ object ThemedMenu {
         val width = min(panelWidth(a, 304), max(dp(a, 156), desired))
         val popup = PopupWindow(panel, width, ViewGroup.LayoutParams.WRAP_CONTENT, true)
         popup.isOutsideTouchable = true
-        popup.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        popup.setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
         popup.elevation = dp(a, 10).toFloat()
         var actionPending = false
         items.forEachIndexed { index, value ->
@@ -130,7 +130,7 @@ object ThemedMenu {
         val width = min(availableWidth, max(dp(a, 170), max(ordinaryWidth, checkableWidth)))
         val popup = PopupWindow(panel, width, ViewGroup.LayoutParams.WRAP_CONTENT, true)
         popup.isOutsideTouchable = true
-        popup.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        popup.setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
         popup.elevation = dp(a, 10).toFloat()
         var actionPending = false
         items.forEachIndexed { index, value ->
@@ -198,6 +198,7 @@ object ThemedMenu {
             window?.apply {
                 setBackgroundDrawableResource(android.R.color.transparent)
                 setGravity(Gravity.CENTER)
+                setDimAmount(0.42f)
                 setLayout(panelWidth(a, 420), WindowManager.LayoutParams.WRAP_CONTENT)
             }
             show()
@@ -227,10 +228,10 @@ object ThemedMenu {
         text(a, label, 14, a.getColor(R.color.text_primary)).apply {
             gravity = Gravity.CENTER
             setPadding(dp(a, 8), 0, dp(a, 8), 0)
-            background = if (outlined) panelBackground(a, 9).apply { setColor(a.getColor(R.color.button_surface)) }
+            background = if (outlined) panelBackground(a, 14).apply { setColor(a.getColor(R.color.button_surface)) }
             else GradientDrawable().apply {
                 setColor(a.getColor(R.color.button_surface))
-                cornerRadius = dp(a, 9).toFloat()
+                cornerRadius = dp(a, 14).toFloat()
             }
             applyTouch(a, this)
         }
@@ -245,7 +246,9 @@ object ThemedMenu {
     internal fun showForm(a: Activity, panel: LinearLayout): AlertDialog = dialog(a, panel)
 
     private fun title(a: Activity, name: String): TextView =
-        text(a, name, 17, a.getColor(R.color.text_primary)).apply {
+        text(a, name, 18, a.getColor(R.color.text_primary)).apply {
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
             setPadding(dp(a, 8), dp(a, 4), dp(a, 8), dp(a, 11))
         }
 
@@ -429,7 +432,7 @@ object ThemedMenu {
         panel.addView(link)
         link.setOnClickListener {
             try {
-                a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri))
+                a.startExternal(Intent(Intent.ACTION_VIEW, uri.toUri())
                     .addCategory(Intent.CATEGORY_BROWSABLE))
             } catch (_: Exception) {
                 // No browser installed, no action.

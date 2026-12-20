@@ -29,7 +29,7 @@ class CheckerQuery private constructor(
         private val SHARED_BOARD = Pattern.compile("(?:read\\.cgi|read\\.php)/([A-Za-z0-9_]+)/")
         private val SHARED_DATE = Pattern.compile("([0-9]{4})/([0-9]{1,2})/([0-9]{1,2})")
         private val SHARED_ID = Pattern.compile("(?i)\\bID\\s*[:：]\\s*([A-Za-z0-9+./_-]+)")
-        private val EDGE_PATH = Pattern.compile("^/sdemo/b/e_e_([A-Za-z0-9_]+)/?$")
+        private val EDGE_PATH = Pattern.compile("^/sdemo/b/([A-Za-z0-9_]{1,64})/?$")
         private val URL = Pattern.compile("https?://[^\\s<>'\\\"）]+", Pattern.CASE_INSENSITIVE)
 
         @JvmStatic
@@ -81,14 +81,20 @@ class CheckerQuery private constructor(
                 val matched = HISSI_PATH.matcher(path)
                 if (!matched.matches()) throw IllegalArgumentException("hissi.orgの結果URLを指定してください")
                 require(BOARD.matcher(matched.group(1)).matches()) { "板名が不正です" }
-                return CheckerQuery(Site.HISSI, matched.group(1), "", "", "", url)
+                val parts = path.removePrefix("/read.php/").removeSuffix(".html").split('/', limit = 3)
+                val day = parts.getOrNull(1)?.takeIf { runCatching { checkDate(it) }.isSuccess }.orEmpty()
+                val decoded = if (day.isEmpty()) "" else runCatching {
+                    String(java.util.Base64.getDecoder().decode(parts[2]), StandardCharsets.UTF_8)
+                        .takeIf { it.matches(Regex("[A-Za-z0-9+./_-]{1,80}")) }.orEmpty()
+                }.getOrDefault("")
+                return CheckerQuery(Site.HISSI, matched.group(1), decoded, day, "", url)
             }
             if ((host.equals("kyodemo.net", true) || host.equals("www.kyodemo.net", true)) &&
                 uri.scheme == "https"
             ) {
-                val matched = EDGE_PATH.matcher(path)
-                if (!matched.matches()) throw IllegalArgumentException("エッヂ用のURLではありません")
-                val name = matched.group(1)
+                val matched = EDGE_PATH.matcher(uri.rawPath.orEmpty())
+                if (!matched.matches()) throw IllegalArgumentException("KyodemoのID検索URLを指定してください")
+                val name = KyodemoId.fromPath(matched.group(1))
                 require(BOARD.matcher(name).matches()) { "板名が不正です" }
                 validateCheckerArguments(uri.rawQuery)
                 val bs = arg(uri.rawQuery, "bs")
@@ -101,8 +107,19 @@ class CheckerQuery private constructor(
                 ) {
                     val prefixed = search.startsWith("id:", ignoreCase = true)
                     val searchedId = if (prefixed) search.substring(3) else search
-                    val canonicalSearch = "https://www.kyodemo.net/sdemo/b/e_e_" + name +
+                    val canonicalSearch = "https://www.kyodemo.net/sdemo/b/" + KyodemoId.path(name) +
                         "/?bs=hi&k=" + enc(if (prefixed) "id:" + searchedId else searchedId)
+                    val from = arg(uri.rawQuery, "fr").orEmpty()
+                    val to = arg(uri.rawQuery, "to").orEmpty()
+                    if (from.isNotEmpty() || to.isNotEmpty()) {
+                        require(from == to && from.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}"))) {
+                            "日付は1日分を指定してください"
+                        }
+                        val day = from.replace("-", "")
+                        checkDate(day)
+                        return CheckerQuery(Site.EDGE, name, searchedId, day, "",
+                            canonicalSearch + "&fr=" + from + "&to=" + to)
+                    }
                     return CheckerQuery(Site.EDGE, name, searchedId, "", "", canonicalSearch)
                 }
                 require(bs == null && search == null) { "検索形式が不正です" }
@@ -113,7 +130,7 @@ class CheckerQuery private constructor(
                     key == null || !key.matches(Regex("\\d{10,20}"))
                 ) throw IllegalArgumentException("hiまたはkeyが不正です")
                 checkDate(date)
-                var canonical = "https://www.kyodemo.net/sdemo/b/e_e_" + name +
+                var canonical = "https://www.kyodemo.net/sdemo/b/" + KyodemoId.path(name) +
                     "/?hi=" + enc(id) + "&key=" + key + "&date=" + date
                 val token = arg(uri.rawQuery, "c")
                 if (token != null && token.matches(Regex("[A-Za-z0-9_-]{1,48}"))) {
@@ -218,12 +235,15 @@ class CheckerQuery private constructor(
         private fun findUrl(shared: String): String {
             val matcher = URL.matcher(shared.replace("&amp;", "&"))
             if (!matcher.find()) throw IllegalArgumentException("URLが見つかりません")
-            return matcher.group().replace(Regex("[.,。]+$"), "")
+            val found = matcher.group()
+            // A terminal dot can be part of an ID in the k parameter.
+            return if (found.substringAfterLast('&').contains("k="))
+                found.trimEnd(',', '。') else found.replace(Regex("[.,。]+$"), "")
         }
 
         // Reject ambiguous repeated checker parameters before choosing either URL form.
         private fun validateCheckerArguments(query: String?) {
-            val known = setOf("bs", "k", "hi", "key", "date", "c")
+            val known = setOf("bs", "k", "hi", "key", "date", "c", "fr", "to")
             val seen = HashSet<String>()
             for (segment in query.orEmpty().split('&')) {
                 val name = URLDecoder.decode(segment.substringBefore('='), StandardCharsets.UTF_8.name())

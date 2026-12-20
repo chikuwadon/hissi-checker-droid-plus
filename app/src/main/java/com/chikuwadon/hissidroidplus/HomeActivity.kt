@@ -1,13 +1,13 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.content.edit
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.net.toUri
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
@@ -17,6 +17,8 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.text.TextWatcher
+import android.text.Editable
 import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.fragment.app.FragmentContainerView
@@ -111,11 +113,18 @@ class HomeActivity : CheckerActivity() {
         board = findViewById(R.id.board)
         id = findViewById(R.id.user_id)
         edge = findViewById(R.id.edge_url)
+        findViewById<View>(R.id.choose_network).setOnClickListener { chooseNetwork() }
         edgeBoard = findViewById(R.id.edge_board)
         edgeId = findViewById(R.id.edge_user_id)
         edgeDateSummary = findViewById(R.id.edge_date_summary)
         prefs = getPreferences(MODE_PRIVATE)
-        edgeBoard.setText(prefs.getString("edge_board", "liveedge"))
+        edgeBoard.setText(prefs.getString("edge_board", KyodemoId.DEFAULT_BOARD))
+        edgeBoard.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { refreshKyodemoSelection() }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        refreshKyodemoSelection()
         dateSummary = findViewById(R.id.date_summary)
         hissiAnyDate = findViewById(R.id.hissi_any_date)
         edgeAnyDate = findViewById(R.id.edge_any_date)
@@ -124,11 +133,11 @@ class HomeActivity : CheckerActivity() {
         dateSummary.visibility = if (hissiAnyDate.isChecked) View.GONE else View.VISIBLE
         edgeDateSummary.visibility = if (edgeAnyDate.isChecked) View.GONE else View.VISIBLE
         hissiAnyDate.setOnCheckedChangeListener { _, checked ->
-            prefs.edit().putBoolean("hissi_recent_search", checked).apply()
+            prefs.edit { putBoolean("hissi_recent_search", checked) }
             dateSummary.visibility = if (checked) View.GONE else View.VISIBLE
         }
         edgeAnyDate.setOnCheckedChangeListener { _, checked ->
-            prefs.edit().putBoolean("edge_any_date", checked).apply()
+            prefs.edit { putBoolean("edge_any_date", checked) }
             edgeDateSummary.visibility = if (checked) View.GONE else View.VISIBLE
         }
         board.setText(prefs.getString("board", ""))
@@ -143,7 +152,7 @@ class HomeActivity : CheckerActivity() {
             CalendarDialog.show(this, LocalDate.of(edgeSelected.get(Calendar.YEAR),
                 edgeSelected.get(Calendar.MONTH) + 1, edgeSelected.get(Calendar.DAY_OF_MONTH))) { day ->
                 edgeSelected.set(day.year, day.monthValue - 1, day.dayOfMonth)
-                prefs.edit().putLong("edge_last_date", edgeSelected.timeInMillis).apply()
+                prefs.edit { putLong("edge_last_date", edgeSelected.timeInMillis) }
                 refreshEdgeDate()
             }
         }
@@ -153,15 +162,18 @@ class HomeActivity : CheckerActivity() {
                 val user = edgeId.text.toString().trim()
                     .replaceFirst(Regex("(?i)^ID\\s*[:：]\\s*"), "").trim()
                 if (!code.matches(Regex("[A-Za-z0-9_]{1,60}"))) {
-                    throw IllegalArgumentException("エッヂの板名が不正です")
+                    throw IllegalArgumentException("板コードが不正です")
                 }
                 if (!user.matches(Regex("[A-Za-z0-9+./_-]{1,64}"))) {
-                    throw IllegalArgumentException("エッヂのIDが不正です")
+                    throw IllegalArgumentException("IDが不正です")
                 }
                 val date = formatDate(edgeSelected)
                 CheckerQuery.validateDate(date)
-                prefs.edit().putString("edge_board", code)
-                    .putString("edge_last_id", user).apply()
+                prefs.edit {
+                    putString("edge_board", code)
+                    putString("edge_last_id", user)
+                }
+                refreshKyodemoSelection()
                 cancelHomeWork()
                 // Resolve the site's real thread key without intermediate UI.
                 openEdgeDirect(code, date, user, edgeAnyDate.isChecked)
@@ -169,13 +181,26 @@ class HomeActivity : CheckerActivity() {
                 toast(bad.message ?: "検索条件が不正です", Toast.LENGTH_LONG)
             }
         }
+        fun bindSearch(field: EditText, actionView: View) {
+            field.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            field.setOnEditorActionListener { _, action, _ ->
+                if (action != android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) false
+                else {
+                    if (actionView.isEnabled) actionView.performClick()
+                    true
+                }
+            }
+        }
+        bindSearch(edge, findViewById(R.id.open_edge))
+        bindSearch(id, findViewById(R.id.search))
+        bindSearch(edgeId, findViewById(R.id.edge_search))
         edgeId.setText(prefs.getString("edge_last_id", ""))
         dateSummary.setOnClickListener {
             CalendarDialog.show(this, LocalDate.of(selected.get(Calendar.YEAR),
                 selected.get(Calendar.MONTH) + 1, selected.get(Calendar.DAY_OF_MONTH))) { day ->
                 selected.set(day.year, day.monthValue - 1, day.dayOfMonth)
                 refreshDate()
-                prefs.edit().putLong("last_date", selected.timeInMillis).apply()
+                prefs.edit { putLong("last_date", selected.timeInMillis) }
             }
         }
         findViewById<View>(R.id.search).setOnClickListener {
@@ -183,8 +208,10 @@ class HomeActivity : CheckerActivity() {
                 val query = CheckerQuery.hissi(
                     board.text.toString().trim(), formatDate(selected), id.text.toString().trim()
                 )
-                prefs.edit().putString("board", query.board)
-                    .putString("last_id", query.id).apply()
+                prefs.edit {
+                    putString("board", query.board)
+                    putString("last_id", query.id)
+                }
                 cancelHomeWork()
                 if (hissiAnyDate.isChecked) {
                     searchHissiRecent(query.board, query.id)
@@ -201,12 +228,9 @@ class HomeActivity : CheckerActivity() {
         findViewById<View>(R.id.open_edge).setOnClickListener {
             try {
                 val query = CheckerQuery.parseUrl(edge.text.toString())
-                if (query.site != CheckerQuery.Site.EDGE) {
-                    throw IllegalArgumentException("エッヂのURLを指定してください")
-                }
                 cancelHomeWork()
                 startActivity(Intent(this, ResultActivity::class.java)
-                    .setData(Uri.parse(query.url)))
+                    .setData(query.url.toUri()))
             } catch (bad: IllegalArgumentException) {
                 toast(bad.message ?: "URLが不正です", Toast.LENGTH_LONG)
             }
@@ -341,7 +365,7 @@ class HomeActivity : CheckerActivity() {
         try {
             val request = HissiScheme.parse(inbound.dataString)
             if (request.site == CheckerQuery.Site.EDGE) {
-                edgeBoard.setText(request.board)
+                setKyodemoBoard(request.board)
                 edgeId.setText(request.id)
                 val anyDate = request.date.isEmpty()
                 edgeAnyDate.isChecked = anyDate
@@ -442,8 +466,88 @@ class HomeActivity : CheckerActivity() {
         }
     }
 
+    private fun refreshKyodemoSelection() {
+        val code = edgeBoard.text.toString().trim()
+        val service = KyodemoOtherBoards.serviceFor(code)
+        val network = when {
+            code == KyodemoId.DEFAULT_BOARD -> "エッヂ"
+            code.startsWith("5_") -> "5ch"
+            service != null -> service.label
+            else -> "掲示板未判定"
+        }
+        val savedLabel = prefs.getString("edge_selected_label", "").orEmpty()
+        val label = if (prefs.getString("edge_selected_label_code", "") == code && savedLabel.isNotBlank())
+            savedLabel else service?.let { s ->
+                KyodemoOtherBoards.knownBoards(s).firstOrNull { it.code == code }?.name
+            } ?: OtherBoardSelection.allFavorites(this).firstOrNull { it.code == code }?.label ?: code
+        findViewById<Button>(R.id.choose_network).text = "$network・$label  ▾"
+    }
+
+    private fun setKyodemoBoard(code: String, label: String? = null) {
+        prefs.edit {
+            putString("edge_board", code)
+            putString("edge_selected_label_code", code)
+            putString("edge_selected_label", label.orEmpty())
+        }
+        edgeBoard.setText(code)
+        refreshKyodemoSelection()
+    }
+
+    private fun chooseNetwork() {
+        val networks = KyodemoOtherBoards.services
+        val favorites = OtherBoardSelection.allFavorites(this)
+        val labels = listOf("エッヂ", "5ch（上の板コードを使用）") +
+            networks.map { it.label } + favorites.map { "★ " + OtherBoardSelection.displayLabel(it) }
+        showList("Kyodemo · 掲示板", labels, { index ->
+            when {
+                index == 0 -> setKyodemoBoard(KyodemoId.DEFAULT_BOARD, "エッヂ")
+                index == 1 -> {
+                    val code = KyodemoId.fiveBoard(board.text.toString().trim())
+                    if (code != null) setKyodemoBoard(code, board.text.toString().trim())
+                    else toast("先に5chの板を選択してください")
+                }
+                index - 2 < networks.size -> chooseKyodemoBoard(networks[index - 2], emptyList())
+                else -> favorites[index - 2 - networks.size].let { setKyodemoBoard(it.code, it.label) }
+            }
+        }, null)
+    }
+
+    private fun chooseKyodemoBoard(service: KyodemoOtherBoards.Service, parents: List<String>) {
+        if (busy) return
+        val category = parents.lastOrNull() ?: service.root
+        val request = homeRequests.begin()
+        val revision = KyodemoCookieControl.revision()
+        toast("板一覧を取得中…")
+        pendingHomeWork = worker.submit {
+            val menu = runCatching { KyodemoOtherBoards.fetch(service, category) }.getOrNull()
+            runOnUiThread {
+                if (!completeHomeWork(request) || revision != KyodemoCookieControl.revision()) return@runOnUiThread
+                if (menu == null || (menu.boards.isEmpty() && menu.categories.isEmpty())) {
+                    toast("板一覧を取得できませんでした")
+                    return@runOnUiThread
+                }
+                val children = menu.categories.filter { it.code !in parents && it.code != service.root }
+                val names = children.map { it.label + "  ›" } + menu.boards.map { it.toString() }
+                showList(service.label, names, { index ->
+                    if (index < children.size) chooseKyodemoBoard(service, parents + children[index].code)
+                    else menu.boards[index - children.size].let { setKyodemoBoard(KyodemoId.fromPath(it.code), it.name) }
+                }, {
+                    if (parents.isEmpty()) chooseNetwork() else chooseKyodemoBoard(service, parents.dropLast(1))
+                })
+            }
+        }
+    }
+
     private fun openEdgeDirect(code: String, date: String, user: String, anyDate: Boolean) {
         if (busy) return
+        if (!KyodemoId.legacy(code)) {
+            val query = KyodemoId.search(code, user, date.takeUnless { anyDate })
+            startActivity(Intent(this, ResultActivity::class.java)
+                .setData(query.url.toUri())
+                .putExtra(ResultActivity.EXTRA_CONNECTED_ORIGIN, finishAfterDeepLink && !AppSettings.standalone(this)))
+            if (finishAfterDeepLink && !retainHostForDeepLink) finish()
+            return
+        }
         val request = homeRequests.begin()
         toast("エッヂのIDを検索中…")
         pendingHomeWork = worker.submit {
@@ -470,7 +574,7 @@ class HomeActivity : CheckerActivity() {
                         if (token != null) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
                             { EdgeResultTransfer.shared.expire(token) }, EdgeResultTransfer.TTL_MILLIS)
                         startActivity(Intent(this, ResultActivity::class.java)
-                            .setData(Uri.parse(ready))
+                            .setData(ready.toUri())
                             .putExtra(ResultActivity.EXTRA_EDGE_TRANSFER, token)
                             .putExtra(ResultActivity.EXTRA_CONNECTED_ORIGIN, finishAfterDeepLink && !AppSettings.standalone(this))
                             .putExtra(ResultActivity.EXTRA_VERIFY_EDGE_SEARCH_DATE, !anyDate))
@@ -624,20 +728,10 @@ class HomeActivity : CheckerActivity() {
         back: (() -> Unit)?, refresh: Boolean = false, search: (() -> Unit)? = null
     ) {
         if (isFinishing || isDestroyed) return
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                setColor(getColor(R.color.panel))
-                cornerRadius = dp(16).toFloat()
-                setStroke(dp(1), getColor(R.color.border))
-            }
-        }
+        val panel = ThemedMenu.formPanel(this).apply { setPadding(0, 0, 0, 0) }
         val titleRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         panel.addView(titleRow)
-        val heading = TextView(this).apply {
-            text = title
-            textSize = 17f
-            setTextColor(getColor(R.color.text_primary))
+        val heading = ThemedMenu.formTitle(this, title).apply {
             setPadding(dp(18), dp(17), 0, dp(11))
         }
         titleRow.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
@@ -657,7 +751,7 @@ class HomeActivity : CheckerActivity() {
         titleRow.addView(update, LinearLayout.LayoutParams(dp(54), dp(54)))
         TouchFeedback.foreground(update, 12)
         val list = ListView(this).apply {
-            divider = ColorDrawable(getColor(R.color.divider))
+            divider = getColor(R.color.divider).toDrawable()
             dividerHeight = dp(1)
             selector = TouchFeedback.listSelector(this@HomeActivity)
         }
@@ -689,13 +783,13 @@ class HomeActivity : CheckerActivity() {
         val dialog = AlertDialog.Builder(this).create().apply {
             setView(panel)
             create()
+            show()
             window?.apply {
                 setBackgroundDrawableResource(android.R.color.transparent)
                 setGravity(Gravity.CENTER)
-                setLayout(resources.displayMetrics.widthPixels - dp(34),
+                setLayout(min(resources.displayMetrics.widthPixels - dp(34), dp(540)),
                     min((resources.displayMetrics.heightPixels * 0.77f).toInt(), dp(700)))
             }
-            show()
         }
         searchIcon?.setOnClickListener {
             dialog.dismiss()

@@ -1,6 +1,6 @@
 package com.chikuwadon.hissidroidplus
-import org.junit.Test
-import org.junit.Assert.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.*
 
 class KyodemoSessionTest {
     private val SELF = "https://www.kyodemo.net/sdemo/c/s?s=synthetic_session_for_test_123"

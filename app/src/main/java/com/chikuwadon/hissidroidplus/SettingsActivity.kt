@@ -1,5 +1,6 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.content.edit
 import android.app.Activity
 import android.os.Bundle
 import android.view.Gravity
@@ -31,20 +32,27 @@ class SettingsActivity : MainSectionActivity() {
 
 /** One implementation for the hosted SettingsFragment and compatibility activity. */
 internal class SettingsContent(host: Activity) : SectionContent(host) {
+    private var refreshReader: (() -> Unit)? = null
     private var refreshKyodemo: (() -> Unit)? = null
-    fun resume() { refreshKyodemo?.invoke() }
+    fun resume() { refreshKyodemo?.invoke(); refreshReader?.invoke() }
     fun populate(body: LinearLayout) = with(host) {
         caption(body, "外観")
-        row(body, "テーマ") {
-            val values = arrayOf(AppSettings.THEME_DARK, AppSettings.THEME_LIGHT, AppSettings.THEME_SYSTEM)
-            val labels = arrayOf("ダーク", "ライト", "端末の設定に合わせる")
-            val current = AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)
-            ThemedMenu.choose(this, "テーマ", labels, values.indexOf(current)) {
-                AppSettings.prefs(this).edit().putString(AppSettings.THEME, values[it]).apply()
-                recreate()
+        val themes = arrayOf(AppSettings.THEME_DARK, AppSettings.THEME_LIGHT, AppSettings.THEME_SYSTEM)
+        val themeLabels = arrayOf("ダーク", "ライト", "端末の設定に合わせる")
+        val currentTheme = themes.indexOf(AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)).coerceAtLeast(0)
+        row(body, settingValue("テーマ：" + themeLabels[currentTheme])) {
+            ThemedMenu.choose(this, "テーマ", themeLabels, currentTheme) {
+                if (it != currentTheme) {
+                    AppSettings.prefs(this).edit { putString(AppSettings.THEME, themes[it]) }
+                    recreate()
+                }
             }
         }
         caption(body, "操作")
+        val toggleTint = android.content.res.ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(getColor(R.color.accent), getColor(R.color.text_secondary))
+        )
         val animationLabel = "タブ切替アニメーション"
         val animationRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -62,7 +70,7 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         val checkbox = CheckBox(this).apply {
-            buttonTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.accent))
+            buttonTintList = toggleTint
             isChecked = AppSettings.tabAnimations(host)
             minimumWidth = 0
             minimumHeight = 0
@@ -86,8 +94,7 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
             }
         }
         body.addView(animationRow, LinearLayout.LayoutParams(-1, -2))
-        body.addView(View(this).apply { setBackgroundColor(getColor(R.color.divider)) },
-            LinearLayout.LayoutParams(-1, dp(1)))
+        separator(body)
         val retainRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -99,11 +106,12 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
         }
         val retainLabel = TextView(this).apply {
             text = "アプリ終了後も検索結果を保持"
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             textSize = 15f
             setTextColor(getColor(R.color.text_primary))
         }
         val retain = CheckBox(this).apply {
-            buttonTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.accent))
+            buttonTintList = toggleTint
             isChecked = AppSettings.keepSearchResults(host)
             minimumWidth = 0
             minimumHeight = 0
@@ -128,17 +136,16 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
             }
         }
         body.addView(retainRow, LinearLayout.LayoutParams(-1, -2))
-        body.addView(View(this).apply { setBackgroundColor(getColor(R.color.divider)) },
-            LinearLayout.LayoutParams(-1, dp(1)))
+        separator(body)
         caption(body, "過去ログ検索")
         val placementLabels = arrayOf("画面上部", "画面下部")
         fun placementText(): String = "検索欄の位置：" + placementLabels[if (AppSettings.archiveSearchAtBottom(host)) 1 else 0]
         lateinit var placementRow: TextView
-        placementRow = row(body, placementText()) {
+        placementRow = row(body, settingValue(placementText())) {
             ThemedMenu.choose(this, "検索欄の位置", placementLabels,
                 if (AppSettings.archiveSearchAtBottom(host)) 1 else 0) { index ->
                 AppSettings.setArchiveSearchAtBottom(host, index == 1)
-                placementRow.text = placementText()
+                placementRow.text = settingValue(placementText())
             }
         }
         KyodemoCookieControl.initialize(host)
@@ -146,7 +153,7 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
         lateinit var linkRow: TextView
         lateinit var cookieRow: TextView
         fun updateKyodemoRows() {
-            linkRow.text = linkLabel()
+            linkRow.text = settingValue(linkLabel())
             val idle = !KyodemoLinkDialog.isBusy()
             linkRow.isEnabled = idle
             val canDelete = idle && KyodemoCookieControl.hasCookies(host)
@@ -156,7 +163,7 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
             cookieRow.setTextColor(getColor(if (canDelete) R.color.text_primary else R.color.text_secondary))
             cookieRow.alpha = if (canDelete) 1f else 0.5f
         }
-        linkRow = row(body, linkLabel()) {
+        linkRow = row(body, settingValue(linkLabel())) {
             KyodemoLinkDialog.show(host, ::updateKyodemoRows)
         }
         cookieRow = row(body, "KyodemoのCookieを削除") {
@@ -192,7 +199,7 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
             val navCheck = CheckBox(this).apply {
-                buttonTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.accent))
+                buttonTintList = toggleTint
                 isChecked = MainNavigation.isVisible(host, destination)
                 minimumWidth = 0
                 minimumHeight = 0
@@ -217,24 +224,34 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
                 }
             }
             body.addView(navRow, LinearLayout.LayoutParams(-1, -2))
-            body.addView(View(this).apply { setBackgroundColor(getColor(R.color.divider)) },
-                LinearLayout.LayoutParams(-1, dp(1)))
+            separator(body)
         }
         caption(body, "外部アプリ連携")
-        row(body, "スレの開き方") {
-            val labels = arrayOf("毎回選択", "ChMateで開く", "Haiagaruで開く",
+        val readerLabels = arrayOf("毎回選択", "ChMateで開く", "Haiagaruで開く",
                 "他のアプリで開く", "外部ブラウザで開く")
-            ThemedMenu.choose(this, "スレの開き方", labels,
+        fun readerTitle() = "スレの開き方：" + readerLabels[AppSettings.THREAD_MODES.indexOf(AppSettings.threadOpenMode(host))]
+        lateinit var readerRow: TextView
+        readerRow = row(body, settingValue(readerTitle())) {
+            ThemedMenu.choose(this, "スレの開き方", readerLabels,
                 AppSettings.THREAD_MODES.indexOf(AppSettings.threadOpenMode(this))) {
                 AppSettings.setThreadOpenMode(this, AppSettings.THREAD_MODES[it])
+                readerRow.text = settingValue(readerTitle())
             }
         }
-        row(body, "リンクの開き方") {
+        fun inboundTitle() = "リンクの開き方：" + if (AppSettings.standalone(host)) "単独アプリ" else "元の画面へ戻る"
+        lateinit var inboundRow: TextView
+        inboundRow = row(body, settingValue(inboundTitle())) {
             val labels = arrayOf("ChMate連携（元の画面へ戻る）", "単独アプリ（別タスクで開く）")
             ThemedMenu.choose(this, "リンクの開き方", labels, if (AppSettings.standalone(this)) 1 else 0) {
-                AppSettings.prefs(this).edit().putString(AppSettings.LINK_MODE,
-                    if (it == 1) AppSettings.MODE_STANDALONE else AppSettings.MODE_CONNECTED).apply()
+                AppSettings.prefs(this).edit {
+                    putString(AppSettings.LINK_MODE, if (it == 1) AppSettings.MODE_STANDALONE else AppSettings.MODE_CONNECTED)
+                }
+                inboundRow.text = settingValue(inboundTitle())
             }
+        }
+        refreshReader = {
+            if (readerRow.text.toString() != readerTitle()) readerRow.text = settingValue(readerTitle())
+            if (inboundRow.text.toString() != inboundTitle()) inboundRow.text = settingValue(inboundTitle())
         }
         caption(body, "履歴管理")
         fun retentionControls(archive: Boolean) {
@@ -244,16 +261,15 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
         var pendingLimit = currentLimit
         var saving = false
         val limitLabel = TextView(this).apply {
-            textSize = 15f
+            textSize = 14f
             setTextColor(getColor(R.color.text_primary))
-            setPadding(dp(12), dp(8), dp(12), 0)
+            setPadding(dp(12), 0, 0, 0)
+            fontFeatureSettings = "tnum"
         }
         val limitRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(8), dp(12), 0)
         }
-        limitLabel.setPadding(dp(12), 0, 0, 0)
-        limitLabel.textSize = 14f
         limitRow.addView(limitLabel, LinearLayout.LayoutParams(0, -2, 1f))
         val currentLabel = TextView(this).apply {
             textSize = 12f
@@ -272,20 +288,17 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
         }
         body.addView(slider, LinearLayout.LayoutParams(-1, dp(48)))
         val applyLimit = ThemedMenu.formButton(this, "保存件数を適用").apply {
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(9).toFloat()
-                setColor(getColor(R.color.accent))
-            }
-            val night = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
-            setTextColor(if (night == android.content.res.Configuration.UI_MODE_NIGHT_YES)
-                getColor(R.color.surface) else android.graphics.Color.WHITE)
+            foreground = null
+            setBackgroundResource(R.drawable.action_background)
+            setTextColor(getColor(R.color.on_accent))
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         }
-        body.addView(applyLimit, LinearLayout.LayoutParams(-1, dp(44)).apply {
+        body.addView(applyLimit, LinearLayout.LayoutParams(-1, dp(48)).apply {
             setMargins(dp(12), dp(6), dp(12), dp(12))
         })
         fun updateLimitUi() {
-            currentLabel.text = "現在：${HistoryRetention.label(currentLimit)}"
-            limitLabel.text = historyName + "の保存件数：${HistoryRetention.label(pendingLimit)}"
+            currentLabel.text = settingValue(getString(R.string.saved_limit, HistoryRetention.label(currentLimit)))
+            limitLabel.text = settingValue(getString(R.string.proposed_limit, historyName, HistoryRetention.label(pendingLimit)))
             applyLimit.isEnabled = !saving && pendingLimit != currentLimit
             applyLimit.alpha = if (applyLimit.isEnabled) 1f else 0.4f
             slider.isEnabled = !saving
@@ -327,6 +340,9 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
         }
         retentionControls(false)
         retentionControls(true)
+        caption(body, "バックアップと復元")
+        row(body, "バックアップを作成") { BackupActivity.open(host, false) }
+        row(body, "バックアップをインポート") { BackupActivity.open(host, true) }
         caption(body, "アプリ情報")
         row(body, "このアプリについて") { ThemedMenu.showAbout(this) }
     }

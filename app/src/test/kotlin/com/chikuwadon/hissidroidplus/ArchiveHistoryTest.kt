@@ -1,6 +1,6 @@
 package com.chikuwadon.hissidroidplus
-import org.junit.Test
-import org.junit.Assert.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.*
 class ArchiveHistoryTest {
     @Test fun threadOnlyAndNoShareOrSearchUrls() {
         val original =  "https://bbs.punipuni.eu/test/read.cgi/vaporeon/1795102868/"
@@ -48,7 +48,7 @@ class ArchiveHistoryTest {
         val settings = java.nio.file.Files.readString(p.resolve("AppSettings.kt"))
         val ui = java.nio.file.Files.readString(p.resolve("HistoryActivity.kt"))
         assertTrue(settings.contains("getBoolean(historyArchiveModeKey(favoritesScreen), false)"))
-        assertTrue(settings.contains("putBoolean(historyArchiveModeKey(favoritesScreen), archive).apply()"))
+        assertTrue(settings.contains("prefs(context).edit { putBoolean(historyArchiveModeKey(favoritesScreen), archive) }"))
         assertTrue(ui.contains("AppSettings.historyArchiveMode(host, favoritesScreen)"))
         assertTrue(ui.contains("state?.getBoolean(\"archive_mode\", persistedMode) ?: persistedMode"))
         assertTrue(ui.contains("AppSettings.setHistoryArchiveMode(host, favoritesScreen, screenState.archive)"))

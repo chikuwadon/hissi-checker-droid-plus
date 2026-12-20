@@ -1,5 +1,6 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.content.edit
 import android.app.Activity
 import android.content.Context
 import android.content.SharedPreferences
@@ -73,7 +74,7 @@ object AppSettings {
     @JvmStatic
     fun setThreadOpenMode(context: Context, mode: String?) {
         val validated = THREAD_MODES.firstOrNull { it == mode } ?: THREAD_ASK
-        prefs(context).edit().putString(THREAD_OPEN_MODE, validated).apply()
+        prefs(context).edit { putString(THREAD_OPEN_MODE, validated) }
     }
 
     /** Persisted across both 5ch and Edge result pages; enabled by default. */
@@ -83,7 +84,7 @@ object AppSettings {
 
     @JvmStatic
     fun setTabAnimations(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(TAB_ANIMATIONS, enabled).apply()
+        prefs(context).edit { putBoolean(TAB_ANIMATIONS, enabled) }
     }
 
     // History and favorites remember their own ID/archive collection independently.
@@ -94,7 +95,7 @@ object AppSettings {
         prefs(context).getBoolean(historyArchiveModeKey(favoritesScreen), false)
 
     fun setHistoryArchiveMode(context: Context, favoritesScreen: Boolean, archive: Boolean) {
-        prefs(context).edit().putBoolean(historyArchiveModeKey(favoritesScreen), archive).apply()
+        prefs(context).edit { putBoolean(historyArchiveModeKey(favoritesScreen), archive) }
     }
 
     @JvmStatic
@@ -103,7 +104,7 @@ object AppSettings {
 
     @JvmStatic
     fun setArchiveSearchAtBottom(context: Context, bottom: Boolean) {
-        prefs(context).edit().putBoolean(ARCHIVE_SEARCH_BOTTOM, bottom).apply()
+        prefs(context).edit { putBoolean(ARCHIVE_SEARCH_BOTTOM, bottom) }
     }
 
     @JvmStatic
@@ -112,14 +113,14 @@ object AppSettings {
 
     @JvmStatic
     fun setArchiveFontPercent(context: Context, percent: Int) {
-        prefs(context).edit().putInt(ARCHIVE_FONT_PERCENT, ArchiveFontScale.normalize(percent)).apply()
+        prefs(context).edit { putInt(ARCHIVE_FONT_PERCENT, ArchiveFontScale.normalize(percent)) }
     }
 
     @JvmStatic fun keepSearchResults(context: Context): Boolean =
         prefs(context).getBoolean(KEEP_SEARCH_RESULTS, true)
 
     @JvmStatic fun setKeepSearchResults(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEEP_SEARCH_RESULTS, enabled).apply()
+        prefs(context).edit { putBoolean(KEEP_SEARCH_RESULTS, enabled) }
         if (!enabled) SavedSearchResults.clearAll(context)
     }
 

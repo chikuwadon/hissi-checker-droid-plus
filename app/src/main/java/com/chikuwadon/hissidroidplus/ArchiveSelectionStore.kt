@@ -1,5 +1,6 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.content.edit
 import android.content.Context
 
 /** Store only provider and board selection, not query text or results. */
@@ -21,8 +22,10 @@ object ArchiveSelectionStore {
 
     fun save(context: Context, provider: ArchiveProvider, draft: ArchiveQuery) {
         val safe = restoreDraft(draft.boardCode, draft.boardName)
-        prefs(context).edit().putString("provider", provider.name)
-            .putString(provider.name + "_code", safe.boardCode)
-            .putString(provider.name + "_name", safe.boardName).apply()
+        prefs(context).edit {
+            putString("provider", provider.name)
+            putString(provider.name + "_code", safe.boardCode)
+            putString(provider.name + "_name", safe.boardName)
+        }
     }
 }

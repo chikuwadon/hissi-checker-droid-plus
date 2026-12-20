@@ -1,0 +1,6 @@
+<resources>
+    <dimen name="radius_panel">20dp</dimen>
+    <dimen name="radius_control">14dp</dimen>
+    <dimen name="radius_dock">24dp</dimen>
+    <dimen name="hairline">1px</dimen>
+</resources>

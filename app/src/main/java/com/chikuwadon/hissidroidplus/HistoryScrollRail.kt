@@ -13,7 +13,10 @@ import kotlin.math.roundToInt
  * Right-hand fast-scroll lane. Its View bounds are exactly the row's 12dp
  * end padding, so the platform's expanded FastScroller hit box is unnecessary.
  */
-internal class HistoryScrollRail(context: Context, private val list: ListView) : View(context) {
+internal class HistoryScrollRail(context: Context) : View(context) {
+    private lateinit var list: ListView
+    constructor(context: Context, target: ListView) : this(context) { list = target }
+
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var dragging = false
     private var shown = false
@@ -21,6 +24,11 @@ internal class HistoryScrollRail(context: Context, private val list: ListView) :
 
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (!::list.isInitialized) return
         list.setOnScrollListener(object : AbsListView.OnScrollListener {
             override fun onScrollStateChanged(view: AbsListView, state: Int) {
                 if (state != AbsListView.OnScrollListener.SCROLL_STATE_IDLE) reveal()
@@ -33,7 +41,7 @@ internal class HistoryScrollRail(context: Context, private val list: ListView) :
 
     private fun dp(n: Int): Float = n * resources.displayMetrics.density
     private fun maxPosition(): Int = (list.count - list.childCount.coerceAtLeast(1)).coerceAtLeast(0)
-    private fun scrollable(): Boolean = list.canScrollVertically(1) || list.canScrollVertically(-1)
+    private fun scrollable(): Boolean = ::list.isInitialized && (list.canScrollVertically(1) || list.canScrollVertically(-1))
 
     private fun reveal() {
         shown = true
@@ -97,6 +105,9 @@ internal class HistoryScrollRail(context: Context, private val list: ListView) :
 
     override fun onDetachedFromWindow() {
         removeCallbacks(hide)
+        if (::list.isInitialized) list.setOnScrollListener(null)
+        dragging = false
+        shown = false
         super.onDetachedFromWindow()
     }
 }

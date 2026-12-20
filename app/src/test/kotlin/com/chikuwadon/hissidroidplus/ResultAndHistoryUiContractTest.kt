@@ -2,8 +2,8 @@ package com.chikuwadon.hissidroidplus
 import java.nio.file.Files
 import java.nio.file.Paths
 import java.nio.charset.StandardCharsets
-import org.junit.Test
-import org.junit.Assert.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.*
 class ResultAndHistoryUiContractTest {
     private fun source(name: String): String {
         return String(Files.readAllBytes(Paths.get("src/main/java/com/chikuwadon/hissidroidplus/" + name)), StandardCharsets.UTF_8)
@@ -38,7 +38,8 @@ class ResultAndHistoryUiContractTest {
     }
     @Test fun retentionShowsSavedAndProposedValues() {
         val settings =  source("SettingsActivity.kt")
-        assertTrue(settings.contains("現在："))
+        assertTrue(settings.contains("getString(R.string.saved_limit, HistoryRetention.label(currentLimit))"))
+        assertTrue(Files.readString(Paths.get("src/main/res/values/strings.xml")).contains("現在：%1\$s"))
         assertTrue(settings.contains("HistoryRetention.label(currentLimit)"))
         assertTrue(settings.contains("HistoryRetention.label(pendingLimit)"))
         assertTrue(settings.contains("ThemedMenu.formButton(this, \"保存件数を適用\")"))

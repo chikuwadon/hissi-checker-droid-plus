@@ -1,6 +1,6 @@
 package com.chikuwadon.hissidroidplus
-import org.junit.Test
-import org.junit.Assert.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.*
 class EdgeSearchLinkTest {
     @Test fun siteSearchUsesIdAndExactDate(){
         val url = EdgeSearchLink.searchUrl("liveedge","20261023","AOvteDVlE")

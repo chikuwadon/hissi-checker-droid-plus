@@ -37,8 +37,24 @@ class HissiScheme private constructor(
                 throw IllegalArgumentException("ホスト・板・IDを指定してください")
             }
             val host = raw.substring(0, first).lowercase(Locale.ROOT)
-            val board = raw.substring(first + 1, second)
-            val idAndQuery = raw.substring(second + 1)
+            var code = raw.substring(first + 1, second)
+            var idStart = second + 1
+            if (host == "jbbs.shitaraba.net" || host == "jbbs.livedoor.jp") {
+                // ChMate supplies category/number as the board. Only consume
+                // that extra delimiter for Shitaraba; IDs may contain '/'.
+                code = URLDecoder.decode(code, StandardCharsets.UTF_8.name()).replace('/', '_')
+                if (code.matches(Regex("[A-Za-z0-9]+"))) {
+                    val end = raw.indexOf('/', idStart)
+                    require(end > idStart) { "したらばの板番号を指定してください" }
+                    val number = raw.substring(idStart, end)
+                    require(number.matches(Regex("[0-9]+"))) { "したらばの板番号が不正です" }
+                    code += "_" + number
+                    idStart = end + 1
+                }
+            }
+            val mapped = KyodemoId.readerBoard(host, code)
+            val board = mapped ?: code
+            val idAndQuery = raw.substring(idStart)
             val marker = idAndQuery.indexOf('?')
             val encodedId = if (marker < 0) idAndQuery else idAndQuery.substring(0, marker)
             val query = if (marker < 0) "" else idAndQuery.substring(marker + 1)
@@ -60,6 +76,7 @@ class HissiScheme private constructor(
                 throw IllegalArgumentException("IDに制御文字を含めることはできません")
             }
             val site = when {
+                mapped != null -> CheckerQuery.Site.EDGE
                 host == "bbs.eddibb.cc" || host == "eddibb.cc" ||
                     host == "kyodemo.net" || host == "www.kyodemo.net" ->
                     CheckerQuery.Site.EDGE

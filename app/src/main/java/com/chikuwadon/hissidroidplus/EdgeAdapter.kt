@@ -20,6 +20,10 @@ class EdgeAdapter {
         decode(HttpTransport.getForVerification(query.url, Charset.forName("Shift_JIS")), query)
 
     companion object {
+        private val LINKED_NUMBER = Regex("\\d{1,6}(?:\\(\\d+\\))?")
+        private val NUMBER_SUFFIX = Regex("[^0-9].*$")
+        private val HEADER_NUMBER = Regex("^\\s*(\\d+).*$")
+        private val AUTHOR_ID = Regex("\\s+ID:.*$")
         private const val BLOCKS =
             "article, li.post, tr.post, .post, .res, .post-item, " +
             ".response, .resitem, .res-item, .res-row, .post-row, .posting, dl"
@@ -48,8 +52,9 @@ class EdgeAdapter {
         fun parse(html: String?, query: CheckerQuery): CheckerResult {
             val result = CheckerResult()
             if (html.isNullOrEmpty()) return result
+            HttpResponseReader.checkInterrupted()
             val doc = Jsoup.parse(html, query.url)
-            parseKyodemo(doc, result)
+            parseKyodemo(doc, result, query)
             if (result.posts.isNotEmpty()) {
                 PostIndex.collectNames(result)
                 result.diagnostic = describeDocument(doc, html.length)
@@ -61,9 +66,20 @@ class EdgeAdapter {
                 diagnostic = SEARCH_ERROR_MESSAGE
                 edgeRetryNotice = SEARCH_ERROR_MESSAGE
             }
+            if (!KyodemoId.legacy(query.board)) {
+                val notice = when {
+                    result.reportedPostCount == 0 && doc.selectFirst(".box.content .post .r-head") != null ->
+                        "指定の板・日付・IDに一致する投稿がありません"
+                    doc.text().contains("IDが見つかりませんでした") -> "該当するIDの投稿が見つかりませんでした"
+                    doc.title().trim() == "ビュアデモ" -> "この板を利用できません。Kyodemo連携と板の設定を確認してください"
+                    else -> null
+                }
+                return CheckerResult().apply { edgeRetryNotice = notice }
+            }
             val seen = HashSet<String>()
             for (node in doc.select(BLOCKS)) parseBlock(node, result, seen, false)
             for (anchor in doc.select("a[href]")) {
+                HttpResponseReader.checkInterrupted()
                 if (!isThreadLink(anchor.absUrl("href"))) continue
                 var ancestor: Element? = anchor
                 for (depth in 0 until 7) {
@@ -91,7 +107,7 @@ class EdgeAdapter {
             return result
         }
 
-        private fun parseKyodemo(doc: Document, result: CheckerResult) {
+        private fun parseKyodemo(doc: Document, result: CheckerResult, query: CheckerQuery) {
             val summary = doc.selectFirst("textarea#copy-mess")
             if (summary != null) {
                 val info = summary.wholeText()
@@ -108,27 +124,30 @@ class EdgeAdapter {
                     }
                 }
             }
-            val seen = HashSet<String>()
+            val strict = !KyodemoId.legacy(query.board)
+            val seen = HashSet<EdgeThreadLink.Target>()
             for (section in doc.select(".box.content, .box.post-group, .thread-content")) {
                 val heading = section.selectFirst("h2 a[href], h3 a[href], .thread-title a[href]")
                     ?: continue
                 val title = heading.text().trim()
                 val groupLink = heading.absUrl("href")
-                val group = EdgeThreadLink.parse(groupLink) ?: continue
+                val group = KyodemoId.target(groupLink, query.board) ?: continue
                 if (title.isEmpty()) continue
+                val threadUrl = PostIndex.openableThreadUrl(groupLink)
                 for (node in section.select(".post")) {
+                    HttpResponseReader.checkInterrupted()
                     val head = node.selectFirst(".r-head") ?: continue
                     val link = head.selectFirst("a[href]") ?: continue
                     val href = link.absUrl("href")
-                    val target = EdgeThreadLink.parse(href) ?: continue
+                    val target = KyodemoId.target(href, query.board) ?: continue
                     if (target.board != group.board || target.key != group.key || target.response == null) continue
                     val meta = head.text().trim()
                     val linkedNumber = link.text().trim()
                     // A Kyodemo post has a numbered response header, not a menu link.
-                    if (!POST_HEAD.matcher(meta).find() && !linkedNumber.matches(Regex("\\d{1,6}(?:\\(\\d+\\))?"))) continue
-                    var number = linkedNumber.replaceFirst(Regex("[^0-9].*$"), "")
+                    if (!POST_HEAD.matcher(meta).find() && !linkedNumber.matches(LINKED_NUMBER)) continue
+                    var number = linkedNumber.replaceFirst(NUMBER_SUFFIX, "")
                     if (number.isEmpty()) {
-                        number = meta.replaceFirst(Regex("^\\s*(\\d+).*$"), "$1")
+                        number = meta.replaceFirst(HEADER_NUMBER, "$1")
                     }
                     var refs = 0
                     var matchedRef = POST_REF.matcher(linkedNumber)
@@ -143,27 +162,38 @@ class EdgeAdapter {
                     val author = if (date.find()) {
                         PostIndex.cleanAuthor(raw.substring(0, date.start()))
                     } else {
-                        PostIndex.cleanAuthor(raw.replaceFirst(Regex("\\s+ID:.*$"), ""))
+                        PostIndex.cleanAuthor(raw.replaceFirst(AUTHOR_ID, ""))
                     }
                     val header = PostFormatter.header(
                         CheckerResult.Post(title, author, number + " " + raw, "", href)
                     )
+                    if (strict) {
+                        val post = CheckerResult.Post(title, author, header, "", href)
+                        if (PostFormatter.id(post) != "ID:" + query.id ||
+                            (query.date.isNotEmpty() && !EdgeSearchValidation.matches(post, query.date, query.id))) continue
+                    }
                     val bodyNode = node.clone()
                     bodyNode.selectFirst(".r-head")?.remove()
                     var body = bodyNode.wholeText().replace('\u00a0', ' ').trim()
                     if (body.isEmpty()) body = bodyNode.text().trim()
                     if (body.isEmpty() || body.length > 30_000) continue
-                    if (!seen.add(EdgeThreadLink.original(href))) continue
-                    result.threads.putIfAbsent(PostIndex.openableThreadUrl(groupLink), title)
+                    if (!seen.add(target)) continue
+                    result.threads.putIfAbsent(threadUrl, title)
                     result.posts.add(CheckerResult.Post(title, author, header, body, href, refs))
-                    if (author.isNotEmpty() && author !in result.names) result.names.add(author)
                 }
+            }
+            if (strict) {
+                result.reportedPostCount = result.posts.size
+                result.reportedThreadCount = result.threads.size
+                result.sourceThreadSummary = ""
+                result.referencedCount = result.posts.sumOf { it.referenceCount }
             }
         }
 
         private fun parseBlock(
             node: Element, result: CheckerResult, seen: MutableSet<String>, allowLoose: Boolean
         ) {
+            HttpResponseReader.checkInterrupted()
             val anchor = node.select("a[href]").firstOrNull {
                 isThreadLink(it.absUrl("href"))
             } ?: return
@@ -189,7 +219,6 @@ class EdgeAdapter {
             ).text()
             val meta = node.select(".date,.time,.meta,.resdate,.post-time,.poster-meta").text()
             result.posts.add(CheckerResult.Post(title, author, meta, body, href))
-            if (author.isNotEmpty() && author !in result.names) result.names.add(author)
             result.threads.putIfAbsent(
                 PostIndex.openableThreadUrl(href), if (title.isEmpty()) "スレッド" else title
             )

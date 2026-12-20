@@ -3,8 +3,8 @@ package com.chikuwadon.hissidroidplus
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Paths
-import org.junit.Test
-import org.junit.Assert.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.*
 
 /** Guard the source-level touch path across selectable rows and the list. */
 class SwipeTabInteractionContractTest {
@@ -31,7 +31,7 @@ class SwipeTabInteractionContractTest {
 
     @Test fun slideTransitionsHaveTwoPagesAndCleanBitmap() {
         val code =  source("java/com/chikuwadon/hissidroidplus/ResultActivity.kt")
-        assertTrue(code.contains("Bitmap.createBitmap(list.width, list.height"))
+        assertTrue(code.contains("createBitmap(list.width, list.height, Bitmap.Config.ARGB_8888)"))
         assertTrue(code.contains("swipeContainer.addView(image"))
         assertTrue(code.contains("previewOverlay?.translationX = distance"))
         assertTrue(code.contains("finishTabPreview(target == previewTo)"))

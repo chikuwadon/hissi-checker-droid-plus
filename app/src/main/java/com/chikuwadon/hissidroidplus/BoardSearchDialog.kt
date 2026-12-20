@@ -1,5 +1,6 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.graphics.drawable.toDrawable
 import android.app.Activity
 import android.content.Context
 import android.graphics.Canvas
@@ -66,12 +67,12 @@ internal object BoardSearchDialog {
                     setPadding(dp(host, 12), dp(host, 6), dp(host, 12), dp(host, 6))
                 }
                 val entry = getItem(position)
-                label.text = entry.name + " (" + entry.code + ")"
+                label.text = host.getString(R.string.board_entry, entry.name, entry.code)
                 return label
             }
         }
         val choices = ListView(host).apply {
-            divider = android.graphics.drawable.ColorDrawable(host.getColor(R.color.divider))
+            divider = host.getColor(R.color.divider).toDrawable()
             dividerHeight = dp(host, 1)
             selector = TouchFeedback.listSelector(host)
             adapter = rows
@@ -85,7 +86,7 @@ internal object BoardSearchDialog {
             WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
         fun filter() {
             hits = BoardPickerSearch.filter(index, input.text.toString())
-            status.text = hits.size.toString() + "板"
+            status.text = host.getString(R.string.board_hits, hits.size)
             rows.notifyDataSetChanged()
             choices.setSelection(0)
         }

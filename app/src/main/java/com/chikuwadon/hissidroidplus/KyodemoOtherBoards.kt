@@ -11,7 +11,7 @@ object KyodemoOtherBoards {
     @JvmField val services = listOf(Service("まちBBS", "m_"), Service("ふたばちゃんねる", "f_"),
         Service("したらば", "s_"), Service("おーぷん2ch", "o_"), Service("いつもch", "i_"),
         Service("やる夫", "e_y_"), Service("JPNKN", "e_j_"), Service("ぷにぷに", "e_p_"),
-        Service("オルグ", "e_o_"), Service("その他", "e_"))
+        Service("オルグ", "e_o_"), Service("その他", "e_"), Service("VIPサービス", "v_"))
     // Verified against the supplied Kyodemo menu snapshot and explicit board URLs.
     // The server menu can omit entire groups depending on its returned view.
     private val known = linkedMapOf(

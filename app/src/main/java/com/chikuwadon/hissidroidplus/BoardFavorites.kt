@@ -1,5 +1,6 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.content.edit
 import android.content.Context
 
 /** Shared with the existing HomeActivity private preferences; no migration or duplicate list. */
@@ -19,8 +20,8 @@ object BoardFavorites {
         require(valid(code))
         val existing = HashSet(prefs(context).getStringSet(KEY, emptySet()) ?: emptySet())
         existing.add(code)
-        prefs(context).edit().putStringSet(KEY, existing).apply()
+        prefs(context).edit { putStringSet(KEY, existing) }
     }
 
-    fun clear(context: Context) { prefs(context).edit().remove(KEY).apply() }
+    fun clear(context: Context) { prefs(context).edit { remove(KEY) } }
 }

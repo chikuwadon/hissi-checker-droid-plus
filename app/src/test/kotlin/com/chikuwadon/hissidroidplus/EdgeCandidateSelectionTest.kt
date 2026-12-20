@@ -1,8 +1,8 @@
 package com.chikuwadon.hissidroidplus
 
 import java.io.IOException
-import org.junit.Test
-import org.junit.Assert.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.*
 
 class EdgeCandidateSelectionTest {
     private val day = "20261023"

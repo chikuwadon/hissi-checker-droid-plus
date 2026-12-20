@@ -1,5 +1,7 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.view.isVisible
 import android.app.Activity
 import android.content.Context
 import android.content.ClipData
@@ -222,8 +224,13 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
             TouchFeedback.foreground(this, 8)
             setOnClickListener { showKeywordHistory() }
         }
-        line.addView(searchHistoryButton, LinearLayout.LayoutParams(dp(44), dp(44)))
-        search = archiveButton("検索")
+        line.addView(searchHistoryButton, LinearLayout.LayoutParams(dp(48), dp(48)))
+        search = archiveButton("検索").apply {
+            foreground = null
+            setBackgroundResource(R.drawable.action_background)
+            setTextColor(host.getColor(R.color.on_accent))
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        }
         line.addView(search, LinearLayout.LayoutParams(dp(72), dp(44)).apply { marginStart = dp(6) })
         search.setOnClickListener { startSearch() }
         val links = LinearLayout(host)
@@ -242,8 +249,8 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         buildFontControls()
         searchControls.addView(fontControls, LinearLayout.LayoutParams(-1, -2))
         fontButton.setOnClickListener {
-            fontControls.visibility = if (fontControls.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-            fontButton.isSelected = fontControls.visibility == View.VISIBLE
+            fontControls.isVisible = !fontControls.isVisible
+            fontButton.isSelected = fontControls.isVisible
         }
         options.setOnClickListener { showOptions() }
         browser.setOnClickListener {
@@ -267,12 +274,13 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         }
         message = TextView(host).apply {
             textSize = 13f
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             setTextColor(host.getColor(R.color.text_secondary))
             setPadding(dp(12), dp(6), dp(12), dp(6))
         }
         root.addView(message, LinearLayout.LayoutParams(-1, -2))
         list = ListView(host).apply {
-            divider = android.graphics.drawable.ColorDrawable(host.getColor(R.color.divider))
+            divider = host.getColor(R.color.divider).toDrawable()
             dividerHeight = dp(1)
             selector = TouchFeedback.listSelector(host)
             adapter = this@ArchiveContent.adapter
@@ -342,7 +350,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
             visibility = View.GONE
         }
         val value = TextView(host).apply {
-            text = "$fontPercent%"
+            text = host.getString(R.string.archive_percent, fontPercent)
             textSize = 13f
             gravity = Gravity.CENTER
             setTextColor(host.getColor(R.color.text_primary))
@@ -361,7 +369,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
                 val percent = ArchiveFontScale.fromProgress(progress)
-                value.text = "$percent%"
+                value.text = host.getString(R.string.archive_percent, percent)
                 applyFontPercent(percent)
                 if (fromUser) AppSettings.setArchiveFontPercent(host, percent)
             }
@@ -469,7 +477,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         val request = ++generation
         val sessionRevision = KyodemoCookieControl.revision()
         refresh()
-        message.text = "元スレッドURLを取得中…"
+        message.setText(R.string.original_loading)
         worker.execute {
             val original = runCatching { ArchiveOriginalLink.resolveOther(entry.url) }.getOrDefault("")
             host.runOnUiThread {
@@ -845,13 +853,13 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
     private fun updateBoardButtons() {
         val fivech = supportsBoardSelection()
         boardRow.visibility = if (fivech) View.VISIBLE else View.GONE
-        boardButton.text = (state.draft.boardName.ifBlank { state.draft.boardCode.ifBlank { if (state.provider == ArchiveProvider.FIVECH_NUKO) "全板" else "板を選択" } }) + " ▾"
+        boardButton.text = host.getString(R.string.menu_value, (state.draft.boardName.ifBlank { state.draft.boardCode.ifBlank { if (state.provider == ArchiveProvider.FIVECH_NUKO) "全板" else "板を選択" } }))
         boardButton.isEnabled = !loading
         otherServiceButton.visibility = if (otherBoards()) View.VISIBLE else View.GONE
-        otherServiceButton.text = (KyodemoOtherBoards.services.firstOrNull { it.root == otherServiceRoot }?.label ?: "掲示板を選択") + " ▾"
+        otherServiceButton.text = host.getString(R.string.menu_value, (KyodemoOtherBoards.services.firstOrNull { it.root == otherServiceRoot }?.label ?: "掲示板を選択"))
         otherServiceButton.isEnabled = !loading
         if (otherBoards()) {
-            boardButton.text = state.draft.boardName.ifBlank { "カテゴリを選択" } + " ▾"
+            boardButton.text = host.getString(R.string.menu_value, state.draft.boardName.ifBlank { "カテゴリを選択" })
             boardButton.isEnabled = !loading && otherServiceRoot.isNotEmpty()
         }
         saveBoardButton.visibility = View.VISIBLE
@@ -908,7 +916,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
                 }
         }
         val choices = ListView(host).apply {
-            divider = android.graphics.drawable.ColorDrawable(host.getColor(R.color.divider))
+            divider = host.getColor(R.color.divider).toDrawable()
             dividerHeight = dp(1)
             selector = TouchFeedback.listSelector(host)
             adapter = rows
@@ -942,7 +950,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
             })
             searchIcon?.contentDescription = "カテゴリ・板を検索"
             searchIcon?.setOnClickListener {
-                if (input.visibility == View.VISIBLE) {
+                if (input.isVisible) {
                     (host.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
                         ?.hideSoftInputFromWindow(input.windowToken, 0)
                     input.setText("")
@@ -1109,7 +1117,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
                         ThemedMenu.choose(host, label, labels.toTypedArray(), index) { selectedIndex ->
                             if (selectedIndex in values.indices) {
                                 index = selectedIndex
-                                button.text = labels[index] + " ▾"
+                                button.text = host.getString(R.string.menu_value, labels[index])
                                 apply(values[index])
                             }
                         }
@@ -1189,7 +1197,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
                 choices.indexOfFirst { it.value == sort }) { index ->
                 choices.getOrNull(index)?.let { choice ->
                     sort = choice.value
-                    sortButton.text = choice.label + " ▾"
+                    sortButton.text = host.getString(R.string.menu_value, choice.label)
                 }
             }
         }
@@ -1407,7 +1415,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
     }
 
     private fun refresh() {
-        provider.text = state.provider.label + " ▾"
+        provider.text = host.getString(R.string.menu_value, state.provider.label)
         provider.isEnabled = !loading
         updateBoardButtons()
         searchHistoryButton.isEnabled = !loading
@@ -1468,14 +1476,23 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         override fun getView(position: Int, convert: View?, parent: ViewGroup): View {
             val row = (convert as? LinearLayout) ?: LinearLayout(host).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(TextView(host).apply { setTextColor(host.getColor(R.color.text_primary)) },
+                gravity = Gravity.CENTER_VERTICAL
+                addView(TextView(host).apply {
+                    setTextColor(host.getColor(R.color.text_primary))
+                    typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                    setLineSpacing(0f, 1.08f)
+                },
                     LinearLayout.LayoutParams(-1, -2))
-                addView(TextView(host).apply { setTextColor(host.getColor(R.color.text_secondary)) },
+                addView(TextView(host).apply {
+                    setTextColor(host.getColor(R.color.text_secondary))
+                    setPadding(0, dp(2), 0, 0)
+                    fontFeatureSettings = "tnum"
+                },
                     LinearLayout.LayoutParams(-1, -2))
             }
             val scale = fontPercent / 100f
             val padding = dp((8 * scale).toInt())
-            row.setPadding(dp(12), padding, dp(12), padding)
+            row.setPadding(dp(16), padding, dp(16), padding)
             row.minimumHeight = dp((58 * scale).toInt())
             val entry = getItem(position)
             (row.getChildAt(0) as TextView).apply {

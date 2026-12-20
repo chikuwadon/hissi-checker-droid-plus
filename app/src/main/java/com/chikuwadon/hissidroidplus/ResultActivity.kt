@@ -1,5 +1,8 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.content.edit
+import androidx.core.graphics.createBitmap
+import androidx.core.view.isVisible
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
@@ -11,10 +14,8 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -142,7 +143,7 @@ class ResultActivity : CheckerActivity() {
             val chart = findViewById<View>(R.id.hourly_chart)
             val expanding = chart.visibility != View.VISIBLE
             chart.visibility = if (expanding) View.VISIBLE else View.GONE
-            AppSettings.prefs(this).edit().putBoolean("show_hourly_chart", expanding).apply()
+            AppSettings.prefs(this).edit { putBoolean("show_hourly_chart", expanding) }
             updateStats()
         }
         HttpTransport.setUserAgent(WebSettings.getDefaultUserAgent(this))
@@ -286,7 +287,7 @@ class ResultActivity : CheckerActivity() {
             return
         }
         status.text = if (initial.site == CheckerQuery.Site.EDGE)
-            "エッヂ / 取得中…" else "5ch / 取得中…"
+            KyodemoId.label(initial.board) + " / 取得中…" else "5ch / 取得中…"
         val verifyDate = verifyEdgeSearchDate()
         val sessionRevision = KyodemoCookieControl.revision()
         val transfer = if (verifyDate && initial.site == CheckerQuery.Site.EDGE)
@@ -305,7 +306,7 @@ class ResultActivity : CheckerActivity() {
                     ResultRepository.Load.NotFound -> {
                         loading = false
                         showMessage("該当する投稿が見つかりませんでした",
-                            "エッヂで指定した板・日付・IDの投稿を確認できませんでした。",
+                            "指定した板・日付・IDの投稿を確認できませんでした。",
                             "閉じる", { exitResults() }, null, null)
                     }
                     is ResultRepository.Load.WrongDay -> {
@@ -335,7 +336,7 @@ class ResultActivity : CheckerActivity() {
                     is ResultRepository.Load.Failed -> {
                         if (outcome.resolvingEdge) {
                             loading = false
-                            showMessage("エッヂのID検索に失敗しました",
+                            showMessage("KyodemoのID検索",
                                 outcome.message ?: "検索結果を取得できませんでした",
                                 "閉じる", { exitResults() }, null, null)
                         } else {
@@ -461,7 +462,7 @@ class ResultActivity : CheckerActivity() {
 
     private fun updateHeader() {
         val request = query ?: return
-        val source = if (request.site == CheckerQuery.Site.EDGE) "エッヂ" else "5ch"
+        val source = if (request.site == CheckerQuery.Site.EDGE) KyodemoId.label(request.board) else "5ch"
         val reported = if (result.reportedPostCount < 0) ""
             else getString(R.string.result_reported_count, result.reportedPostCount)
         status.text = getString(R.string.result_summary_status, source,
@@ -472,6 +473,7 @@ class ResultActivity : CheckerActivity() {
             getString(R.string.result_thread_tab, threadRows.size)
         findViewById<TextView>(R.id.tab_names).text =
             getString(R.string.result_name_tab, result.names.size)
+        refreshTabLabels()
         updateStats()
     }
 
@@ -512,6 +514,7 @@ class ResultActivity : CheckerActivity() {
             result.reportedThreadCount else threadRows.size)
         if (result.referencedCount >= 0) label.append("  /  被参照 ")
             .append(result.referencedCount)
+        val statsText = label.toString()
         if (dated > 0) {
             val show = AppSettings.prefs(this).getBoolean("show_hourly_chart", true)
             chart.visibility = if (show) View.VISIBLE else View.GONE
@@ -520,6 +523,11 @@ class ResultActivity : CheckerActivity() {
             chart.visibility = View.GONE
         }
         summary.text = label.toString()
+        summary.isClickable = dated > 0
+        summary.contentDescription = if (dated > 0) {
+            statsText + if (chart.isVisible)
+                "、時間帯グラフを閉じる" else "、時間帯グラフを開く"
+        } else summary.text
     }
 
     private fun rememberTabPosition() {
@@ -584,8 +592,12 @@ class ResultActivity : CheckerActivity() {
         if (index !in 0..2 || index == tab || list.width <= 0 || list.height <= 0) {
             return false
         }
+        // Skip snapshots on oversized windows and when system motion is disabled.
+        if (!android.animation.ValueAnimator.areAnimatorsEnabled() ||
+            list.width.toLong() * list.height * 4 > minOf(16L shl 20, Runtime.getRuntime().maxMemory() / 16)
+        ) return false
         val bitmap = try {
-            Bitmap.createBitmap(list.width, list.height, Bitmap.Config.ARGB_8888)
+            createBitmap(list.width, list.height, Bitmap.Config.ARGB_8888)
         } catch (_: OutOfMemoryError) {
             return false
         }
@@ -624,7 +636,7 @@ class ResultActivity : CheckerActivity() {
                 else dx.coerceIn(0f, width)
             previewOverlay?.translationX = distance
             list.translationX = distance + if (target > from) width else -width
-        } else if (AppSettings.tabAnimations(this)) {
+        } else if (AppSettings.tabAnimations(this) && android.animation.ValueAnimator.areAnimatorsEnabled()) {
             // Gentle resistance at the first/last tab.
             val maxBounce = dp(36).toFloat()
             list.translationX = (dx * 0.16f).coerceIn(-maxBounce, maxBounce)
@@ -755,7 +767,7 @@ class ResultActivity : CheckerActivity() {
 
     private fun panelBackground(): GradientDrawable = GradientDrawable().apply {
         setColor(getColor(R.color.panel))
-        cornerRadius = dp(17).toFloat()
+        cornerRadius = dp(20).toFloat()
         setStroke(dp(1), getColor(R.color.divider))
     }
 
@@ -765,6 +777,7 @@ class ResultActivity : CheckerActivity() {
             textSize = size.toFloat()
             setTextColor(color)
             fontFeatureSettings = "kern"
+            if (size >= 17) typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         }
 
     private fun dialogPanel(title: String): LinearLayout =
@@ -783,7 +796,7 @@ class ResultActivity : CheckerActivity() {
         dialogText(value, 14, getColor(R.color.accent)).apply {
             gravity = Gravity.CENTER
             minWidth = dp(76)
-            minHeight = dp(46)
+            minHeight = dp(48)
             TouchFeedback.foreground(this)
         }
 
@@ -926,7 +939,7 @@ class ResultActivity : CheckerActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun loadEdgeWithWebView(firstError: String?, sessionRevision: Int) {
         if (fallbackAttempted) {
-            showError(firstError ?: "エッヂのページ構造を解析できませんでした")
+            showError(firstError ?: "Kyodemoのページ構造を解析できませんでした")
             return
         }
         val request = query ?: return
@@ -940,7 +953,7 @@ class ResultActivity : CheckerActivity() {
         }
         fallbackAttempted = true
         edgeDiagnostic = firstError ?: "通信成功 / ネイティブ解析0件"
-        status.text = "エッヂ / ブラウザ方式で再取得中…"
+        status.setText(R.string.kyodemo_retry)
         val web = WebView(this).apply {
             alpha = 0.01f
             isClickable = false
@@ -1001,7 +1014,7 @@ class ResultActivity : CheckerActivity() {
                 view: WebView, incoming: WebResourceRequest, response: WebResourceResponse
             ) {
                 if (incoming.isForMainFrame) {
-                    detail[0] = "エッヂ側のHTTP応答: " + response.statusCode
+                    detail[0] = "Kyodemo側のHTTP応答: " + response.statusCode
                     edgeDiagnostic = detail[0]
                 }
             }
@@ -1143,7 +1156,40 @@ class ResultActivity : CheckerActivity() {
             "閉じる", { exitResults() })
     }
 
+    // Accessed only by the single result worker. Never fetch the full menu per post.
+    private var resolvedFiveBoard: BoardCatalog.Board? = null
+
     private fun openThread(url: String) {
+        val current = query
+        if (current != null && current.site == CheckerQuery.Site.EDGE && !KyodemoId.legacy(current.board)) {
+            val target = KyodemoId.target(url, current.board) ?: return
+            val base = PostIndex.openableThreadUrl(url)
+            val revision = KyodemoCookieControl.revision()
+            worker.execute {
+                val original = runCatching {
+                    if (current.board.startsWith("5_")) {
+                        val code = KyodemoId.path(current.board)
+                        val source = resolvedFiveBoard?.takeIf { it.code == code }
+                            ?: BoardMenu.fetch().asSequence().flatMap { it.boards.asSequence() }
+                                .firstOrNull { it.code == code }?.also { resolvedFiveBoard = it }
+                        val address = source?.address.orEmpty()
+                        ArchiveOriginalLink.kyodemo5ch(base, code, address).takeUnless { it == base }.orEmpty()
+                    } else ArchiveOriginalLink.resolveOther(base)
+                }.getOrDefault("")
+                runOnUiThread {
+                    if (isFinishing || isDestroyed || query !== current) return@runOnUiThread
+                    if (!hasWindowFocus() || revision != KyodemoCookieControl.revision()) return@runOnUiThread
+                    when {
+                        original.isEmpty() -> BrowserLauncher.open(this, url)
+                        ThreadOpener.validated5chThreadUrl(original).isNotEmpty() ||
+                            ThreadOpener.validatedOtherThreadUrl(original).isNotEmpty() ->
+                            ThreadOpener.open(this, original.trimEnd('/') + "/" + target.response.orEmpty(), false)
+                        else -> BrowserLauncher.open(this, original)
+                    }
+                }
+            }
+            return
+        }
         ThreadOpener.open(this, url, query?.site == CheckerQuery.Site.EDGE)
     }
 
@@ -1335,6 +1381,24 @@ class ResultActivity : CheckerActivity() {
         Toast.makeText(this, message, duration).show()
     }
 
+    /** One set of child references and click handlers per physical list row. */
+    private inner class RowBinding(view: LinearLayout) {
+        val title = view.findViewById<SelectableResultTextView>(R.id.item_title)
+        val subtitle = view.findViewById<SelectableResultTextView>(R.id.item_subtitle)
+        val body = view.findViewById<SelectableResultTextView>(R.id.item_body)
+        var index = -1
+        var page = -1
+
+        init {
+            val showActions = View.OnClickListener { showEntryAfterRipple(index) }
+            title.setOnClickListener(showActions)
+            subtitle.setOnClickListener(showActions)
+            body.setOnClickListener(showActions)
+            view.minimumHeight = dp(48)
+            view.gravity = Gravity.CENTER_VERTICAL
+        }
+    }
+
     private inner class RowAdapter : BaseAdapter() {
         override fun getCount(): Int = when (tab) {
             0 -> result.posts.size
@@ -1348,21 +1412,15 @@ class ResultActivity : CheckerActivity() {
         override fun getView(index: Int, convertView: View?, parent: ViewGroup): View {
             val view = convertView ?: LayoutInflater.from(this@ResultActivity)
                 .inflate(R.layout.item_row, parent, false)
-            val title = view.findViewById<SelectableResultTextView>(R.id.item_title)
-            val subtitle = view.findViewById<SelectableResultTextView>(R.id.item_subtitle)
-            val body = view.findViewById<SelectableResultTextView>(R.id.item_body)
-            // RippleResultRow owns the full-row feedback at dispatch level.
-            // Do not attach separate ripples to selectable child text views.
-            // Recycled rows can retain stale text-selection controllers.
-            val identity = tab * 1_000_000 + index
-            val reused = (view.tag as? Int) != identity
-            view.tag = identity
-            // Selectable text receives the original long-press; short taps
-            // continue to open the existing action menu.
-            val showActions = View.OnClickListener { showEntryAfterRipple(index) }
-            title.setOnClickListener(showActions)
-            subtitle.setOnClickListener(showActions)
-            body.setOnClickListener(showActions)
+            val row = (view.tag as? RowBinding) ?: RowBinding(view as LinearLayout).also { identity ->
+                view.tag = identity
+            }
+            val reused = row.index != index || row.page != tab
+            row.index = index
+            row.page = tab
+            val title = row.title
+            val subtitle = row.subtitle
+            val body = row.body
             when (tab) {
                 0 -> {
                     val post = result.posts[index]

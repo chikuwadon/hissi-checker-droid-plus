@@ -1,5 +1,6 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.content.edit
 import android.content.Context
 import android.content.SharedPreferences
 import android.webkit.CookieManager
@@ -35,7 +36,7 @@ object KyodemoCookieControl {
         AppSettings.prefs(context).getBoolean("kyodemo_linked", false) &&
             !CookieManager.getInstance().getCookie(KyodemoSession.HOME).isNullOrBlank()
     @JvmStatic @Synchronized fun setLinked(context: Context, value: Boolean) {
-        AppSettings.prefs(context).edit().putBoolean("kyodemo_linked", value).apply()
+        AppSettings.prefs(context).edit { putBoolean("kyodemo_linked", value) }
         generation.incrementAndGet()
     }
     internal fun requireCurrent(revision: Int) {
@@ -52,7 +53,7 @@ object KyodemoCookieControl {
         val path = header.split(';').drop(1).firstOrNull { it.trim().startsWith("path=", true) }
             ?.trim()?.substringAfter('=') ?: target.path.substringBeforeLast('/').ifEmpty { "/" }
         if (pathPattern.matches(path) && scopes.size < 512 && scopes.add(path))
-            prefs?.edit()?.putStringSet("paths", scopes.toSet())?.apply()
+            prefs?.edit { putStringSet("paths", scopes.toSet()) }
         save()
     }
     @JvmStatic fun cookieNames(header: String?): Set<String> = header.orEmpty().split(';')

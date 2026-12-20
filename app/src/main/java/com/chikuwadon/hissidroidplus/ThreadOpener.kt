@@ -1,5 +1,6 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.net.toUri
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -7,7 +8,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.widget.Toast
 import java.net.URI
 import java.util.LinkedHashSet
@@ -76,7 +76,7 @@ object ThreadOpener {
 
     @JvmStatic
     fun viewIntent(url: String, pkg: String?): Intent =
-        Intent(Intent.ACTION_VIEW, Uri.parse(url)).also {
+        Intent(Intent.ACTION_VIEW, url.toUri()).also {
             if (pkg != null) it.setPackage(pkg) else it.addCategory(Intent.CATEGORY_BROWSABLE)
         }
 
@@ -113,21 +113,22 @@ object ThreadOpener {
         val path = uri.rawPath.orEmpty()
         val host = uri.host.lowercase(Locale.ROOT)
         val accepted = when (host) {
-            "jbbs.shitaraba.net" -> path.matches(Regex("^/bbs/read\\.cgi/[A-Za-z0-9]+/\\d+/\\d{10}/?$"))
-            "machi.to", "www.machi.to" -> path.matches(Regex("^/bbs/read\\.cgi/[A-Za-z0-9_]+/\\d{10}/?$"))
-            "bbs.punipuni.eu", "bbs.jpnkn.com", "kenmo.org", "00c.org" ->
-                path.matches(Regex("^/test/read\\.cgi/[A-Za-z0-9_]+/\\d{10}/?$"))
-            else -> false
+            "jbbs.shitaraba.net" -> path.matches(Regex("^/bbs/read\\.cgi/[A-Za-z0-9]+/\\d+/\\d{10}(?:/\\d{1,6})?/?$"))
+            "machi.to", "www.machi.to" -> path.matches(Regex("^/bbs/read\\.cgi/[A-Za-z0-9_]+/\\d{10}(?:/\\d{1,6})?/?$"))
+            "bbs.punipuni.eu", "bbs.jpnkn.com", "kenmo.org", "00c.org", "ex14.vip2ch.com", "yaruozatsudan.com" ->
+                path.matches(Regex("^/test/read\\.cgi/[A-Za-z0-9_]+/\\d{10}(?:/\\d{1,6})?/?$"))
+            else -> host.matches(Regex("[a-z0-9-]+[.]open2ch[.]net")) &&
+                path.matches(Regex("^/test/read[.]cgi/[A-Za-z0-9_]+/[0-9]{10}(?:/[0-9]{1,6})?/?$"))
         }
         return if (accepted) raw.orEmpty() else ""
     }
 
     private fun directThreadIntent(url: String, pkg: String, activityClass: String): Intent =
-        Intent(Intent.ACTION_VIEW, Uri.parse(url)).setClassName(pkg, activityClass)
+        Intent(Intent.ACTION_VIEW, url.toUri()).setClassName(pkg, activityClass)
 
     private fun launch(activity: Activity, intent: Intent): Boolean =
         try {
-            activity.startActivity(intent)
+            activity.startExternal(intent)
             true
         } catch (_: ActivityNotFoundException) {
             false
@@ -141,7 +142,7 @@ object ThreadOpener {
             val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE)
                 as? ClipboardManager ?: return false
             clipboard.setPrimaryClip(ClipData.newPlainText("スレッドURL", url))
-            activity.startActivity(launchIntent)
+            activity.startExternal(launchIntent)
             Toast.makeText(activity,
                 "URLをコピーしました。" + readerLabel(pkg) +
                     "の「URLを指定して開く」に貼り付けてください",

@@ -1,10 +1,10 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.net.toUri
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import java.util.LinkedHashSet
@@ -28,12 +28,12 @@ object BrowserLauncher {
     @JvmStatic
     fun open(activity: Activity, url: String?): Boolean {
         if (!ExternalUrlPolicy.isWebUrl(url)) return false
-        val target = Uri.parse(url ?: return false)
+        val target = (url ?: return false).toUri()
         val base = Intent(Intent.ACTION_VIEW, target).addCategory(Intent.CATEGORY_BROWSABLE)
         val pm = activity.packageManager
 
         // Determine the preferred generic browser, not the handler for our deep links.
-        val generic = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.example.com/"))
+        val generic = Intent(Intent.ACTION_VIEW, "https://www.example.com/".toUri())
             .addCategory(Intent.CATEGORY_BROWSABLE)
         val packages = LinkedHashSet<String>()
         try {
@@ -53,14 +53,14 @@ object BrowserLauncher {
                 pkg == "android" || pkg == "com.android.internal.app"
             ) continue
             try {
-                activity.startActivity(Intent(base).setPackage(pkg))
+                activity.startExternal(Intent(base).setPackage(pkg))
                 return true
             } catch (_: Exception) {
                 // Try another installed browser.
             }
         }
         try {
-            val chooser = Intent.createChooser(base, "ブラウザで開く")
+            val chooser = Intent.createChooser(base.forExternalTask(), "ブラウザで開く")
             if (Build.VERSION.SDK_INT >= 29) {
                 chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(
                     ComponentName(activity, ResultActivity::class.java),
@@ -70,7 +70,7 @@ object BrowserLauncher {
                         activity.packageName + ".FilteredEdgeLinkActivity")
                 ))
             }
-            activity.startActivity(chooser)
+            activity.startExternal(chooser)
             return true
         } catch (_: Exception) {}
         Toast.makeText(activity, "ブラウザで開けませんでした", Toast.LENGTH_SHORT).show()

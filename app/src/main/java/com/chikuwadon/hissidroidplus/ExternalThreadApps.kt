@@ -1,12 +1,12 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.net.toUri
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
-import android.net.Uri
 import android.os.Build
 import java.util.LinkedHashMap
 import java.util.LinkedHashSet
@@ -23,7 +23,7 @@ object ExternalThreadApps {
     )
 
     private fun view(url: String): Intent =
-        Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
+        Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
 
     private fun query(pm: PackageManager, url: String): List<ResolveInfo> =
         try {
@@ -65,11 +65,11 @@ object ExternalThreadApps {
     }
 
     private fun explicit(handler: Handler): Intent =
-        view(handler.url).setComponent(ComponentName(handler.packageName, handler.activityName))
+        view(handler.url).setComponent(ComponentName(handler.packageName, handler.activityName)).forExternalTask()
 
     private fun launch(activity: Activity, intent: Intent): Boolean =
         try {
-            activity.startActivity(intent)
+            activity.startExternal(intent)
             true
         } catch (_: ActivityNotFoundException) {
             false

@@ -1,7 +1,7 @@
 package com.chikuwadon.hissidroidplus
-import org.junit.Test
+import org.junit.jupiter.api.Test
 import java.util.*
-import org.junit.Assert.*
+import org.junit.jupiter.api.Assertions.*
 
 class ArchiveBoardSearchTest {
     @Test fun fivechBoardUsesArchiveScopeAndOffset() {

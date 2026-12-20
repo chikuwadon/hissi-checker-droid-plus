@@ -16,17 +16,17 @@ jobs:
       - uses: actions/setup-java@v6.3.0
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
           problem-matcher: true
       - uses: android-actions/setup-android@v4.0.4
         with:
           packages: ''
-      - uses: gradle/actions/setup-gradle@v6.4.1
+      - uses: gradle/actions/setup-gradle@v6.5.0
         with:
-          gradle-version: '9.9.3'
+          gradle-version: '9.9.4'
       - name: Install Android SDK
         run: |
-          sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
           # API 37.0 may install under android-37.0 while AGP expects android-37.
           if [[ -d "$ANDROID_HOME/platforms/android-37.0" && ! -e "$ANDROID_HOME/platforms/android-37" ]]; then
             ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
@@ -39,6 +39,20 @@ jobs:
           python3 tools/verify_gradle_buildscript_dependencies.py "$RUNNER_TEMP/gradle-build-environment.txt"
       - name: Unit tests, lint and debug build
         run: bash tools/gradle-retry.sh --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Summarize lint findings
+        if: always()
+        run: |
+          python3 - <<'PYLINT'
+          from collections import Counter
+          from pathlib import Path
+          from xml.etree import ElementTree
+          for report in Path("app/build/reports").glob("lint-results-debug.xml"):
+              issues = ElementTree.parse(report).findall("issue")
+              print("Lint groups", Counter(i.get("id") for i in issues))
+              for issue in issues:
+                  if issue.find("location") is not None:
+                      print(issue.get("id"), issue.get("message"), issue.find("location").attrib)
+          PYLINT
       - name: Verify complete Kotlin migration and regression test coverage
         shell: bash
         run: |
@@ -54,13 +68,13 @@ jobs:
           skipped = sum(int(suite.attrib.get("skipped", 0)) for suite in suites)
           failures = sum(int(suite.attrib.get("failures", 0)) + int(suite.attrib.get("errors", 0)) for suite in suites)
           print(f"Java sources: {len(java)}; test classes: {len(suites)}; tests: {tests}; skipped: {skipped}; failures: {failures}")
-          if len(suites) < 79 or tests - skipped < 372 or skipped or failures:
+          if len(suites) < 84 or tests - skipped < 397 or skipped or failures:
               raise SystemExit("Existing regression test coverage was not preserved")
           PY
-      # Sign only the maintainer's own PR or the explicitly authorized v1.2.3 main release push.
+      # Sign only the maintainer's own PR or the explicitly authorized v1.3.0 main release push.
       # The QA APK is non-debuggable and uses the release certificate for in-place upgrades.
       - name: Build signed QA APK
-        if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && startsWith(github.event.head_commit.message, 'Release v1.2.3')) }}
+        if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && startsWith(github.event.head_commit.message, 'Release v1.3.0')) }}
         env:
           HISSI_KEYSTORE_B64: ${{ secrets.HISSI_KEYSTORE_B64 }}
           HISSI_KEYSTORE_PASSWORD: ${{ secrets.HISSI_KEYSTORE_PASSWORD }}
@@ -76,61 +90,83 @@ jobs:
           chmod 600 "$KEYSTORE"
           HISSI_KEYSTORE_PATH="$KEYSTORE" HISSI_KEYSTORE_PASSWORD="$HISSI_KEYSTORE_PASSWORD" \
             bash tools/gradle-retry.sh --no-daemon :app:assembleRelease
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose \
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose \
             app/build/outputs/apk/release/app-release.apk
       - name: Give signed QA APK the versioned filename
-        if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && startsWith(github.event.head_commit.message, 'Release v1.2.3')) }}
+        if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && startsWith(github.event.head_commit.message, 'Release v1.3.0')) }}
         shell: bash
         run: |
           set -euo pipefail
           mv app/build/outputs/apk/release/app-release.apk \
-            app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.2.3.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose \
-            app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.2.3.apk
-      - name: Verify official APK version and signing continuity
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && startsWith(github.event.head_commit.message, 'Release v1.2.3') }}
+            app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.3.0.apk
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose \
+            app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.3.0.apk
+      - name: Verify APK version and signing continuity
+        if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && startsWith(github.event.head_commit.message, 'Release v1.3.0')) }}
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          APK=app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.2.3.apk
-          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          APK=app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.3.0.apk
+          TOOLS="$ANDROID_HOME/build-tools/37.0.0"
           BADGING="$("$TOOLS/aapt" dump badging "$APK")"
-          grep -F "package: name='com.chikuwadon.hissidroidplus' versionCode='135' versionName='1.2.3'" <<< "$BADGING"
+          grep -F "package: name='com.chikuwadon.hissidroidplus' versionCode='142' versionName='1.3.0'" <<< "$BADGING"
           if grep -q '^application-debuggable' <<< "$BADGING"; then
             echo "Release APK must not be debuggable."
             exit 1
           fi
-          gh release download v1.2.2 --repo "$GITHUB_REPOSITORY" --pattern 'HissiCheckerDroidPlus-v1.2.2.apk' --dir "$RUNNER_TEMP/prior-release"
+          gh release download v1.2.3 --repo "$GITHUB_REPOSITORY" --pattern 'HissiCheckerDroidPlus-v1.2.3.apk' --dir "$RUNNER_TEMP/prior-release"
           signer() {
-            "$TOOLS/apksigner" verify --print-certs "$1" | grep -F 'Signer #1 certificate SHA-256 digest:'
+            # Build Tools 37 labels the certificate by signing scheme (V2 Signer).
+            # Compare exactly one validated SHA-256 digest, not the presentation label.
+            local digest
+            digest="$("$TOOLS/apksigner" verify --print-certs "$1" | awk '/^(Signer #1|V2 Signer): certificate SHA-256 digest: / {print $NF}')"
+            if [[ ! "$digest" =~ ^[[:xdigit:]]{64}$ ]]; then
+              echo "Expected exactly one APK signing certificate SHA-256 digest." >&2
+              return 1
+            fi
+            printf '%s\n' "${digest,,}"
           }
           current_signer="$(signer "$APK")"
-          prior_signer="$(signer "$RUNNER_TEMP/prior-release/HissiCheckerDroidPlus-v1.2.2.apk")"
+          prior_signer="$(signer "$RUNNER_TEMP/prior-release/HissiCheckerDroidPlus-v1.2.3.apk")"
           test -n "$current_signer"
           test "$current_signer" = "$prior_signer"
           sha256sum "$APK"
+          echo "Signer certificate SHA-256 digest: $current_signer"
+          echo "$BADGING" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|uses-permission:)"
+          grep -Fx "sdkVersion:'26'" <<< "$BADGING"
+          grep -Fx "targetSdkVersion:'37'" <<< "$BADGING"
+          stat -c 'APK bytes %s' "$APK"
+          python3 - "$APK" <<'PYAPK'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              names = apk.namelist()
+              assert apk.testzip() is None
+              assert {'classes.dex', 'AndroidManifest.xml', 'resources.arsc'} <= set(names)
+              assert not any(n.lower().endswith(('.keystore','.jks','.p12','.kt','.java','.env')) for n in names)
+              print("APK entries", len(names), "DEX", [n for n in names if n.endswith('.dex')], "native", [n for n in names if n.endswith('.so')])
+          PYAPK
       - name: Upload signed QA APK
-        if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && startsWith(github.event.head_commit.message, 'Release v1.2.3')) }}
+        if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && startsWith(github.event.head_commit.message, 'Release v1.3.0')) }}
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: hissi-checker-droid-plus-v1.2.3-signed
-          path: app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.2.3.apk
+          name: hissi-checker-droid-plus-v1.3.0-signed
+          path: app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.3.0.apk
           if-no-files-found: error
           retention-days: 7
 
-  publish-v1-2-3:
-    name: Publish authorized v1.2.3 release
+  publish-v1-3-0:
+    name: Publish authorized v1.3.0 release
     needs: verify
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && startsWith(github.event.head_commit.message, 'Release v1.2.3') }}
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && startsWith(github.event.head_commit.message, 'Release v1.3.0') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
       actions: read
     concurrency:
-      group: release-v1-2-3
+      group: release-v1-3-0
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7.0.1
@@ -142,15 +178,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -F "versionName = '1.2.3'" app/build.gradle
-          grep -F "versionCode = 135" app/build.gradle
+          grep -F "versionName = '1.3.0'" app/build.gradle
+          grep -F "versionCode = 142" app/build.gradle
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          if gh release view v1.2.3 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "v1.2.3 already exists; refusing to overwrite."
+          if gh release view v1.3.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v1.3.0 already exists; refusing to overwrite."
             exit 1
           fi
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name hissi-checker-droid-plus-v1.2.3-signed --dir "$RUNNER_TEMP/publish"
-          APK="$RUNNER_TEMP/publish/HissiCheckerDroidPlus-v1.2.3.apk"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name hissi-checker-droid-plus-v1.3.0-signed --dir "$RUNNER_TEMP/publish"
+          APK="$RUNNER_TEMP/publish/HissiCheckerDroidPlus-v1.3.0.apk"
           test -s "$APK"
-          gh release create v1.2.3 "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title v1.2.3 --notes-file docs/releases/v1.2.3.md --latest
-          gh release view v1.2.3 --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,assets,url
+          gh release create v1.3.0 "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title v1.3.0 --notes-file docs/releases/v1.3.0.md --latest
+          gh release view v1.3.0 --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,assets,url

@@ -26,4 +26,7 @@ jobs:
       - name: Verify locked dependencies and provenance
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh actions-lock --verify
+        run: |
+          gh actions-lock
+          git diff --exit-code -- .github/workflows/
+          gh actions-lock --verify

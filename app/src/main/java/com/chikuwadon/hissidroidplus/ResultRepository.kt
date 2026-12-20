@@ -47,6 +47,7 @@ class ResultRepository @JvmOverloads constructor(private val transport: Transpor
             if (initial.site == CheckerQuery.Site.EDGE) KyodemoCookieControl.requireCurrent(sessionRevision)
         }
         try {
+            HttpResponseReader.checkInterrupted()
             checkSession()
             val resolved = if (inbound) transport.resolveEdgeWithResult(initial).also { checkSession() } ?: return Load.NotFound
                 else prefetched?.takeIf { verifyDate && initial.site == CheckerQuery.Site.EDGE && it.query.url == initial.url }
@@ -57,6 +58,7 @@ class ResultRepository @JvmOverloads constructor(private val transport: Transpor
             HttpResponseReader.checkInterrupted()
             val parsed = resolved?.result ?: transport.load(target)
             checkSession()
+            HttpResponseReader.checkInterrupted()
             if (resolved != null) KyodemoCookieControl.requireCurrent(resolved.revision)
             // A confirmed site-side retry notice is not a parser or transport
             // failure: do not create another request or wait for WebView polling.
