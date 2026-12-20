@@ -2,8 +2,8 @@ package com.chikuwadon.hissidroidplus
 
 import java.nio.file.Files
 import java.nio.file.Paths
-import org.junit.Assert.*
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
 
 class ExternalTaskContractTest {
     private fun source(name: String) =
@@ -15,10 +15,10 @@ class ExternalTaskContractTest {
         assertTrue(task.contains("startActivity(intent.forExternalTask())"))
         for (name in listOf("ThreadOpener", "ExternalThreadApps", "BrowserLauncher", "ThemedMenu")) {
             val route = source(name)
-            assertTrue(name, route.contains(".startExternal("))
-            assertFalse(name, route.contains(".startActivity("))
+            assertTrue(route.contains(".startExternal("), name)
+            assertFalse(route.contains(".startActivity("), name)
             for (flag in listOf("CLEAR_TASK", "CLEAR_TOP", "MULTIPLE_TASK", "NEW_DOCUMENT"))
-                assertFalse(name, (task + route).contains("FLAG_ACTIVITY_$flag"))
+                assertFalse((task + route).contains("FLAG_ACTIVITY_$flag"), name)
         }
     }
 

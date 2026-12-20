@@ -1,6 +1,6 @@
 package com.chikuwadon.hissidroidplus
-import org.junit.Assert.*
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
 
 class EdgeSearchValidationTest {
     private val LINK = "https://www.kyodemo.net/sdemo/r/e_e_liveedge/1792726415/"
@@ -64,7 +64,7 @@ class EdgeSearchValidationTest {
         for (other in listOf(q.url.replace("ABC", "DEF"), q.url.replace("liveedge", "other"),
             q.url.replace("1792726415", "1792726416"), q.url.replace("20261023", "20261024"),
             "https://www.kyodemo.net/sdemo/", q.url.replace("www.kyodemo.net", "evil.example"))) {
-            assertFalse(other, EdgeSearchValidation.sameCheckerPage(q, other))
+            assertFalse(EdgeSearchValidation.sameCheckerPage(q, other), other)
         }
     }
 

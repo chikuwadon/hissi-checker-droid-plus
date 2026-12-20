@@ -1,6 +1,6 @@
 package com.chikuwadon.hissidroidplus
-import org.junit.Test
-import org.junit.Assert.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.*
 class RankingSummaryTest {
     @Test fun parsesRankAndHourlyCountsFromSummary(){
         val html = StringBuilder("<h3>書き込み順位＆時間帯一覧</h3>8 位/6274 ID中 時間 ")

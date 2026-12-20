@@ -1,7 +1,7 @@
 package com.chikuwadon.hissidroidplus
 
-import org.junit.Test
-import org.junit.Assert.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.*
 
 class TabSwipePolicyTest {
     private fun select(current: Int, dx: Float, dy: Float, vx: Float): Int{

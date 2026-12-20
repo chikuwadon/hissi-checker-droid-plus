@@ -1,6 +1,6 @@
 package com.chikuwadon.hissidroidplus
 
-import org.junit.Assert.*
+import org.junit.jupiter.api.Assertions.*
 import java.io.IOException
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
@@ -8,7 +8,7 @@ import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Paths
-import org.junit.Test
+import org.junit.jupiter.api.Test
 
 /** Network allowlist, lifecycle and list recycling invariants. */
 class SecurityAndPerformanceContractTest {
@@ -21,7 +21,7 @@ class SecurityAndPerformanceContractTest {
             if(error.cause !is IOException)throw error
             accepted=false
         }
-        assertEquals(url,expected,accepted)
+        assertEquals(expected,accepted, url)
     }
     @Test fun outboundHttpIsRestrictedToRequiredOrigins() {
         checkAllowed("https://www.kyodemo.net/sdemo/",true)

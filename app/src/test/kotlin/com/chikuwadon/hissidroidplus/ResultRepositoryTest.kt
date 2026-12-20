@@ -1,7 +1,7 @@
 package com.chikuwadon.hissidroidplus
 
-import org.junit.Test
-import org.junit.Assert.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.*
 
 class ResultRepositoryTest {
     private val HISSI = CheckerQuery.hissi("news4vip", "20261126", "example")

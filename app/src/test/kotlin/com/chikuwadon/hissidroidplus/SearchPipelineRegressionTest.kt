@@ -3,8 +3,8 @@ package com.chikuwadon.hissidroidplus
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InterruptedIOException
-import org.junit.Assert.*
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
 
 class SearchPipelineRegressionTest {
     @Test fun lengthHintDoesNotTruncateOrPadResponseAcrossGrowthBoundaries() {
