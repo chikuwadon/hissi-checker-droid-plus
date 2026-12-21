@@ -31,6 +31,7 @@ import kotlin.math.roundToInt
 
 /** Recent visits, independent favorites and explicit destructive actions. */
 open class HistoryActivity : CheckerActivity() {
+    private var themeAtCreation: String? = null
     protected open val favoritesScreen = false
     private lateinit var content: HistoryContent
 
@@ -40,6 +41,7 @@ open class HistoryActivity : CheckerActivity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        themeAtCreation = AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)
         AppSettings.configureBars(this)
         content = HistoryContent(this, ViewModelProvider(this)[HistoryScreenState::class.java], favoritesScreen)
         val root = content.build(state)
@@ -51,6 +53,10 @@ open class HistoryActivity : CheckerActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!isFinishing && themeAtCreation != AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)) {
+            recreate()
+            return
+        }
         MainNavigation.refresh(this)
         content.resume()
     }
