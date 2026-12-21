@@ -10,6 +10,19 @@ import androidx.core.view.WindowInsetsCompat
 
 /** Shared AndroidX foundation. Existing native Views and task routing are retained. */
 abstract class CheckerActivity : FragmentActivity() {
+    override fun getColor(id: Int): Int {
+        if (AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK) ==
+            AppSettings.THEME_AMOLED) {
+            when (id) {
+                R.color.surface, R.color.panel -> return android.graphics.Color.BLACK
+                R.color.input_surface, R.color.button_surface -> return 0xFF10191BL.toInt()
+                R.color.divider, R.color.border -> return 0xFF253638L.toInt()
+                R.color.glass_top, R.color.glass_bottom -> return 0xFF000000L.toInt()
+            }
+        }
+        return super.getColor(id)
+    }
+
     protected fun registerBackAction(action: () -> Unit) {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = action()
