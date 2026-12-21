@@ -32,6 +32,7 @@ import org.json.JSONArray
 
 /** Displays site-provided analysis and triggers site analysis only on a user tap. */
 class EdgeAnalysisActivity : CheckerActivity() {
+    private var themeAtCreation: String? = null
     companion object {
         const val EXTRA_URL = "analysis_url"
     }
@@ -70,6 +71,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        themeAtCreation = AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)
         AppSettings.configureBars(this)
         url = try {
             val query = CheckerQuery.parseUrl(intent.getStringExtra(EXTRA_URL))
@@ -500,6 +502,10 @@ class EdgeAnalysisActivity : CheckerActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!isFinishing && themeAtCreation != AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)) {
+            recreate()
+            return
+        }
         // Returning from another screen can mean analysis completed server-side.
         if (loaded && refreshNeeded && !started && !refreshInProgress) {
             refreshSiteAnalysis()
