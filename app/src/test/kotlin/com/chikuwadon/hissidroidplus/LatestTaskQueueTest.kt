@@ -40,6 +40,45 @@ class LatestTaskQueueTest {
         executor.drain()
         assertEquals(listOf(1, 3, 4), observed)
     }
+    @Test fun rejectedInitialScheduleCanRetry() {
+        val manual = Manual()
+        var reject = true
+        val executor = Executor { task ->
+            if (reject) throw java.util.concurrent.RejectedExecutionException("temporary")
+            manual.execute(task)
+        }
+        val queue = LatestTaskQueue<String>(executor)
+        val seen = mutableListOf<Int>()
+        assertThrows(java.util.concurrent.RejectedExecutionException::class.java) {
+            queue.submit("id") { seen.add(1) }
+        }
+        reject = false
+        queue.submit("archive") { seen.add(2) }
+        manual.drain()
+        assertEquals(listOf(1, 2), seen)
+    }
+
+    @Test fun rejectedFollowupScheduleCanRetry() {
+        val manual = Manual()
+        var reject = false
+        val executor = Executor { task ->
+            if (reject) throw java.util.concurrent.RejectedExecutionException("temporary")
+            manual.execute(task)
+        }
+        val queue = LatestTaskQueue<String>(executor)
+        val seen = mutableListOf<Int>()
+        queue.submit("id") { seen.add(1) }
+        queue.submit("archive") { seen.add(2) }
+        reject = true
+        assertThrows(java.util.concurrent.RejectedExecutionException::class.java) {
+            manual.tasks.removeFirst().run()
+        }
+        reject = false
+        queue.submit("new") { seen.add(3) }
+        manual.drain()
+        assertEquals(listOf(1, 2, 3), seen)
+    }
+
     @Test fun exceptionDoesNotStrandOtherKey() {
         val executor = Manual()
         val queue = LatestTaskQueue<String>(executor)
