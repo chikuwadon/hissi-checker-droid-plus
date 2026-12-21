@@ -41,7 +41,7 @@ class PlatformApiCompatibilityTest {
         assertTrue(settings.contains("controller.isAppearanceLightNavigationBars = light"))
         assertFalse(settings.contains("systemUiVisibility"))
         assertTrue(settings.contains("configureBarBackgrounds(activity)"))
-        assertTrue(settings.contains("activity.window.statusBarColor = activity.getColor(R.color.surface)"))
-        assertTrue(settings.contains("activity.window.navigationBarColor = activity.getColor(R.color.surface)"))
+        assertTrue(settings.contains("activity.window.statusBarColor = ThemeColors.color(activity, R.color.surface)"))
+        assertTrue(settings.contains("activity.window.navigationBarColor = ThemeColors.color(activity, R.color.surface)"))
     }
 }

@@ -3,10 +3,19 @@
     <style name="HissiAppTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:colorControlHighlight">@color/ripple</item>
-        <item name="android:statusBarColor">@color/surface</item>
-        <item name="android:navigationBarColor">@color/surface</item>
+        <item name="hissiSurface">@color/surface</item>
+        <item name="hissiPanel">@color/panel</item>
+        <item name="hissiInputSurface">@color/input_surface</item>
+        <item name="hissiButtonSurface">@color/button_surface</item>
+        <item name="hissiDivider">@color/divider</item>
+        <item name="hissiBorder">@color/border</item>
+        <item name="hissiPanelPressed">@color/panel_pressed</item>
+        <item name="hissiGlassTop">@color/glass_top</item>
+        <item name="hissiGlassBottom">@color/glass_bottom</item>
+        <item name="android:statusBarColor">?attr/hissiSurface</item>
+        <item name="android:navigationBarColor">?attr/hissiSurface</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowBackground">@color/surface</item>
+        <item name="android:windowBackground">?attr/hissiSurface</item>
         <item name="android:fontFamily">sans-serif</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>

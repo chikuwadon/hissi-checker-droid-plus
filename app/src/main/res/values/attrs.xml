@@ -1,0 +1,11 @@
+<resources>
+    <attr name="hissiSurface" format="color" />
+    <attr name="hissiPanel" format="color" />
+    <attr name="hissiInputSurface" format="color" />
+    <attr name="hissiButtonSurface" format="color" />
+    <attr name="hissiDivider" format="color" />
+    <attr name="hissiBorder" format="color" />
+    <attr name="hissiPanelPressed" format="color" />
+    <attr name="hissiGlassTop" format="color" />
+    <attr name="hissiGlassBottom" format="color" />
+</resources>

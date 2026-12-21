@@ -66,7 +66,7 @@ class BackupActivity : CheckerActivity() {
         AppSettings.configureBars(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(getColor(R.color.surface))
+            setBackgroundColor(ThemeColors.color(this@BackupActivity, R.color.surface))
         }
         val content = SectionContent(this)
         val body = content.build(root, "バックアップと復元")

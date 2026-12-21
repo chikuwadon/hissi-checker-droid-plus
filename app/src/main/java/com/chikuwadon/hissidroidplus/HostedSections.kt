@@ -16,7 +16,7 @@ class ArchiveFragment : Fragment() {
         val host = requireActivity()
         val root = LinearLayout(host).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(host.getColor(R.color.surface))
+            setBackgroundColor(ThemeColors.color(host, R.color.surface))
         }
         val screen = ArchiveContent(host, ViewModelProvider(this)[ArchiveScreenState::class.java])
         content = screen
@@ -42,7 +42,7 @@ class SettingsFragment : Fragment() {
         val host = requireActivity()
         val root = LinearLayout(host).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(host.getColor(R.color.surface))
+            setBackgroundColor(ThemeColors.color(host, R.color.surface))
         }
         val screen = SettingsContent(host)
         content = screen

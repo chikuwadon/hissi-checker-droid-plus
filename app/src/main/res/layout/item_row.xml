@@ -2,7 +2,7 @@
 <com.chikuwadon.hissidroidplus.RippleResultRow xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
     android:orientation="vertical" android:paddingStart="12dp" android:paddingEnd="12dp"
     android:paddingTop="5dp" android:paddingBottom="6dp"
-    android:background="@color/surface" tools:ignore="Overdraw"
+    android:background="?attr/hissiSurface" tools:ignore="Overdraw"
     android:layout_width="match_parent" android:layout_height="wrap_content">
     <com.chikuwadon.hissidroidplus.SelectableResultTextView android:id="@+id/item_title" android:textIsSelectable="true" android:textColor="@color/accent"
         android:textSize="13sp" android:fontFamily="sans-serif-medium" android:lineSpacingExtra="0dp"

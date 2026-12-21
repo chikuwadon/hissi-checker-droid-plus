@@ -12,10 +12,13 @@ class DevelopmentVersionContractTest {
             StandardCharsets.UTF_8)
     }
 
-    @Test fun releaseVersionMatches130() {
+    @Test fun developmentVersionMatches131Dev1() {
         val gradle = projectFile("app/build.gradle")
         assertTrue(gradle.contains("versionCode = 143"))
         assertTrue(gradle.contains("versionName = '1.3.1-dev.1'"))
+        assertTrue(gradle.contains("testImplementation 'org.json:json:20260719'"))
+        assertFalse(gradle.contains("implementation 'org.json:json:20260719'"))
+        assertTrue(projectFile("settings.gradle").contains("includeGroup('org.json')"))
         val menu = projectFile(
             "app/src/main/java/com/chikuwadon/hissidroidplus/ThemedMenu.kt")
         assertTrue(menu.contains("PackageQueries.packageInfo(a.packageManager, a.packageName).versionName"))
@@ -29,5 +32,10 @@ class DevelopmentVersionContractTest {
         assertTrue(workflow.contains("app/build/outputs/apk/release/" + filename))
         assertTrue(workflow.contains("mv app/build/outputs/apk/release/app-release.apk"))
         assertTrue(workflow.contains("apksigner\" verify --verbose"))
+        assertTrue(workflow.contains("/certificate SHA-256 digest:/"))
+        assertFalse(workflow.contains("(Signer #1|V2 Signer): certificate SHA-256 digest:"))
+        assertTrue(workflow.contains("gh release download v1.3.0"))
+        assertFalse(workflow.contains("publish-v1-3-0:"))
+        assertFalse(workflow.contains("gh release create v1.3.0"))
     }
 }

@@ -41,7 +41,7 @@ internal object AppBackup {
         when (store) {
             "checker_settings" -> when (key) {
                 in bools -> require(value is Boolean)
-                "theme" -> require(value in listOf("dark", "light", "system"))
+                "theme" -> require(value in listOf("dark", "amoled", "light", "system"))
                 "external_link_mode" -> require(value in listOf("connected", "standalone"))
                 "thread_open_mode" -> require(value in AppSettings.THREAD_MODES)
                 "archive_font_percent" -> require(ArchiveFontScale.normalize(int(value)) == int(value))

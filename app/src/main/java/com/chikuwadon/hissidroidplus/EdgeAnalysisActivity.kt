@@ -82,7 +82,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(getColor(R.color.surface))
+            setBackgroundColor(ThemeColors.color(this@EdgeAnalysisActivity, R.color.surface))
         }
         setContentView(root)
         applyContentInsets(root)
@@ -121,11 +121,11 @@ class EdgeAnalysisActivity : CheckerActivity() {
             visibility = View.GONE
             setPadding(dp(12), 0, dp(12), 0)
             val shape = GradientDrawable().apply {
-                setColor(getColor(R.color.button_surface))
+                setColor(ThemeColors.color(this@EdgeAnalysisActivity, R.color.button_surface))
                 cornerRadius = dp(16).toFloat()
             }
             background = RippleDrawable(
-                ColorStateList.valueOf(getColor(R.color.panel_pressed)), shape, null
+                ColorStateList.valueOf(ThemeColors.color(this@EdgeAnalysisActivity, R.color.panel_pressed)), shape, null
             )
         }
         val buttonParams = LinearLayout.LayoutParams(-1, -2).apply {
@@ -294,9 +294,9 @@ class EdgeAnalysisActivity : CheckerActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(13), dp(11), dp(13), dp(13))
             background = GradientDrawable().apply {
-                setColor(getColor(R.color.panel))
+                setColor(ThemeColors.color(this@EdgeAnalysisActivity, R.color.panel))
                 cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), getColor(R.color.divider))
+                setStroke(dp(1), ThemeColors.color(this@EdgeAnalysisActivity, R.color.divider))
             }
         }
         val params = LinearLayout.LayoutParams(-1, -2).apply {
@@ -340,7 +340,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
                 val count = min(100, value.toInt())
                 val track = LinearLayout(this).apply {
                     background = GradientDrawable().apply {
-                        setColor(getColor(R.color.panel_pressed))
+                        setColor(ThemeColors.color(this@EdgeAnalysisActivity, R.color.panel_pressed))
                         cornerRadius = dp(3).toFloat()
                     }
                     weightSum = 100f
@@ -388,7 +388,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
         }
         if (section.notes.trim().isNotEmpty()) {
             val divider = View(this).apply {
-                setBackgroundColor(getColor(R.color.divider))
+                setBackgroundColor(ThemeColors.color(this@EdgeAnalysisActivity, R.color.divider))
             }
             val dividerParams = LinearLayout.LayoutParams(-1, dp(1)).apply {
                 setMargins(0, dp(5), 0, dp(9))

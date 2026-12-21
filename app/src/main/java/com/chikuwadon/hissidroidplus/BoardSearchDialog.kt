@@ -72,7 +72,7 @@ internal object BoardSearchDialog {
             }
         }
         val choices = ListView(host).apply {
-            divider = host.getColor(R.color.divider).toDrawable()
+            divider = ThemeColors.color(host, R.color.divider).toDrawable()
             dividerHeight = dp(host, 1)
             selector = TouchFeedback.listSelector(host)
             adapter = rows

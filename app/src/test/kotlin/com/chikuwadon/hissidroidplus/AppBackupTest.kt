@@ -34,6 +34,12 @@ class AppBackupTest {
         assertEquals(1, result.rows.getValue("idRecent").size)
         assertTrue(result.results.containsKey("last_id_result.json"))
     }
+    @Test fun amoledThemeIsAcceptedForBackupImport() {
+        val data = document()
+        data.getJSONObject("preferences").getJSONObject("checker_settings").put("theme", "amoled")
+        val result = read(data)
+        assertEquals("amoled", result.prefs.getValue("checker_settings").getString("theme"))
+    }
     @Test fun modifiedPayloadAndFutureVersionRejected() {
         val input = envelope(document().toString()).put("payload", "{}")
         assertThrows(Exception::class.java) { AppBackup.read(input.toString().byteInputStream()) }

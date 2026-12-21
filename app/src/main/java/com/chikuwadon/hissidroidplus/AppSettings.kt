@@ -37,6 +37,10 @@ object AppSettings {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     @JvmStatic
+    fun isAmoled(context: Context): Boolean =
+        prefs(context).getString(THEME, THEME_DARK) == THEME_AMOLED
+
+    @JvmStatic
     fun themeContext(base: Context): Context {
         val theme = prefs(base).getString(THEME, THEME_DARK)
         if (theme == THEME_SYSTEM) return base
@@ -44,9 +48,7 @@ object AppSettings {
         val desired = if (theme == THEME_LIGHT)
             Configuration.UI_MODE_NIGHT_NO else Configuration.UI_MODE_NIGHT_YES
         override.uiMode = (override.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or desired
-        val themed = base.createConfigurationContext(override)
-        if (theme == THEME_AMOLED) themed.theme.applyStyle(R.style.HissiAmoledOverlay, true)
-        return themed
+        return base.createConfigurationContext(override)
     }
 
     @JvmStatic
@@ -64,8 +66,8 @@ object AppSettings {
     // three-button navigation. Edge-to-edge platforms may ignore these colors.
     @Suppress("DEPRECATION")
     private fun configureBarBackgrounds(activity: Activity) {
-        activity.window.statusBarColor = activity.getColor(R.color.surface)
-        activity.window.navigationBarColor = activity.getColor(R.color.surface)
+        activity.window.statusBarColor = ThemeColors.color(activity, R.color.surface)
+        activity.window.navigationBarColor = ThemeColors.color(activity, R.color.surface)
     }
 
     @JvmStatic
