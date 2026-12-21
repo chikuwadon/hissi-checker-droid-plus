@@ -26,6 +26,7 @@ object AppSettings {
         THREAD_ASK, THREAD_CHMATE, THREAD_HAIAGARU, THREAD_OTHER, THREAD_BROWSER
     )
     const val THEME_DARK = "dark"
+    const val THEME_AMOLED = "amoled"
     const val THEME_LIGHT = "light"
     const val THEME_SYSTEM = "system"
     const val MODE_CONNECTED = "connected"
@@ -43,7 +44,9 @@ object AppSettings {
         val desired = if (theme == THEME_LIGHT)
             Configuration.UI_MODE_NIGHT_NO else Configuration.UI_MODE_NIGHT_YES
         override.uiMode = (override.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or desired
-        return base.createConfigurationContext(override)
+        val themed = base.createConfigurationContext(override)
+        if (theme == THEME_AMOLED) themed.theme.applyStyle(R.style.HissiAmoledOverlay, true)
+        return themed
     }
 
     @JvmStatic
