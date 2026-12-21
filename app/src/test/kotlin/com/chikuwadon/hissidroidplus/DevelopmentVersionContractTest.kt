@@ -14,8 +14,8 @@ class DevelopmentVersionContractTest {
 
     @Test fun releaseVersionMatches130() {
         val gradle = projectFile("app/build.gradle")
-        assertTrue(gradle.contains("versionCode = 142"))
-        assertTrue(gradle.contains("versionName = '1.3.0'"))
+        assertTrue(gradle.contains("versionCode = 143"))
+        assertTrue(gradle.contains("versionName = '1.3.1-dev.1'"))
         val menu = projectFile(
             "app/src/main/java/com/chikuwadon/hissidroidplus/ThemedMenu.kt")
         assertTrue(menu.contains("PackageQueries.packageInfo(a.packageManager, a.packageName).versionName"))
@@ -24,8 +24,8 @@ class DevelopmentVersionContractTest {
 
     @Test fun artifactContainsVersionedApkFilenameNotAppRelease() {
         val workflow = projectFile(".github/workflows/public-ci.yml")
-        val filename = "HissiCheckerDroidPlus-v1.3.0.apk"
-        assertTrue(workflow.contains("name: hissi-checker-droid-plus-v1.3.0-signed"))
+        val filename = "HissiCheckerDroidPlus-v1.3.1-dev.1.apk"
+        assertTrue(workflow.contains("name: hissi-checker-droid-plus-v1.3.1-dev.1-signed"))
         assertTrue(workflow.contains("app/build/outputs/apk/release/" + filename))
         assertTrue(workflow.contains("mv app/build/outputs/apk/release/app-release.apk"))
         assertTrue(workflow.contains("apksigner\" verify --verbose"))
