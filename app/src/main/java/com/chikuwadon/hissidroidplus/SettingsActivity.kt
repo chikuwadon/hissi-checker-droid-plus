@@ -37,8 +37,8 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
     fun resume() { refreshKyodemo?.invoke(); refreshReader?.invoke() }
     fun populate(body: LinearLayout) = with(host) {
         caption(body, "外観")
-        val themes = arrayOf(AppSettings.THEME_DARK, AppSettings.THEME_LIGHT, AppSettings.THEME_SYSTEM)
-        val themeLabels = arrayOf("ダーク", "ライト", "端末の設定に合わせる")
+        val themes = arrayOf(AppSettings.THEME_DARK, AppSettings.THEME_AMOLED, AppSettings.THEME_LIGHT, AppSettings.THEME_SYSTEM)
+        val themeLabels = arrayOf("ダーク", "AMOLEDダーク", "ライト", "端末の設定に合わせる")
         val currentTheme = themes.indexOf(AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)).coerceAtLeast(0)
         row(body, settingValue("テーマ：" + themeLabels[currentTheme])) {
             ThemedMenu.choose(this, "テーマ", themeLabels, currentTheme) {
