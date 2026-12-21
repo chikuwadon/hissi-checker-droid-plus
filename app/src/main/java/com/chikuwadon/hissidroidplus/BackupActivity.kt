@@ -16,6 +16,7 @@ import androidx.lifecycle.ViewModelProvider
 
 /** SAF grants a single user-selected URI. No storage permission or file-path conversion. */
 class BackupActivity : CheckerActivity() {
+    private var themeAtCreation: String? = null
     companion object {
         internal fun open(host: Activity, importing: Boolean) {
             host.startActivity(Intent(host, BackupActivity::class.java).putExtra("import", importing))
@@ -60,13 +61,22 @@ class BackupActivity : CheckerActivity() {
         if (uri != null) read(uri)
     }
     override fun attachBaseContext(base: Context) = super.attachBaseContext(AppSettings.themeContext(base))
+    override fun onResume() {
+        super.onResume()
+        if (!isFinishing && themeAtCreation != AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)) {
+            recreate()
+            return
+        }
+    }
+
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
+        themeAtCreation = AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)
         state = ViewModelProvider(this)[State::class.java]
         AppSettings.configureBars(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(getColor(R.color.surface))
+            setBackgroundColor(ThemeColors.color(this@BackupActivity, R.color.surface))
         }
         val content = SectionContent(this)
         val body = content.build(root, "バックアップと復元")

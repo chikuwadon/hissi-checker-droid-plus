@@ -14,7 +14,6 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.Bundle
@@ -602,7 +601,7 @@ class ResultActivity : CheckerActivity() {
             return false
         }
         val canvas = Canvas(bitmap)
-        canvas.drawColor(getColor(R.color.surface))
+        canvas.drawColor(ThemeColors.color(this@ResultActivity, R.color.surface))
         list.draw(canvas)
         val old = tab
         rememberTabPosition()
@@ -765,12 +764,6 @@ class ResultActivity : CheckerActivity() {
         }
     }
 
-    private fun panelBackground(): GradientDrawable = GradientDrawable().apply {
-        setColor(getColor(R.color.panel))
-        cornerRadius = dp(20).toFloat()
-        setStroke(dp(1), getColor(R.color.divider))
-    }
-
     private fun dialogText(value: String, size: Int, color: Int): TextView =
         TextView(this).apply {
             text = value
@@ -784,7 +777,7 @@ class ResultActivity : CheckerActivity() {
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(17), dp(18), dp(12))
-            background = panelBackground()
+            setBackgroundResource(R.drawable.dialog_background)
             addView(dialogText(title, 17, getColor(R.color.text_primary)).apply {
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END

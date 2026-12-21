@@ -91,7 +91,7 @@ object CalendarDialog {
                         if (active || date == today) {
                             background = GradientDrawable().apply {
                                 cornerRadius = dp(20).toFloat()
-                                setColor(a.getColor(if (active) R.color.panel_pressed else R.color.panel))
+                                setColor(ThemeColors.color(a, if (active) R.color.panel_pressed else R.color.panel))
                                 setStroke(dp(1), a.getColor(R.color.accent))
                             }
                         }

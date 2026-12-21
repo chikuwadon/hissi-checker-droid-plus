@@ -12,7 +12,12 @@ internal class LatestTaskQueue<K>(private val executor: Executor) {
         pending[key] = action
         if (!scheduled) {
             scheduled = true
-            executor.execute(::runNext)
+            try {
+                executor.execute(::runNext)
+            } catch (failure: java.util.concurrent.RejectedExecutionException) {
+                scheduled = false
+                throw failure
+            }
         }
     }
 
@@ -35,7 +40,12 @@ internal class LatestTaskQueue<K>(private val executor: Executor) {
         } finally {
             synchronized(this) {
                 if (pending.isEmpty()) scheduled = false
-                else executor.execute(::runNext)
+                else try {
+                    executor.execute(::runNext)
+                } catch (failure: java.util.concurrent.RejectedExecutionException) {
+                    scheduled = false
+                    throw failure
+                }
             }
         }
     }

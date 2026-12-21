@@ -54,7 +54,7 @@ class ArchiveActivity : MainSectionActivity() {
         AppSettings.configureBars(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(getColor(R.color.surface))
+            setBackgroundColor(ThemeColors.color(this@ArchiveActivity, R.color.surface))
         }
         content = ArchiveContent(this, ViewModelProvider(this)[ArchiveScreenState::class.java])
         content?.buildScreen(root)
@@ -280,7 +280,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         }
         root.addView(message, LinearLayout.LayoutParams(-1, -2))
         list = ListView(host).apply {
-            divider = host.getColor(R.color.divider).toDrawable()
+            divider = ThemeColors.color(host, R.color.divider).toDrawable()
             dividerHeight = dp(1)
             selector = TouchFeedback.listSelector(host)
             adapter = this@ArchiveContent.adapter
@@ -916,7 +916,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
                 }
         }
         val choices = ListView(host).apply {
-            divider = host.getColor(R.color.divider).toDrawable()
+            divider = ThemeColors.color(host, R.color.divider).toDrawable()
             dividerHeight = dp(1)
             selector = TouchFeedback.listSelector(host)
             adapter = rows

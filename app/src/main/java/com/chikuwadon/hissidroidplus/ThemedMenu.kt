@@ -33,9 +33,9 @@ object ThemedMenu {
 
     private fun panelBackground(a: Activity, radius: Int): GradientDrawable =
         GradientDrawable().apply {
-            setColor(a.getColor(R.color.panel))
+            setColor(ThemeColors.color(a, R.color.panel))
             cornerRadius = dp(a, radius).toFloat()
-            setStroke(dp(a, 1), a.getColor(R.color.border))
+            setStroke(dp(a, 1), ThemeColors.color(a, R.color.border))
         }
 
     private fun text(a: Activity, value: String, size: Int, color: Int): TextView =
@@ -65,7 +65,7 @@ object ThemedMenu {
         LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(a, padding), dp(a, padding), dp(a, padding), dp(a, padding))
-            setBackgroundResource(R.drawable.section_background)
+            setBackgroundResource(R.drawable.dialog_background)
         }
 
     /** Compact popup attached to toolbar action, not a modal dialog. */
@@ -193,6 +193,7 @@ object ThemedMenu {
 
     private fun dialog(a: Activity, panel: LinearLayout): AlertDialog =
         AlertDialog.Builder(a).create().apply {
+            panel.setBackgroundResource(R.drawable.dialog_background)
             setView(panel)
             create()
             window?.apply {
@@ -204,7 +205,9 @@ object ThemedMenu {
             show()
         }
 
-    internal fun formPanel(a: Activity): LinearLayout = column(a, 12)
+    internal fun formPanel(a: Activity): LinearLayout = column(a, 12).apply {
+        setBackgroundResource(R.drawable.dialog_background)
+    }
 
     internal fun formTitle(a: Activity, label: String): TextView = title(a, label)
 
@@ -228,9 +231,9 @@ object ThemedMenu {
         text(a, label, 14, a.getColor(R.color.text_primary)).apply {
             gravity = Gravity.CENTER
             setPadding(dp(a, 8), 0, dp(a, 8), 0)
-            background = if (outlined) panelBackground(a, 14).apply { setColor(a.getColor(R.color.button_surface)) }
+            background = if (outlined) panelBackground(a, 14).apply { setColor(ThemeColors.color(a, R.color.button_surface)) }
             else GradientDrawable().apply {
-                setColor(a.getColor(R.color.button_surface))
+                setColor(ThemeColors.color(a, R.color.button_surface))
                 cornerRadius = dp(a, 14).toFloat()
             }
             applyTouch(a, this)

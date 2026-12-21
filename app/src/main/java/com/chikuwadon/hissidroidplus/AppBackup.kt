@@ -41,7 +41,7 @@ internal object AppBackup {
         when (store) {
             "checker_settings" -> when (key) {
                 in bools -> require(value is Boolean)
-                "theme" -> require(value in listOf("dark", "light", "system"))
+                "theme" -> require(value in listOf("dark", "amoled", "light", "system"))
                 "external_link_mode" -> require(value in listOf("connected", "standalone"))
                 "thread_open_mode" -> require(value in AppSettings.THREAD_MODES)
                 "archive_font_percent" -> require(ArchiveFontScale.normalize(int(value)) == int(value))
@@ -106,8 +106,8 @@ internal object AppBackup {
 
     private fun decodeRows(table: String, data: JSONArray): List<SearchHistory.Entry> {
         require(data.length() <= 100000)
-        return array(data).map {
-            val row = it as JSONArray
+        return (0 until data.length()).map { index ->
+            val row = data.getJSONArray(index)
             require(row.length() == 8)
             val url = string(row.get(0), 8192)
             val site = string(row.get(1), 64)

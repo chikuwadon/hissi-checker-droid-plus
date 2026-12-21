@@ -31,6 +31,7 @@ import kotlin.math.roundToInt
 
 /** Recent visits, independent favorites and explicit destructive actions. */
 open class HistoryActivity : CheckerActivity() {
+    private var themeAtCreation: String? = null
     protected open val favoritesScreen = false
     private lateinit var content: HistoryContent
 
@@ -40,6 +41,7 @@ open class HistoryActivity : CheckerActivity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        themeAtCreation = AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)
         AppSettings.configureBars(this)
         content = HistoryContent(this, ViewModelProvider(this)[HistoryScreenState::class.java], favoritesScreen)
         val root = content.build(state)
@@ -51,6 +53,10 @@ open class HistoryActivity : CheckerActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!isFinishing && themeAtCreation != AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)) {
+            recreate()
+            return
+        }
         MainNavigation.refresh(this)
         content.resume()
     }
@@ -144,7 +150,7 @@ internal class HistoryContent(
         }
         val root = LinearLayout(host).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(getColor(R.color.surface))
+            setBackgroundColor(ThemeColors.color(host, R.color.surface))
         }
         val toolbar = LinearLayout(host).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -266,7 +272,7 @@ internal class HistoryContent(
         selectionActions = actions
 
         list = ListView(host).apply {
-            divider = getColor(R.color.divider).toDrawable()
+            divider = ThemeColors.color(host, R.color.divider).toDrawable()
             dividerHeight = dp(1)
             selector = TouchFeedback.listSelector(host)
             // Platform fast-scroll can intercept touches well inside the row.
@@ -743,7 +749,7 @@ internal class HistoryContent(
             }
             val checked = selection && entry.url in chosen
             if (checked || entry.url == pendingConfirmationUrl) {
-                holder.root.setBackgroundColor(getColor(R.color.panel_pressed))
+                holder.root.setBackgroundColor(ThemeColors.color(host, R.color.panel_pressed))
             } else {
                 // The existing foreground already handles touch feedback.
                 holder.root.background = null

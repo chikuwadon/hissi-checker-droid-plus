@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/result_root" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@color/surface" tools:ignore="Overdraw">
+    android:background="?attr/hissiSurface" tools:ignore="Overdraw">
     <LinearLayout android:orientation="horizontal" android:paddingStart="4dp" android:paddingEnd="4dp"
         android:layout_width="match_parent" android:layout_height="48dp">
         <TextView android:id="@+id/tab_posts" android:text="@string/initial_posts_tab" style="@style/CheckerTab"/>
@@ -48,7 +48,7 @@
         <ListView android:id="@+id/items"
             android:fastScrollEnabled="true" android:clipToPadding="false"
             android:paddingStart="3dp" android:paddingEnd="3dp" android:paddingBottom="3dp"
-            android:divider="@color/divider" android:dividerHeight="@dimen/hairline"
+            android:divider="?attr/hissiDivider" android:dividerHeight="@dimen/hairline"
             android:layout_width="match_parent" android:layout_height="match_parent" />
     </com.chikuwadon.hissidroidplus.SwipeTabContainer>
 </LinearLayout>

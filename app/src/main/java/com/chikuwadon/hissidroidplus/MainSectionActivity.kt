@@ -2,6 +2,7 @@ package com.chikuwadon.hissidroidplus
 
 import android.app.Activity
 import android.content.Context
+import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -10,12 +11,24 @@ import android.widget.TextView
 
 /** Shared lightweight shell for the new independent top-level screens. */
 abstract class MainSectionActivity : CheckerActivity() {
+    private var themeAtCreation: String? = null
+
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(AppSettings.themeContext(base))
     }
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        themeAtCreation = AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)
+    }
+
     override fun onResume() {
         super.onResume()
+        if (!isFinishing && themeAtCreation !=
+            AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)) {
+            recreate()
+            return
+        }
         MainNavigation.refresh(this)
     }
 
@@ -25,7 +38,7 @@ abstract class MainSectionActivity : CheckerActivity() {
         AppSettings.configureBars(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(getColor(R.color.surface))
+            setBackgroundColor(ThemeColors.color(this@MainSectionActivity, R.color.surface))
         }
         val content = SectionContent(this)
         val body = content.build(root, title)
@@ -83,7 +96,7 @@ internal open class SectionContent(protected val host: Activity) {
 
     protected fun separator(body: LinearLayout) {
         val line = View(host).apply {
-            setBackgroundColor(host.getColor(R.color.divider))
+            setBackgroundColor(ThemeColors.color(host, R.color.divider))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         body.addView(line, LinearLayout.LayoutParams(-1,

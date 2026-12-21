@@ -72,4 +72,44 @@ class UiThemeContractTest {
         assertFalse(settings.contains("100件～10000件（100件単位）、右端：無制限"))
         assertTrue(settings.contains("HistoryRetention.LAST_PROGRESS"))
     }
+
+    @Test fun amoledThemeUsesSharedSurfaceTokensAcrossUiAndBackup() {
+        val appTheme = read("res/values/styles.xml")
+        val nightTheme = read("res/values-night/styles.xml")
+        val colors = read("res/values/colors.xml")
+        val checker = source("CheckerActivity.kt")
+        val themeColors = source("ThemeColors.kt")
+        for (token in listOf("hissiSurface", "hissiPanel", "hissiInputSurface",
+            "hissiButtonSurface", "hissiDivider", "hissiBorder", "hissiPanelPressed",
+            "hissiGlassTop", "hissiGlassBottom")) {
+            assertTrue(appTheme.contains("<item name=\"$token\">"), "light theme token $token")
+            assertTrue(nightTheme.contains("<item name=\"$token\">"), "dark theme token $token")
+            assertTrue(appTheme.substringAfter("<style name=\"HissiAmoledOverlay\">").contains("<item name=\"$token\">"),
+                "AMOLED override $token")
+        }
+        assertTrue(colors.contains("<color name=\"amoled_surface\">#000000</color>"))
+        assertTrue(checker.contains("theme.applyStyle(R.style.HissiAmoledOverlay, true)"))
+        assertFalse(checker.contains("override fun getColor"))
+        assertTrue(themeColors.contains("context.theme.resolveAttribute(attribute, value, true)"))
+        assertTrue(source("AppSettings.kt").contains("fun isAmoled(context: Context)"))
+    }
+
+    @Test fun modalAndNavigationSurfacesAreBorderlessAndSearchTabUsesUnderline() {
+        val dialog = read("res/drawable/dialog_background.xml")
+        val navigation = read("res/drawable/navigation_bar_background.xml")
+        val section = read("res/drawable/section_background.xml")
+        val tabs = read("res/drawable/tab_background.xml")
+        assertTrue(dialog.contains("?attr/hissiPanel"))
+        assertFalse(dialog.contains("<stroke"))
+        assertFalse(navigation.contains("<stroke"))
+        assertTrue(section.contains("<stroke"), "ordinary section cards retain their outline")
+        assertTrue(tabs.contains("android:state_selected=\"true\""))
+        assertTrue(tabs.contains("android:gravity=\"bottom\""))
+        assertTrue(tabs.contains("@color/accent"))
+        assertFalse(tabs.contains("@color/panel_pressed"))
+        assertTrue(source("ThemedMenu.kt").contains("panel.setBackgroundResource(R.drawable.dialog_background)"))
+        assertTrue(source("ThemedMenu.kt").contains("setBackgroundResource(R.drawable.dialog_background)"))
+        assertTrue(source("MainSectionActivity.kt").contains("themeAtCreation !="))
+        assertFalse(source("ResultActivity.kt").contains("setStroke(dp(1), getColor(R.color.divider))"))
+    }
 }

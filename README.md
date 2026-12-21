@@ -4,8 +4,8 @@
 
 **Hissi Checker Droid Plus**
 
-[![Latest Release](https://img.shields.io/badge/Release-v1.3.0-0D9488?style=flat-square)](https://github.com/chikuwadon/hissi-checker-droid-plus/releases/tag/v1.3.0)
-[![Download APK](https://img.shields.io/badge/Download-APK-0D9488?style=flat-square)](https://github.com/chikuwadon/hissi-checker-droid-plus/releases/download/v1.3.0/HissiCheckerDroidPlus-v1.3.0.apk)
+[![Latest Release](https://img.shields.io/badge/Release-v1.3.1-0D9488?style=flat-square)](https://github.com/chikuwadon/hissi-checker-droid-plus/releases/tag/v1.3.1)
+[![Download APK](https://img.shields.io/badge/Download-APK-0D9488?style=flat-square)](https://github.com/chikuwadon/hissi-checker-droid-plus/releases/download/v1.3.1/HissiCheckerDroidPlus-v1.3.1.apk)
 
 </div>
 
@@ -30,7 +30,7 @@
 | レス操作 | タップで各種コピー・スレを開く、長押しでテキストの範囲選択とコピー |
 | 履歴・お気に入り | ID・過去ログ別の履歴保存件数100～10,000件（100件単位）・無制限、板名・ID・スレタイ・日付での絞り込み、並べ替え、複数選択削除 |
 | 外部連携 | ChMate・Haiagaruなどの対応アプリやブラウザでスレッドを開く、KyodemoのID検索リンクをアプリで受け取る |
-| 表示設定 | ダーク / ライト / システムテーマ、タブ切替アニメーションのON/OFF、ナビゲーション項目の表示設定、過去ログ検索欄の上下配置 |
+| 表示設定 | ダーク / AMOLEDダーク / ライト / システムテーマ、タブ切替アニメーションのON/OFF、ナビゲーション項目の表示設定、過去ログ検索欄の上下配置 |
 
 ## 使い方
 
@@ -145,7 +145,7 @@ JPNKN・オルグ・ぷにぷにが利用できない場合、設定の「Kyodem
 ## 動作環境
 
 - Android 8.0以降
-- 最新正式版：v1.3.0
+- 最新正式版：v1.3.1
 - アプリID：`com.chikuwadon.hissidroidplus`
 
 ## 利用上の注意

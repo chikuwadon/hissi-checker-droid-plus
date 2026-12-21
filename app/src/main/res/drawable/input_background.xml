@@ -1,16 +1,16 @@
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true">
         <shape>
-            <solid android:color="@color/input_surface"/>
+            <solid android:color="?attr/hissiInputSurface"/>
             <corners android:radius="@dimen/radius_control"/>
             <stroke android:width="2dp" android:color="@color/accent"/>
         </shape>
     </item>
     <item>
         <shape>
-            <solid android:color="@color/input_surface"/>
+            <solid android:color="?attr/hissiInputSurface"/>
             <corners android:radius="@dimen/radius_control"/>
-            <stroke android:width="1dp" android:color="@color/border"/>
+            <stroke android:width="1dp" android:color="?attr/hissiBorder"/>
         </shape>
     </item>
 </selector>

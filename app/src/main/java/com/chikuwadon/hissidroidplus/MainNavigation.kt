@@ -176,13 +176,13 @@ object MainNavigation {
     fun attach(a: Activity, root: LinearLayout, selected: Destination) {
         val divider = View(a).apply {
             tag = DIVIDER_TAG
-            setBackgroundColor(a.getColor(R.color.surface))
+            setBackgroundColor(ThemeColors.color(a, R.color.surface))
         }
         root.addView(divider, LinearLayout.LayoutParams(-1, dp(a, 1)))
         val bar = LinearLayout(a).apply {
             tag = BAR_TAG
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundResource(R.drawable.section_background)
+            setBackgroundResource(R.drawable.navigation_bar_background)
             setPadding(dp(a, 4), dp(a, 4), dp(a, 4), dp(a, 4))
             elevation = dp(a, 2).toFloat()
             gravity = Gravity.CENTER_VERTICAL

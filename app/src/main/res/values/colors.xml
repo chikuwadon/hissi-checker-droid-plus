@@ -15,4 +15,13 @@
     <color name="glass_bottom">#F2EAF7F4</color>
     <color name="ripple">#24006860</color>
     <color name="accent_end">#005C54</color>
+    <color name="amoled_surface">#000000</color>
+    <color name="amoled_panel">#0A1416</color>
+    <color name="amoled_input_surface">#0D181A</color>
+    <color name="amoled_button_surface">#101D1E</color>
+    <color name="amoled_divider">#1D3334</color>
+    <color name="amoled_border">#213637</color>
+    <color name="amoled_panel_pressed">#0F302F</color>
+    <color name="amoled_glass_top">#131F20</color>
+    <color name="amoled_glass_bottom">#081011</color>
 </resources>

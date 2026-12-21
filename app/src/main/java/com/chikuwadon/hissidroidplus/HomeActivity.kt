@@ -82,7 +82,7 @@ class HomeActivity : CheckerActivity() {
         super.onCreate(state)
         val shell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(getColor(R.color.surface))
+            setBackgroundColor(ThemeColors.color(this@HomeActivity, R.color.surface))
         }
         val area = FrameLayout(this)
         homeContent = layoutInflater.inflate(R.layout.activity_home, area, false)
@@ -751,7 +751,7 @@ class HomeActivity : CheckerActivity() {
         titleRow.addView(update, LinearLayout.LayoutParams(dp(54), dp(54)))
         TouchFeedback.foreground(update, 12)
         val list = ListView(this).apply {
-            divider = getColor(R.color.divider).toDrawable()
+            divider = ThemeColors.color(this@HomeActivity, R.color.divider).toDrawable()
             dividerHeight = dp(1)
             selector = TouchFeedback.listSelector(this@HomeActivity)
         }

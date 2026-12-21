@@ -26,6 +26,7 @@ object AppSettings {
         THREAD_ASK, THREAD_CHMATE, THREAD_HAIAGARU, THREAD_OTHER, THREAD_BROWSER
     )
     const val THEME_DARK = "dark"
+    const val THEME_AMOLED = "amoled"
     const val THEME_LIGHT = "light"
     const val THEME_SYSTEM = "system"
     const val MODE_CONNECTED = "connected"
@@ -34,6 +35,10 @@ object AppSettings {
     @JvmStatic
     fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    @JvmStatic
+    fun isAmoled(context: Context): Boolean =
+        prefs(context).getString(THEME, THEME_DARK) == THEME_AMOLED
 
     @JvmStatic
     fun themeContext(base: Context): Context {
@@ -61,8 +66,8 @@ object AppSettings {
     // three-button navigation. Edge-to-edge platforms may ignore these colors.
     @Suppress("DEPRECATION")
     private fun configureBarBackgrounds(activity: Activity) {
-        activity.window.statusBarColor = activity.getColor(R.color.surface)
-        activity.window.navigationBarColor = activity.getColor(R.color.surface)
+        activity.window.statusBarColor = ThemeColors.color(activity, R.color.surface)
+        activity.window.navigationBarColor = ThemeColors.color(activity, R.color.surface)
     }
 
     @JvmStatic
