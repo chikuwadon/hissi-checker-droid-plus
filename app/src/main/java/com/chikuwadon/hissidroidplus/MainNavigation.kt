@@ -182,7 +182,7 @@ object MainNavigation {
         val bar = LinearLayout(a).apply {
             tag = BAR_TAG
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundResource(R.drawable.section_background)
+            setBackgroundColor(a.getColor(R.color.panel))
             setPadding(dp(a, 4), dp(a, 4), dp(a, 4), dp(a, 4))
             elevation = dp(a, 2).toFloat()
             gravity = Gravity.CENTER_VERTICAL
