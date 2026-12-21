@@ -35,7 +35,6 @@ object ThemedMenu {
         GradientDrawable().apply {
             setColor(a.getColor(R.color.panel))
             cornerRadius = dp(a, radius).toFloat()
-            setStroke(dp(a, 1), a.getColor(R.color.border))
         }
 
     private fun text(a: Activity, value: String, size: Int, color: Int): TextView =
