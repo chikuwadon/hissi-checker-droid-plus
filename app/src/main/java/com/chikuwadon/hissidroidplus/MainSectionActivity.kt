@@ -2,6 +2,7 @@ package com.chikuwadon.hissidroidplus
 
 import android.app.Activity
 import android.content.Context
+import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -14,6 +15,11 @@ abstract class MainSectionActivity : CheckerActivity() {
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(AppSettings.themeContext(base))
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        themeAtCreation = AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)
     }
 
     override fun onResume() {
@@ -29,7 +35,6 @@ abstract class MainSectionActivity : CheckerActivity() {
     protected fun dp(n: Int) = MainNavigation.dp(this, n)
 
     protected fun screen(title: String?, destination: MainNavigation.Destination): LinearLayout {
-        themeAtCreation = AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)
         AppSettings.configureBars(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
