@@ -68,13 +68,14 @@ class EdgeAdapter {
             }
             if (!KyodemoId.legacy(query.board)) {
                 val notice = when {
-                    result.reportedPostCount == 0 && doc.selectFirst(".box.content .post .r-head") != null ->
-                        "指定の板・日付・IDに一致する投稿がありません"
                     doc.text().contains("IDが見つかりませんでした") -> "該当するIDの投稿が見つかりませんでした"
                     doc.title().trim() == "ビュアデモ" -> "この板を利用できません。Kyodemo連携と板の設定を確認してください"
                     else -> null
                 }
-                return CheckerResult().apply { edgeRetryNotice = notice }
+                return CheckerResult().apply {
+                    edgeRetryNotice = notice
+                    diagnostic = describeDocument(doc, html.length)
+                }
             }
             val seen = HashSet<String>()
             for (node in doc.select(BLOCKS)) parseBlock(node, result, seen, false)
