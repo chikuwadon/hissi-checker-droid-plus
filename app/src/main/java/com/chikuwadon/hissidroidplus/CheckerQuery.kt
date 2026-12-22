@@ -93,7 +93,7 @@ class CheckerQuery private constructor(
                 uri.scheme == "https"
             ) {
                 val matched = EDGE_PATH.matcher(uri.rawPath.orEmpty())
-                if (!matched.matches()) throw IllegalArgumentException("KyodemoのID検索URLを指定してください")
+                if (!matched.matches()) throw IllegalArgumentException("ビュアデモのID検索URLを指定してください")
                 val name = KyodemoId.fromPath(matched.group(1))
                 require(BOARD.matcher(name).matches()) { "板名が不正です" }
                 validateCheckerArguments(uri.rawQuery)
