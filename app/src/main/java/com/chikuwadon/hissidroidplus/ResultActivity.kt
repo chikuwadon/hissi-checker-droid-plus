@@ -298,7 +298,7 @@ class ResultActivity : CheckerActivity() {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (initial.site == CheckerQuery.Site.EDGE &&
                     sessionRevision != KyodemoCookieControl.revision()) {
-                    showError("Kyodemoの連携状態が変更されました。再度検索してください")
+                    showError("ビュアデモの連携状態が変更されました。再度検索してください")
                     return@runOnUiThread
                 }
                 when (outcome) {
@@ -335,7 +335,7 @@ class ResultActivity : CheckerActivity() {
                     is ResultRepository.Load.Failed -> {
                         if (outcome.resolvingEdge) {
                             loading = false
-                            showMessage("KyodemoのID検索",
+                            showMessage("ビュアデモのID検索",
                                 outcome.message ?: "検索結果を取得できませんでした",
                                 "閉じる", { exitResults() }, null, null)
                         } else {
@@ -932,7 +932,7 @@ class ResultActivity : CheckerActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun loadEdgeWithWebView(firstError: String?, sessionRevision: Int) {
         if (fallbackAttempted) {
-            showError(firstError ?: "Kyodemoのページ構造を解析できませんでした")
+            showError(firstError ?: "ビュアデモのページ構造を解析できませんでした")
             return
         }
         val request = query ?: return
@@ -1007,7 +1007,7 @@ class ResultActivity : CheckerActivity() {
                 view: WebView, incoming: WebResourceRequest, response: WebResourceResponse
             ) {
                 if (incoming.isForMainFrame) {
-                    detail[0] = "Kyodemo側のHTTP応答: " + response.statusCode
+                    detail[0] = "ビュアデモ側のHTTP応答: " + response.statusCode
                     edgeDiagnostic = detail[0]
                 }
             }
