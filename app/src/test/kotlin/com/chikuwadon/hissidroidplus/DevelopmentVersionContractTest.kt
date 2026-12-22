@@ -12,10 +12,10 @@ class DevelopmentVersionContractTest {
             StandardCharsets.UTF_8)
     }
 
-    @Test fun releaseVersionMatches131() {
+    @Test fun developmentVersionMatches132() {
         val gradle = projectFile("app/build.gradle")
-        assertTrue(gradle.contains("versionCode = 143"))
-        assertTrue(gradle.contains("versionName = '1.3.1'"))
+        assertTrue(gradle.contains("versionCode = 144"))
+        assertTrue(gradle.contains("versionName = '1.3.2-dev.1'"))
         assertTrue(gradle.contains("testImplementation 'org.json:json:20260719'"))
         assertFalse(gradle.contains("implementation 'org.json:json:20260719'"))
         assertTrue(projectFile("settings.gradle").contains("includeGroup('org.json')"))
@@ -27,8 +27,8 @@ class DevelopmentVersionContractTest {
 
     @Test fun artifactContainsVersionedApkFilenameNotAppRelease() {
         val workflow = projectFile(".github/workflows/public-ci.yml")
-        val filename = "HissiCheckerDroidPlus-v1.3.1.apk"
-        assertTrue(workflow.contains("name: hissi-checker-droid-plus-v1.3.1-signed"))
+        val filename = "HissiCheckerDroidPlus-v1.3.2-dev.1.apk"
+        assertTrue(workflow.contains("name: hissi-checker-droid-plus-v1.3.2-dev.1-signed"))
         assertTrue(workflow.contains("app/build/outputs/apk/release/" + filename))
         assertTrue(workflow.contains("mv app/build/outputs/apk/release/app-release.apk"))
         assertTrue(workflow.contains("apksigner\" verify --verbose"))
