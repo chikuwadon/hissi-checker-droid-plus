@@ -54,6 +54,14 @@ class SavedSearchResultsContractTest {
         assertTrue(archive.indexOf("SavedSearchResults.canPublishRead(host, archive = true, revision = readRevision)", archiveRead) > archiveRead)
     }
 
+    @Test fun failedAtomicWritePreservesCommittedSnapshot() {
+        val s = source("SavedSearchResults.kt")
+        val write = s.substring(s.indexOf("private fun write("), s.indexOf("private fun read("))
+        val failure = write.substring(write.indexOf("catch (_: Exception)"))
+        assertTrue(failure.contains("target.failWrite(stream)"))
+        assertFalse(failure.contains("target.delete()"))
+    }
+
     @Test fun pendingSnapshotsAreCoalescedAndClearedByKind() {
         val s = source("SavedSearchResults.kt")
         assertTrue(s.contains("LatestTaskQueue<String>(Executors.newSingleThreadExecutor())"))
