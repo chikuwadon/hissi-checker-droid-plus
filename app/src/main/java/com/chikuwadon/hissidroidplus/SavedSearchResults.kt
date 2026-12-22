@@ -64,8 +64,8 @@ object SavedSearchResults {
                         stream.write(bytes)
                         target.finishWrite(stream)
                     } catch (_: Exception) {
+                        // Preserve the previous committed snapshot on write failure.
                         if (stream != null) target.failWrite(stream)
-                        target.delete()
                     }
                 }
             }
