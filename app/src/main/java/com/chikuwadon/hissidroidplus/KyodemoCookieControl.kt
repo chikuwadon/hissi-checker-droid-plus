@@ -88,4 +88,4 @@ object KyodemoCookieControl {
 }
 
 /** Never retry an old request against a newly linked or cleared session. */
-internal class KyodemoSessionChangedException : java.io.IOException("Kyodemoの連携状態が変更されました。再度検索してください")
+internal class KyodemoSessionChangedException : java.io.IOException("ビュアデモの連携状態が変更されました。再度検索してください")
