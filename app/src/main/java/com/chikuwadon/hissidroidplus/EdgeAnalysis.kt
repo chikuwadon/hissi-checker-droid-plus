@@ -26,6 +26,9 @@ class EdgeAnalysis private constructor(
     fun hasResult(): Boolean = sections.isNotEmpty()
 
     companion object {
+        internal fun narrativeRemainder(body: String, pattern: java.util.regex.Pattern): String =
+            pattern.matcher(body).replaceAll(" ").replace(Regex("^[\\s/]+"), "").trim()
+
         @JvmStatic
         fun parse(html: String?): EdgeAnalysis {
             val doc = Jsoup.parse(html ?: "")
