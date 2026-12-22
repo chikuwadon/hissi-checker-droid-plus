@@ -127,7 +127,7 @@ class EdgeAdapter {
             }
             val strict = !KyodemoId.legacy(query.board)
             val seen = HashSet<EdgeThreadLink.Target>()
-            for (section in doc.select(".box.content, .box.post-group, .thread-content")) {
+            for (section in doc.select(".box.content, .box.post-group, .thread-content, .post-group")) {
                 val heading = section.select("h2 a[href], h3 a[href], .thread-title a[href]").firstOrNull {
                     KyodemoId.target(it.absUrl("href"), query.board) != null
                 } ?: continue
@@ -178,7 +178,7 @@ class EdgeAdapter {
                             (query.date.isNotEmpty() && !EdgeSearchValidation.matches(post, query.date, query.id))) continue
                     }
                     val bodyNode = node.clone()
-                    bodyNode.selectFirst(".r-head")?.remove()
+                    bodyNode.select(".r-head").remove()
                     var body = bodyNode.wholeText().replace('\u00a0', ' ').trim()
                     if (body.isEmpty()) body = bodyNode.text().trim()
                     if (body.isEmpty() || body.length > 30_000) continue
