@@ -39,7 +39,7 @@ class EdgeAdapter {
         private val POST_REF = Pattern.compile("^\\s*\\d{1,6}\\s*\\((\\d+)\\)")
         private val SUMMARY = Pattern.compile("(?m)^(レス数|被参照数|スレッド数)\\s*[:：]\\s*(\\d+)")
         private val SEARCH_ERROR = Regex("ID\\s*検索エラー\\s*[:：]?\\s*しばらくしてからアクセスし直してください")
-        private const val SEARCH_ERROR_MESSAGE = "KyodemoのID検索エラー: しばらくしてからアクセスし直してください"
+        private const val SEARCH_ERROR_MESSAGE = "ビュアデモのID検索エラー: しばらくしてからアクセスし直してください"
         private val KNOWN_BLOCKS = setOf("res", "post", "response", "post-item", "res-row", "posting")
 
         private fun decode(html: String, query: CheckerQuery): CheckerResult =
@@ -69,7 +69,7 @@ class EdgeAdapter {
             if (!KyodemoId.legacy(query.board)) {
                 val notice = when {
                     doc.text().contains("IDが見つかりませんでした") -> "該当するIDの投稿が見つかりませんでした"
-                    doc.title().trim() == "ビュアデモ" && doc.selectFirst(".post, .r-head") == null -> "この板を利用できません。Kyodemo連携と板の設定を確認してください"
+                    doc.title().trim() == "ビュアデモ" && doc.selectFirst(".post, .r-head") == null -> "この板を利用できません。ビュアデモ連携と板の設定を確認してください"
                     else -> null
                 }
                 return CheckerResult().apply {
