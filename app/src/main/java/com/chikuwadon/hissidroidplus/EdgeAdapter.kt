@@ -128,8 +128,9 @@ class EdgeAdapter {
             val strict = !KyodemoId.legacy(query.board)
             val seen = HashSet<EdgeThreadLink.Target>()
             for (section in doc.select(".box.content, .box.post-group, .thread-content")) {
-                val heading = section.selectFirst("h2 a[href], h3 a[href], .thread-title a[href]")
-                    ?: continue
+                val heading = section.select("h2 a[href], h3 a[href], .thread-title a[href]").firstOrNull {
+                    KyodemoId.target(it.absUrl("href"), query.board) != null
+                } ?: continue
                 val title = heading.text().trim()
                 val groupLink = heading.absUrl("href")
                 val group = KyodemoId.target(groupLink, query.board) ?: continue
@@ -138,7 +139,10 @@ class EdgeAdapter {
                 for (node in section.select(".post")) {
                     HttpResponseReader.checkInterrupted()
                     val head = node.selectFirst(".r-head") ?: continue
-                    val link = head.selectFirst("a[href]") ?: continue
+                    val link = head.select("a[href]").firstOrNull {
+                        val candidate = KyodemoId.target(it.absUrl("href"), query.board)
+                        candidate != null && candidate.key == group.key && candidate.response != null
+                    } ?: continue
                     val href = link.absUrl("href")
                     val target = KyodemoId.target(href, query.board) ?: continue
                     if (target.board != group.board || target.key != group.key || target.response == null) continue
