@@ -46,6 +46,6 @@ object KyodemoSession {
         listOf("e_j_", "e_o_", "e_p_").any { code.startsWith(it) && code.length > it.length }
 
     @JvmStatic fun unavailableMessage(linked: Boolean): String = if (linked)
-        "この掲示板は現在利用できません。Kyodemoの利用状態を確認するか、設定の「Kyodemo連携」から再連携してください。"
-    else "この掲示板は現在のKyodemoの利用状態では検索できません。設定の「Kyodemo連携」を行うことで利用できる場合があります。"
+        "この掲示板は現在利用できません。ビュアデモの利用状態を確認するか、設定の「ビュアデモ連携」から再連携してください。"
+    else "この掲示板は現在のビュアデモの利用状態では検索できません。設定の「ビュアデモ連携」を行うことで利用できる場合があります。"
 }
