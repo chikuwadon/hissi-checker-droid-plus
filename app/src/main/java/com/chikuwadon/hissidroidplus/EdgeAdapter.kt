@@ -174,8 +174,7 @@ class EdgeAdapter {
                     )
                     if (strict) {
                         val post = CheckerResult.Post(title, author, header, "", href)
-                        if (PostFormatter.id(post) != "ID:" + query.id ||
-                            (query.date.isNotEmpty() && !EdgeSearchValidation.matches(post, query.date, query.id))) continue
+                        if (PostFormatter.id(post) != "ID:" + query.id) continue
                     }
                     val bodyNode = node.clone()
                     bodyNode.select(".r-head").remove()
