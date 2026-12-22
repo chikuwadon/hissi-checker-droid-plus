@@ -26,7 +26,7 @@ object KyodemoId {
 
     fun legacy(board: String) = path(board).startsWith("e_e_")
     fun label(board: String) = if (board == "edge") "エッジ2" else KyodemoOtherBoards.serviceFor(board)?.label
-        ?: if (board.startsWith("5_")) "5ch (Kyodemo)" else "エッヂ"
+        ?: if (board.startsWith("5_")) "5ch (ビュアデモ)" else "エッヂ"
 
     /** Map only known reader origins. Never use the supplied host as a network target. */
     fun readerBoard(host: String, code: String): String? {
