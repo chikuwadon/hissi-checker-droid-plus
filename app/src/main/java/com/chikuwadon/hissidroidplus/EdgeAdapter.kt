@@ -69,7 +69,7 @@ class EdgeAdapter {
             if (!KyodemoId.legacy(query.board)) {
                 val notice = when {
                     doc.text().contains("IDが見つかりませんでした") -> "該当するIDの投稿が見つかりませんでした"
-                    doc.title().trim() == "ビュアデモ" -> "この板を利用できません。Kyodemo連携と板の設定を確認してください"
+                    doc.title().trim() == "ビュアデモ" && doc.selectFirst(".post, .r-head") == null -> "この板を利用できません。Kyodemo連携と板の設定を確認してください"
                     else -> null
                 }
                 return CheckerResult().apply {
@@ -149,8 +149,8 @@ class EdgeAdapter {
                     val meta = head.text().trim()
                     val linkedNumber = link.text().trim()
                     // A Kyodemo post has a numbered response header, not a menu link.
-                    if (!POST_HEAD.matcher(meta).find() && !linkedNumber.matches(LINKED_NUMBER)) continue
-                    var number = linkedNumber.replaceFirst(NUMBER_SUFFIX, "")
+                    if (!strict && !POST_HEAD.matcher(meta).find() && !linkedNumber.matches(LINKED_NUMBER)) continue
+                    var number = if (strict) target.response.orEmpty() else linkedNumber.replaceFirst(NUMBER_SUFFIX, "")
                     if (number.isEmpty()) {
                         number = meta.replaceFirst(HEADER_NUMBER, "$1")
                     }
