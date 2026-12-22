@@ -77,4 +77,18 @@ class KyodemoIdTest {
         assertTrue(empty.edgeRetryNotice.orEmpty().contains("見つかりません"))
         assertTrue(blocked.edgeRetryNotice.orEmpty().contains("連携"))
     }
+
+    @Test fun shitarabaSlashIdAndExtraHeaderLinks() {
+        val q = CheckerQuery.parseUrl("https://www.kyodemo.net/sdemo/b/s_computer_45040/?bs=hi&k=PN85g%2FCg00&fr=2026-12-22&to=2026-12-22")
+        assertEquals("PN85g/Cg00", q.id)
+        val path = "/sdemo/r/s_computer_45040/1793701433/"
+        val html = """<div class="box content"><h2><a href="/sdemo/">menu</a><a href="$path">Test</a></h2>
+            <div class="post"><div class="r-head"><a href="/sdemo/">menu</a><a href="${path}2">2</a>
+            名無し 2026/12/22(火) 10:00:00 ID:PN85g/Cg00</div>本文</div></div>"""
+        assertEquals(1, EdgeAdapter.parse(html, q).posts.size)
+        val unsupported = EdgeAdapter.parse(html.replace("ID:PN85g/Cg00", "ID:Wrong"), q)
+        assertTrue(unsupported.posts.isEmpty())
+        assertNull(unsupported.edgeRetryNotice)
+        assertTrue(unsupported.diagnostic.isNotEmpty())
+    }
 }
