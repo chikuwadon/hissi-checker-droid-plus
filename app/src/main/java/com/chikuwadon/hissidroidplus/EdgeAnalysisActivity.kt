@@ -383,7 +383,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
             addNarrative(panel, body, 13, getColor(R.color.text_primary))
         } else {
             val remainder = pattern.matcher(body).replaceAll(" ")
-                .replace(Regex("[/\\s]+"), " ").trim()
+                .replace(Regex("^[\\s/]+"), "").trim()
             if (remainder.isNotEmpty() && remainder != "/") {
                 addNarrative(panel, remainder, 12, getColor(R.color.text_secondary))
             }
