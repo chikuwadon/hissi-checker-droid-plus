@@ -498,7 +498,7 @@ class HomeActivity : CheckerActivity() {
         val favorites = OtherBoardSelection.allFavorites(this)
         val labels = listOf("エッヂ", "5ch（上の板コードを使用）") +
             networks.map { it.label } + favorites.map { "★ " + OtherBoardSelection.displayLabel(it) }
-        showList("Kyodemo · 掲示板", labels, { index ->
+        showList("ビュアデモ · 掲示板", labels, { index ->
             when {
                 index == 0 -> setKyodemoBoard(KyodemoId.DEFAULT_BOARD, "エッヂ")
                 index == 1 -> {
@@ -566,7 +566,7 @@ class HomeActivity : CheckerActivity() {
                 runOnUiThread {
                     if (!completeHomeWork(request)) return@runOnUiThread
                     if (revision != KyodemoCookieControl.revision()) {
-                        toast("Kyodemoの連携状態が変更されました。再度検索してください", Toast.LENGTH_LONG)
+                        toast("ビュアデモの連携状態が変更されました。再度検索してください", Toast.LENGTH_LONG)
                         return@runOnUiThread
                     }
                     if (ready != null) {
