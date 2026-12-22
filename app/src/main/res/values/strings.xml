@@ -14,9 +14,9 @@
     <string name="id_label">ID</string>
     <string name="id_search_hint">検索したいID</string>
     <string name="search_id_button">IDを検索</string>
-    <string name="site_edge">Kyodemo</string>
+    <string name="site_edge">ビュアデモ</string>
     <string name="board_hint_edge">板コード（例：liveedge、m_tokyo）</string>
-    <string name="paste_checker_url">hissi・KyodemoのURLを貼り付け</string>
+    <string name="paste_checker_url">hissi・ビュアデモのURLを貼り付け</string>
     <string name="edge_url_hint">hissi.org または kyodemo.net</string>
     <string name="open_url_button">URLを開く</string>
     <string name="menu_description">メニュー</string>
@@ -25,7 +25,7 @@
     <string name="initial_names_tab">名前 (0)</string>
     <string name="chart_toggle_description">統計グラフの開閉</string>
     <string name="analysis_link_label">書き込み分析  ›</string>
-    <string name="analysis_link_description">Kyodemoの書き込み分析を開く</string>
+    <string name="analysis_link_description">ビュアデモの書き込み分析を開く</string>
     <string name="history_recent_count">履歴 (%1$d)</string>
     <string name="history_favorite_count">お気に入り (%1$d)</string>
     <string name="history_sort_label">%1$s ▾</string>
@@ -44,6 +44,6 @@
     <string name="day_number">%1$d</string>
     <string name="saved_limit">現在：%1$s</string>
     <string name="proposed_limit">%1$sの保存件数：%2$s</string>
-    <string name="kyodemo_retry">Kyodemo / ブラウザ方式で再取得中…</string>
+    <string name="kyodemo_retry">ビュアデモ / ブラウザ方式で再取得中…</string>
     <string name="backup_preview">ファイルを確認しました。履歴・お気に入り %1$d件。復元方法を選択してください。</string>
 </resources>

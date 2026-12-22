@@ -52,8 +52,8 @@ class KyodemoIdTest {
         val r = EdgeAdapter.parse(ok + ok + section("m_tokyo", 3, q.id, "06") +
             section("m_tokyo", 4, "Wrong", "06") + section("m_tokyo", 5, q.id, "07") +
             section("o_livejupiter", 6, q.id, "06"), q)
-        assertEquals(2, r.posts.size)
-        assertEquals(2, r.reportedPostCount)
+        assertEquals(3, r.posts.size)
+        assertEquals(3, r.reportedPostCount)
         assertEquals(1, r.threads.size)
         assertEquals("https://machi.to/bbs/read.cgi/tokyo/1796527931/",
             ArchiveOriginalLink.kyodemoOther(r.threads.keys.single()))
@@ -76,5 +76,19 @@ class KyodemoIdTest {
         val blocked = EdgeAdapter.parse("<title>ビュアデモ</title>", q)
         assertTrue(empty.edgeRetryNotice.orEmpty().contains("見つかりません"))
         assertTrue(blocked.edgeRetryNotice.orEmpty().contains("連携"))
+    }
+
+    @Test fun shitarabaSlashIdAndExtraHeaderLinks() {
+        val q = CheckerQuery.parseUrl("https://www.kyodemo.net/sdemo/b/s_computer_45040/?bs=hi&k=PN85g%2FCg00&fr=2026-12-22&to=2026-12-22")
+        assertEquals("PN85g/Cg00", q.id)
+        val path = "/sdemo/r/s_computer_45040/1793701433/"
+        val html = """<div class="box content"><h2><a href="/sdemo/">menu</a><a href="$path">Test</a></h2>
+            <div class="post"><div class="r-head"><a href="/sdemo/">menu</a><a href="${path}2">2</a>
+            名無し 2026/12/22(火) 10:00:00 ID:PN85g/Cg00</div>本文</div></div>"""
+        assertEquals(1, EdgeAdapter.parse(html, q).posts.size)
+        val unsupported = EdgeAdapter.parse(html.replace("ID:PN85g/Cg00", "ID:Wrong"), q)
+        assertTrue(unsupported.posts.isEmpty())
+        assertNull(unsupported.edgeRetryNotice)
+        assertTrue(unsupported.diagnostic.isNotEmpty())
     }
 }

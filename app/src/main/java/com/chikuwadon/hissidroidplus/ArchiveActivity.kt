@@ -1311,7 +1311,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
                     sessionRevision != KyodemoCookieControl.revision()) {
                     loading = false
                     invalidateKyodemoPages()
-                    state.message = "Kyodemoの利用状態が変更されました。再検索してください。"
+                    state.message = "ビュアデモの利用状態が変更されました。再検索してください。"
                     refresh()
                     return@runOnUiThread
                 }
@@ -1364,7 +1364,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
                 (if (it is NukoPageFormatException) " / " + it.message else ""))
             state.message = when (it) {
                 is KyodemoBoardUnavailableException -> KyodemoSession.unavailableMessage(KyodemoCookieControl.linked(host))
-                is KyodemoArchiveFormatException -> "Kyodemoの検索結果を取得できませんでした。時間をおいて再検索してください。"
+                is KyodemoArchiveFormatException -> "ビュアデモの検索結果を取得できませんでした。時間をおいて再検索してください。"
                 is java.net.SocketTimeoutException -> if (requested == ArchiveProvider.EDGE_ARCHIVE)
                     "エッヂの過去ログ（3代目）の通信がタイムアウトしました。時間をおいて再検索してください。"
                     else "取得できませんでした: " + (it.message ?: "通信エラー")

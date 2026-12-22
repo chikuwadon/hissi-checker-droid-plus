@@ -65,7 +65,7 @@ class ResultRepository @JvmOverloads constructor(private val transport: Transpor
             if (target.site == CheckerQuery.Site.EDGE && parsed.posts.isEmpty()) {
                 parsed.edgeRetryNotice?.let { return Load.SearchError(target, it) }
             }
-            val verify = target.site == CheckerQuery.Site.EDGE && (inbound || verifyDate)
+            val verify = target.site == CheckerQuery.Site.EDGE && KyodemoId.legacy(target.board) && (inbound || verifyDate)
             val result = if (verify && parsed.posts.isNotEmpty()) {
                 EdgeSearchValidation.matchingPosts(parsed, target.date, target.id)
             } else parsed

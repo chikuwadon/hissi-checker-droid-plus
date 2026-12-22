@@ -149,7 +149,7 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
             }
         }
         KyodemoCookieControl.initialize(host)
-        fun linkLabel() = "Kyodemo連携：" + if (KyodemoCookieControl.linked(host)) "連携済み" else "未連携"
+        fun linkLabel() = "ビュアデモ連携：" + if (KyodemoCookieControl.linked(host)) "連携済み" else "未連携"
         lateinit var linkRow: TextView
         lateinit var cookieRow: TextView
         fun updateKyodemoRows() {
@@ -166,11 +166,11 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
         linkRow = row(body, settingValue(linkLabel())) {
             KyodemoLinkDialog.show(host, ::updateKyodemoRows)
         }
-        cookieRow = row(body, "KyodemoのCookieを削除") {
+        cookieRow = row(body, "ビュアデモのCookieを削除") {
             if (KyodemoLinkDialog.isBusy() || !KyodemoCookieControl.hasCookies(host)) {
                 updateKyodemoRows()
-            } else ThemedMenu.confirm(host, "KyodemoのCookieを削除",
-                "Kyodemoの利用者情報が初期化されます。連携状態や一部の掲示板へのアクセスが失われる場合があります。検索履歴やお気に入りは削除されません。",
+            } else ThemedMenu.confirm(host, "ビュアデモのCookieを削除",
+                "ビュアデモの利用者情報が初期化されます。連携状態や一部の掲示板へのアクセスが失われる場合があります。検索履歴やお気に入りは削除されません。",
                 "削除", Runnable {
                     KyodemoLinkDialog.clear(host, ::updateKyodemoRows)
                 })

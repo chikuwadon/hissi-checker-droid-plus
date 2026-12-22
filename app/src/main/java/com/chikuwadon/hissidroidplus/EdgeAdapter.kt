@@ -39,7 +39,7 @@ class EdgeAdapter {
         private val POST_REF = Pattern.compile("^\\s*\\d{1,6}\\s*\\((\\d+)\\)")
         private val SUMMARY = Pattern.compile("(?m)^(レス数|被参照数|スレッド数)\\s*[:：]\\s*(\\d+)")
         private val SEARCH_ERROR = Regex("ID\\s*検索エラー\\s*[:：]?\\s*しばらくしてからアクセスし直してください")
-        private const val SEARCH_ERROR_MESSAGE = "KyodemoのID検索エラー: しばらくしてからアクセスし直してください"
+        private const val SEARCH_ERROR_MESSAGE = "ビュアデモのID検索エラー: しばらくしてからアクセスし直してください"
         private val KNOWN_BLOCKS = setOf("res", "post", "response", "post-item", "res-row", "posting")
 
         private fun decode(html: String, query: CheckerQuery): CheckerResult =
@@ -68,13 +68,14 @@ class EdgeAdapter {
             }
             if (!KyodemoId.legacy(query.board)) {
                 val notice = when {
-                    result.reportedPostCount == 0 && doc.selectFirst(".box.content .post .r-head") != null ->
-                        "指定の板・日付・IDに一致する投稿がありません"
                     doc.text().contains("IDが見つかりませんでした") -> "該当するIDの投稿が見つかりませんでした"
-                    doc.title().trim() == "ビュアデモ" -> "この板を利用できません。Kyodemo連携と板の設定を確認してください"
+                    doc.title().trim() == "ビュアデモ" && doc.selectFirst(".post, .r-head") == null -> "この板を利用できません。ビュアデモ連携と板の設定を確認してください"
                     else -> null
                 }
-                return CheckerResult().apply { edgeRetryNotice = notice }
+                return CheckerResult().apply {
+                    edgeRetryNotice = notice
+                    diagnostic = describeDocument(doc, html.length)
+                }
             }
             val seen = HashSet<String>()
             for (node in doc.select(BLOCKS)) parseBlock(node, result, seen, false)
@@ -126,9 +127,10 @@ class EdgeAdapter {
             }
             val strict = !KyodemoId.legacy(query.board)
             val seen = HashSet<EdgeThreadLink.Target>()
-            for (section in doc.select(".box.content, .box.post-group, .thread-content")) {
-                val heading = section.selectFirst("h2 a[href], h3 a[href], .thread-title a[href]")
-                    ?: continue
+            for (section in doc.select(".box.content, .box.post-group, .thread-content, .post-group")) {
+                val heading = section.select("h2 a[href], h3 a[href], .thread-title a[href]").firstOrNull {
+                    KyodemoId.target(it.absUrl("href"), query.board) != null
+                } ?: continue
                 val title = heading.text().trim()
                 val groupLink = heading.absUrl("href")
                 val group = KyodemoId.target(groupLink, query.board) ?: continue
@@ -137,15 +139,18 @@ class EdgeAdapter {
                 for (node in section.select(".post")) {
                     HttpResponseReader.checkInterrupted()
                     val head = node.selectFirst(".r-head") ?: continue
-                    val link = head.selectFirst("a[href]") ?: continue
+                    val link = head.select("a[href]").firstOrNull {
+                        val candidate = KyodemoId.target(it.absUrl("href"), query.board)
+                        candidate != null && candidate.key == group.key && candidate.response != null
+                    } ?: continue
                     val href = link.absUrl("href")
                     val target = KyodemoId.target(href, query.board) ?: continue
                     if (target.board != group.board || target.key != group.key || target.response == null) continue
                     val meta = head.text().trim()
                     val linkedNumber = link.text().trim()
                     // A Kyodemo post has a numbered response header, not a menu link.
-                    if (!POST_HEAD.matcher(meta).find() && !linkedNumber.matches(LINKED_NUMBER)) continue
-                    var number = linkedNumber.replaceFirst(NUMBER_SUFFIX, "")
+                    if (!strict && !POST_HEAD.matcher(meta).find() && !linkedNumber.matches(LINKED_NUMBER)) continue
+                    var number = if (strict) target.response.orEmpty() else linkedNumber.replaceFirst(NUMBER_SUFFIX, "")
                     if (number.isEmpty()) {
                         number = meta.replaceFirst(HEADER_NUMBER, "$1")
                     }
@@ -169,11 +174,10 @@ class EdgeAdapter {
                     )
                     if (strict) {
                         val post = CheckerResult.Post(title, author, header, "", href)
-                        if (PostFormatter.id(post) != "ID:" + query.id ||
-                            (query.date.isNotEmpty() && !EdgeSearchValidation.matches(post, query.date, query.id))) continue
+                        if (PostFormatter.id(post) != "ID:" + query.id) continue
                     }
                     val bodyNode = node.clone()
-                    bodyNode.selectFirst(".r-head")?.remove()
+                    bodyNode.select(".r-head").remove()
                     var body = bodyNode.wholeText().replace('\u00a0', ' ').trim()
                     if (body.isEmpty()) body = bodyNode.text().trim()
                     if (body.isEmpty() || body.length > 30_000) continue

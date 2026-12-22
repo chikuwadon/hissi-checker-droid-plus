@@ -28,8 +28,8 @@ internal object KyodemoLinkDialog {
     fun show(host: Activity, changed: () -> Unit) {
         if (busy || host.isFinishing || host.isDestroyed) return
         val panel = ThemedMenu.formPanel(host)
-        panel.addView(ThemedMenu.formTitle(host, "Kyodemo連携"))
-        panel.addView(ThemedMenu.formLabel(host, "Kyodemoの設定 → 共有URLでコピーしたURLを入力してください。利用者情報をアプリ内に引き継ぎます。"))
+        panel.addView(ThemedMenu.formTitle(host, "ビュアデモ連携"))
+        panel.addView(ThemedMenu.formLabel(host, "ビュアデモの設定 → 共有URLでコピーしたURLを入力してください。利用者情報をアプリ内に引き継ぎます。"))
         val input = ThemedMenu.formInput(host, "").apply {
             hint = "共有URLを入力"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -76,7 +76,7 @@ internal object KyodemoLinkDialog {
             if (busy) return@setOnClickListener
             val token = KyodemoSession.shareToken(input.text.toString().trim())
             if (token.isEmpty()) {
-                showStatus("Kyodemoの正しい共有URLを入力してください")
+                showStatus("ビュアデモの正しい共有URLを入力してください")
                 return@setOnClickListener
             }
             busy = true
@@ -109,7 +109,7 @@ internal object KyodemoLinkDialog {
                 KyodemoCookieControl.setLinked(host, count > 0)
                 changed()
                 showStatus(if (count > 0) "連携しました（対象板 " + count + "板）"
-                    else "連携を確認できませんでした。共有URLとKyodemoの利用状態を確認してください。")
+                    else "連携を確認できませんでした。共有URLとビュアデモの利用状態を確認してください。")
                 input.isEnabled = count <= 0
                 paste.isEnabled = count <= 0
                 apply.isEnabled = count <= 0
@@ -132,7 +132,7 @@ internal object KyodemoLinkDialog {
                 busy = false
                 if (!host.isFinishing && !host.isDestroyed) {
                     changed()
-                    Toast.makeText(host, if (success) "KyodemoのCookieを削除しました"
+                    Toast.makeText(host, if (success) "ビュアデモのCookieを削除しました"
                         else "一部のCookieを削除できませんでした", Toast.LENGTH_LONG).show()
                 }
             }
