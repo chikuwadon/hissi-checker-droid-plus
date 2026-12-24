@@ -335,15 +335,24 @@ class EdgeAnalysisActivity : CheckerActivity() {
         }
         if (resumed && ValueAnimator.areAnimatorsEnabled()) {
             for (i in 0 until min(6, entries.childCount)) Expressive.enter(entries.getChildAt(i), 32L * i)
-            resultAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = 850L
                 interpolator = android.view.animation.DecelerateInterpolator()
                 addUpdateListener { animator ->
                     val progress = animator.animatedFraction
                     frames.forEach { it(progress) }
                 }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        frames.clear()
+                        resultAnimator = null
+                    }
+                })
+                resultAnimator = this
                 start()
             }
+        } else {
+            frames.clear()
         }
     }
 
@@ -797,8 +806,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
     override fun onPause() {
         resumed = false
         if (::entries.isInitialized) {
-            entries.animate().cancel()
-            entries.alpha = 1f
+            for (i in 0 until entries.childCount) entries.getChildAt(i).clearAnimation()
         }
         resultAnimator?.end()
         super.onPause()

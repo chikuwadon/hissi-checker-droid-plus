@@ -5,7 +5,7 @@ internal object EdgeAnalysisPresentation {
     sealed interface Item
     data class Narrative(val text: String) : Item
     data class Metric(val label: String, val value: String) : Item {
-        val percent: Int? get() = value.takeIf { it.endsWith("%") }?.dropLast(1)?.toIntOrNull()
+        val percent: Int? = value.takeIf { it.endsWith("%") }?.dropLast(1)?.toIntOrNull()
     }
     data class Distribution(val metrics: List<Metric>) : Item
 

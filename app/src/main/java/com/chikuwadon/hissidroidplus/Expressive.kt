@@ -13,7 +13,9 @@ import com.google.android.material.checkbox.MaterialCheckBox
 import kotlin.math.roundToInt
 
 internal object Expressive {
-    fun themed(c: Context) = ContextThemeWrapper(c,
+    fun themed(c: Context) = (c as? CheckerActivity)?.expressiveContext ?: wrap(c)
+
+    fun wrap(c: Context) = ContextThemeWrapper(c,
         com.google.android.material.R.style.Theme_Material3Expressive_DayNight_NoActionBar)
 
     fun check(c: Context) = MaterialCheckBox(themed(c))
@@ -75,7 +77,7 @@ internal class WorkIndicator @JvmOverloads constructor(c: Context, private val l
     private val morph: Boolean = false) : LinearLayout(c), DefaultLifecycleObserver {
     private fun px(n: Int) = (n * resources.displayMetrics.density).roundToInt()
     private val accent = c.getColor(R.color.accent)
-    private val orbit = object : View(c) {
+    private val orbit = if (large) object : View(c) {
         val brush = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accent
             alpha = 150
@@ -86,7 +88,7 @@ internal class WorkIndicator @JvmOverloads constructor(c: Context, private val l
         override fun onDraw(canvas: Canvas) {
             canvas.drawCircle(width / 2f, height / 2f, width / 2f - px(3), brush)
         }
-    }
+    } else null
     private var owner: LifecycleOwner? = null
     private var requested = false
     private val reveal = Runnable { visibility = VISIBLE }
@@ -171,9 +173,9 @@ internal class WorkIndicator @JvmOverloads constructor(c: Context, private val l
     override fun onVisibilityAggregated(isVisible: Boolean) {
         super.onVisibilityAggregated(isVisible)
         if (!large) return
-        orbit.clearAnimation()
+        orbit?.clearAnimation()
         if (isVisible && ValueAnimator.areAnimatorsEnabled()) {
-            orbit.startAnimation(RotateAnimation(0f, -360f, Animation.RELATIVE_TO_SELF, .5f,
+            orbit?.startAnimation(RotateAnimation(0f, -360f, Animation.RELATIVE_TO_SELF, .5f,
                 Animation.RELATIVE_TO_SELF, .5f).apply {
                 duration = 11000L
                 repeatCount = Animation.INFINITE
@@ -186,7 +188,7 @@ internal class WorkIndicator @JvmOverloads constructor(c: Context, private val l
         owner?.lifecycle?.removeObserver(this)
         owner = null
         visibility = GONE
-        orbit.clearAnimation()
+        orbit?.clearAnimation()
         super.onDetachedFromWindow()
     }
 }

@@ -11,6 +11,8 @@ import androidx.core.view.WindowInsetsCompat
 
 /** Shared AndroidX foundation. Existing native Views and task routing are retained. */
 abstract class CheckerActivity : FragmentActivity() {
+    internal val expressiveContext by lazy(LazyThreadSafetyMode.NONE) { Expressive.wrap(this) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         if (AppSettings.isAmoled(this)) {
             theme.applyStyle(R.style.HissiAmoledOverlay, true)

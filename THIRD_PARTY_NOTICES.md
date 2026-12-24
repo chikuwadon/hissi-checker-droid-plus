@@ -42,3 +42,8 @@ SOFTWARE.
 - License: https://www.apache.org/licenses/LICENSE-2.0
 
 Kotlin standard library and kotlinx components resolved by these libraries use Apache License 2.0; see https://github.com/JetBrains/kotlin and https://github.com/Kotlin/kotlinx.coroutines. The license texts and notices distributed by the dependencies remain applicable.
+
+## Material Components for Android 1.14.0
+
+- Source: https://github.com/material-components/material-components-android/tree/1.14.0
+- License: [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)
