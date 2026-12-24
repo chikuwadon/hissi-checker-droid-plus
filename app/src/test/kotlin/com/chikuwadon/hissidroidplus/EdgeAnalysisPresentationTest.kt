@@ -71,4 +71,11 @@ class EdgeAnalysisPresentationTest {
         assertEquals(0f, DistributionPalette.gap(0f))
         assertTrue(DistributionPalette.gap(3.6f) in 0.1f..1.3f)
     }
+
+    @Test fun pullRequiresFullThresholdAfterTouchSlop() {
+        assertEquals(0f, PullDistance.fraction(-12f, 8, 1f))
+        assertEquals(.5f, PullDistance.fraction(96f, 8, 2f))
+        assertEquals(1f, PullDistance.fraction(184f, 8, 2f))
+        assertEquals(1f, PullDistance.fraction(500f, 8, 2f))
+    }
 }

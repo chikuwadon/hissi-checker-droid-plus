@@ -26,9 +26,23 @@ internal object Expressive {
             duration = ms
             interpolator = if (to == 1f) OvershootInterpolator(1.6f) else DecelerateInterpolator()
         }
+        val ripple = v.background as? android.graphics.drawable.RippleDrawable
+        val shape = if (ripple != null && ripple.numberOfLayers == 1 && v is TextView) {
+            ripple.mutate()
+            ripple.getDrawable(0) as? android.graphics.drawable.GradientDrawable
+        } else null
+        val resting = shape?.cornerRadius ?: 0f
+        fun feedback(pressed: Boolean): Animator {
+            val ms = if (pressed) 105L else 215L
+            val resize = scale(if (pressed) .955f else 1f, ms)
+            if (shape == null || resting <= 0f) return resize
+            val radius = ObjectAnimator.ofFloat(shape, "cornerRadius",
+                if (pressed) resting * .52f else resting).apply { duration = ms }
+            return AnimatorSet().apply { playTogether(resize, radius) }
+        }
         v.stateListAnimator = StateListAnimator().apply {
-            addState(intArrayOf(android.R.attr.state_pressed, android.R.attr.state_enabled), scale(.955f, 105L))
-            addState(intArrayOf(), scale(1f, 215L))
+            addState(intArrayOf(android.R.attr.state_pressed, android.R.attr.state_enabled), feedback(true))
+            addState(intArrayOf(), feedback(false))
         }
     }
 
@@ -57,7 +71,7 @@ internal object Expressive {
 }
 
 /** Only attached, foreground work owns an animated drawable. */
-internal class WorkIndicator(c: Context, private val large: Boolean = false,
+internal class WorkIndicator @JvmOverloads constructor(c: Context, private val large: Boolean = false,
     private val morph: Boolean = false) : LinearLayout(c), DefaultLifecycleObserver {
     private fun px(n: Int) = (n * resources.displayMetrics.density).roundToInt()
     private val accent = c.getColor(R.color.accent)
@@ -174,5 +188,65 @@ internal class WorkIndicator(c: Context, private val large: Boolean = false,
         visibility = GONE
         orbit.clearAnimation()
         super.onDetachedFromWindow()
+    }
+}
+
+/** Observe a downward pull without replacing ListView touch or fast-scroll callbacks. */
+internal class RefreshFrame(
+    c: Context, private val list: ListView, private val allowed: () -> Boolean,
+    private val refresh: () -> Unit
+) : FrameLayout(c) {
+    private val density = resources.displayMetrics.density
+    private val slop = ViewConfiguration.get(c).scaledTouchSlop
+    private var startX = 0f
+    private var startY = 0f
+    private var tracking = false
+    private var distance = 0f
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c.getColor(R.color.accent) }
+    private val marker = RectF()
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        var trigger = false
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                tracking = event.x < width - 24 * density && allowed() && !list.canScrollVertically(-1)
+                startX = event.x
+                startY = event.y
+                distance = 0f
+            }
+            MotionEvent.ACTION_MOVE -> if (tracking) {
+                val dy = event.y - startY
+                if (dy < -slop || kotlin.math.abs(event.x - startX) > maxOf(slop.toFloat(), dy) ||
+                    !allowed() || list.canScrollVertically(-1)) tracking = false
+                distance = if (tracking) PullDistance.fraction(dy, slop, density) else 0f
+                invalidate()
+            }
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP -> {
+                trigger = event.actionMasked == MotionEvent.ACTION_UP && tracking && distance == 1f &&
+                    PullDistance.fraction(event.y - startY, slop, density) == 1f &&
+                    allowed() && !list.canScrollVertically(-1)
+                tracking = false
+                distance = 0f
+                invalidate()
+            }
+        }
+        val handled = super.dispatchTouchEvent(event)
+        if (trigger && allowed()) refresh()
+        return handled
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        if (distance <= 0f) return
+        val cx = width / 2f
+        val cy = density * (12 + 30 * distance)
+        val radius = density * (5 + 9 * distance)
+        marker.set(cx - radius, cy - radius, cx + radius, cy + radius)
+        canvas.save()
+        val motion = ValueAnimator.areAnimatorsEnabled()
+        if (motion) canvas.rotate(distance * 135, cx, cy)
+        val corner = if (motion) radius * (1f - .68f * distance) else radius
+        canvas.drawRoundRect(marker, corner, corner, fill)
+        canvas.restore()
     }
 }

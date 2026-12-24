@@ -289,7 +289,7 @@ internal class HistoryContent(
             itemsCanFocus = false
             adapter = this@HistoryContent.adapter
         }
-        val listFrame = FrameLayout(host)
+        val listFrame = RefreshFrame(host, list, { !disposed && !selection && !refreshing }, ::refresh)
         emptyMessage = text("", 14, getColor(R.color.text_secondary)).apply {
             gravity = Gravity.CENTER
             setPadding(dp(24), dp(12), dp(24), dp(12))

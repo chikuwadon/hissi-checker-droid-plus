@@ -6,7 +6,7 @@ import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.ViewConfiguration
-import android.widget.TextView
+import androidx.appcompat.widget.AppCompatTextView
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -14,7 +14,7 @@ import kotlin.math.max
  * Preserve native selectable text and responsive row clicks.
  * Defer platform long clicks so deliberate taps do not start selection.
  */
-class SelectableResultTextView(context: Context, attrs: AttributeSet?) : TextView(context, attrs) {
+class SelectableResultTextView(context: Context, attrs: AttributeSet?) : AppCompatTextView(Expressive.themed(context), attrs) {
     companion object {
         const val MIN_LONG_PRESS_MS = 700
         @JvmStatic
