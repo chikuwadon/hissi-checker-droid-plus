@@ -9,8 +9,8 @@ import org.gradle.api.artifacts.result.ResolvedComponentResult
 import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.gradle.api.artifacts.result.UnresolvedDependencyResult
 
-// Capture every configuration that is actually resolved while compiling,
-// running unit tests and Lint, including AGP's detached tool configurations.
+// Capture configurations resolved while compiling app/tests and running Lint,
+// including AGP's detached tool configurations.
 // This listener is intended for this isolated CI job (configuration cache OFF).
 def buildResolutions = Collections.synchronizedList([])
 gradle.addListener(new DependencyResolutionListener() {
@@ -63,7 +63,7 @@ gradle.projectsEvaluated {
         }
       }
 
-      // Every resolved configuration observed during the actual build is
+      // Every resolved configuration observed during compilation and Lint is
       // included in the submitted graph, not just AGP project classpaths.
       new ArrayList(buildResolutions).each { event ->
         configurationsToScan << [':resolved', event[0], event[1]]

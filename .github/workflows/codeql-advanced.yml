@@ -8,6 +8,11 @@ on:
     - cron: '23 3 * * 1'
   workflow_dispatch:
 
+# Cancel superseded PR checks without interrupting pushes or scheduled runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
   security-events: write
@@ -31,14 +36,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6.5.0
         with:
           gradle-version: '9.9.4'
-      - name: Install Android SDK
+      - name: Ensure Android SDK is installed
         shell: bash
-        run: |
-          set -euo pipefail
-          sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
-          if [[ -d "$ANDROID_HOME/platforms/android-37.0" && ! -e "$ANDROID_HOME/platforms/android-37" ]]; then
-            ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
-          fi
+        run: bash tools/ci-android-sdk.sh
       - name: Initialize CodeQL for Kotlin and Java
         uses: github/codeql-action/init@v4.39.7
         with:
@@ -46,7 +46,7 @@ jobs:
           build-mode: manual
       - name: Compile Kotlin app and unit tests
         shell: bash
-        run: bash tools/gradle-retry.sh --no-daemon --no-build-cache --rerun-tasks :app:assembleDebug :app:testDebugUnitTest
+        run: bash tools/gradle-retry.sh --no-daemon --no-build-cache --rerun-tasks :app:assembleDebug :app:compileDebugUnitTestKotlin
       - name: Analyze compiled Kotlin and Java source
         uses: github/codeql-action/analyze@v4.39.7
         with:

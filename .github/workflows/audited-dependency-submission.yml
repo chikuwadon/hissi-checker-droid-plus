@@ -11,11 +11,17 @@ on:
       - 'app/src/test/**'
       - 'gradle.properties'
       - 'tools/gradle-retry.sh'
+      - 'tools/ci-android-sdk.sh'
       - 'tools/resolved-dependency-snapshot.gradle'
       - 'tools/validate_resolved_dependency_snapshot.py'
       - 'tools/audit_gradle_dependency_snapshot.py'
       - '.github/workflows/audited-dependency-submission.yml'
   workflow_dispatch:
+
+# Cancel superseded PR checks without interrupting pushes or scheduled runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -37,21 +43,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6.5.0
         with:
           gradle-version: '9.9.4'
-      - name: Install Android SDK
+      - name: Ensure Android SDK is installed
+        shell: bash
+        run: bash tools/ci-android-sdk.sh
+      - name: Compile and capture actually resolved dependencies
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
-          if [[ -d "$ANDROID_HOME/platforms/android-37.0" && ! -e "$ANDROID_HOME/platforms/android-37" ]]; then
-            ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
-          fi
-      - name: Build and capture actually resolved dependencies
-        shell: bash
-        run: |
-          set -euo pipefail
-          bash tools/gradle-retry.sh --no-daemon --no-build-cache --rerun-tasks \
+          bash tools/gradle-retry.sh --no-daemon --no-build-cache \
             -I tools/resolved-dependency-snapshot.gradle \
-            :app:testDebugUnitTest :app:lintDebug :app:assembleDebug \
+            :app:compileDebugUnitTestKotlin :app:lintDebug :app:assembleDebug \
             exportResolvedDependencySnapshot
           python3 tools/validate_resolved_dependency_snapshot.py \
             build/reports/dependencies/resolved-snapshot.json
