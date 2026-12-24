@@ -1,0 +1,1301 @@
+{
+  "source_sha": "a3c713fa9b720d92b47a2f2209f193c0a001ab0e",
+  "scanned": "2026-12-24T09:51:42Z",
+  "modules": {
+    "androidx.activity:activity-ktx:1.13.1": {
+      "relationship": "indirect",
+      "latest_stable": "1.13.1",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/activity/activity-ktx/maven-metadata.xml",
+      "index_updated": "20261218170000"
+    },
+    "androidx.activity:activity:1.13.1": {
+      "relationship": "direct",
+      "latest_stable": "1.13.1",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/activity/activity/maven-metadata.xml",
+      "index_updated": "20261218170000"
+    },
+    "androidx.annotation:annotation-experimental:1.6.0": {
+      "relationship": "direct",
+      "latest_stable": "1.6.0",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/annotation/annotation-experimental/maven-metadata.xml",
+      "index_updated": "20260408170417"
+    },
+    "androidx.annotation:annotation-jvm:1.11.0": {
+      "relationship": "indirect",
+      "latest_stable": "1.11.0",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/annotation/annotation-jvm/maven-metadata.xml",
+      "index_updated": "20260923170408"
+    },
+    "androidx.annotation:annotation:1.11.0": {
+      "relationship": "direct",
+      "latest_stable": "1.11.0",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/annotation/annotation/maven-metadata.xml",
+      "index_updated": "20260923170408"
+    },
+    "androidx.arch.core:core-common:2.2.0": {
+      "relationship": "indirect",
+      "latest_stable": "2.2.0",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/arch/core/core-common/maven-metadata.xml",
+      "index_updated": "20230222152324"
+    },
+    "androidx.arch.core:core-runtime:2.2.0": {
+      "relationship": "indirect",
+      "latest_stable": "2.2.0",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/arch/core/core-runtime/maven-metadata.xml",
+      "index_updated": "20230222152325"
+    },
+    "androidx.collection:collection-jvm:1.7.0": {
+      "relationship": "indirect",
+      "latest_stable": "1.7.0",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/collection/collection-jvm/maven-metadata.xml",
+      "index_updated": "20261007170508"
+    },
+    "androidx.collection:collection:1.7.0": {
+      "relationship": "direct",
+      "latest_stable": "1.7.0",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/collection/collection/maven-metadata.xml",
+      "index_updated": "20261007170508"
+    },
+    "androidx.compose.runtime:runtime-annotation-android:1.13.1": {
+      "relationship": "indirect",
+      "latest_stable": "1.13.1",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/compose/runtime/runtime-annotation-android/maven-metadata.xml",
+      "index_updated": "20261216170913"
+    },
+    "androidx.compose.runtime:runtime-annotation:1.13.1": {
+      "relationship": "direct",
+      "latest_stable": "1.13.1",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/compose/runtime/runtime-annotation/maven-metadata.xml",
+      "index_updated": "20261216170913"
+    },
+    "androidx.concurrent:concurrent-futures:1.3.0": {
+      "relationship": "direct",
+      "latest_stable": "1.3.0",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/concurrent/concurrent-futures/maven-metadata.xml",
+      "index_updated": "20261118180338"
+    },
+    "androidx.core:core-ktx:1.20.0": {
+      "relationship": "direct",
+      "latest_stable": "1.20.0",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/core/core-ktx/maven-metadata.xml",
+      "index_updated": "20261216170018"
+    },
+    "androidx.core:core-viewtree:1.0.0": {
+      "relationship": "indirect",
+      "latest_stable": "1.0.0",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/core/core-viewtree/maven-metadata.xml",
+      "index_updated": "20250226180204"
+    },
+    "androidx.core:core:1.20.0": {
+      "relationship": "direct",
+      "latest_stable": "1.20.0",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/core/core/maven-metadata.xml",
+      "index_updated": "20261216170018"
+    },
+    "androidx.customview:customview:1.2.0": {
+      "relationship": "direct",
+      "latest_stable": "1.2.0",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/customview/customview/maven-metadata.xml",
+      "index_updated": "20250423170012"
+    },
+    "androidx.databinding:databinding-common:9.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "9.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/databinding/databinding-common/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "androidx.databinding:databinding-compiler-common:9.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "9.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/databinding/databinding-compiler-common/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "androidx.fragment:fragment:1.9.2": {
+      "relationship": "direct",
+      "latest_stable": "1.9.2",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/fragment/fragment/maven-metadata.xml",
+      "index_updated": "20261216170010"
+    },
+    "androidx.interpolator:interpolator:1.0.0": {
+      "relationship": "indirect",
+      "latest_stable": "1.0.0",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/interpolator/interpolator/maven-metadata.xml",
+      "index_updated": "20180507111124"
+    },
+    "androidx.lifecycle:lifecycle-common-jvm:2.11.1": {
+      "relationship": "indirect",
+      "latest_stable": "2.11.1",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-common-jvm/maven-metadata.xml",
+      "index_updated": "20261216170913"
+    },
+    "androidx.lifecycle:lifecycle-common:2.11.1": {
+      "relationship": "indirect",
+      "latest_stable": "2.11.1",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-common/maven-metadata.xml",
+      "index_updated": "20261216170913"
+    },
+    "androidx.lifecycle:lifecycle-livedata-core:2.11.1": {
+      "relationship": "indirect",
+      "latest_stable": "2.11.1",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-livedata-core/maven-metadata.xml",
+      "index_updated": "20261216170913"
+    },
+    "androidx.lifecycle:lifecycle-runtime-android:2.11.1": {
+      "relationship": "indirect",
+      "latest_stable": "2.11.1",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-runtime-android/maven-metadata.xml",
+      "index_updated": "20261216170913"
+    },
+    "androidx.lifecycle:lifecycle-runtime-ktx-android:2.11.1": {
+      "relationship": "indirect",
+      "latest_stable": "2.11.1",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-runtime-ktx-android/maven-metadata.xml",
+      "index_updated": "20261216170913"
+    },
+    "androidx.lifecycle:lifecycle-runtime-ktx:2.11.1": {
+      "relationship": "indirect",
+      "latest_stable": "2.11.1",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-runtime-ktx/maven-metadata.xml",
+      "index_updated": "20261216170913"
+    },
+    "androidx.lifecycle:lifecycle-runtime:2.11.1": {
+      "relationship": "direct",
+      "latest_stable": "2.11.1",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-runtime/maven-metadata.xml",
+      "index_updated": "20261216170913"
+    },
+    "androidx.lifecycle:lifecycle-viewmodel-android:2.11.1": {
+      "relationship": "indirect",
+      "latest_stable": "2.11.1",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-viewmodel-android/maven-metadata.xml",
+      "index_updated": "20261216170913"
+    },
+    "androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.1": {
+      "relationship": "indirect",
+      "latest_stable": "2.11.1",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-viewmodel-ktx/maven-metadata.xml",
+      "index_updated": "20261216170913"
+    },
+    "androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.11.1": {
+      "relationship": "indirect",
+      "latest_stable": "2.11.1",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-viewmodel-savedstate-android/maven-metadata.xml",
+      "index_updated": "20261216170913"
+    },
+    "androidx.lifecycle:lifecycle-viewmodel-savedstate:2.11.1": {
+      "relationship": "indirect",
+      "latest_stable": "2.11.1",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-viewmodel-savedstate/maven-metadata.xml",
+      "index_updated": "20261216170913"
+    },
+    "androidx.lifecycle:lifecycle-viewmodel:2.11.1": {
+      "relationship": "direct",
+      "latest_stable": "2.11.1",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-viewmodel/maven-metadata.xml",
+      "index_updated": "20261216170913"
+    },
+    "androidx.loader:loader:1.2.0": {
+      "relationship": "direct",
+      "latest_stable": "1.2.0",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/loader/loader/maven-metadata.xml",
+      "index_updated": "20260729170540"
+    },
+    "androidx.navigationevent:navigationevent-android:1.2.0": {
+      "relationship": "indirect",
+      "latest_stable": "1.2.0",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/navigationevent/navigationevent-android/maven-metadata.xml",
+      "index_updated": "20261007170055"
+    },
+    "androidx.navigationevent:navigationevent:1.2.0": {
+      "relationship": "direct",
+      "latest_stable": "1.2.0",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/navigationevent/navigationevent/maven-metadata.xml",
+      "index_updated": "20261007170055"
+    },
+    "androidx.profileinstaller:profileinstaller:1.4.1": {
+      "relationship": "direct",
+      "latest_stable": "1.4.1",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/profileinstaller/profileinstaller/maven-metadata.xml",
+      "index_updated": "20241002170209"
+    },
+    "androidx.savedstate:savedstate-android:1.5.0": {
+      "relationship": "indirect",
+      "latest_stable": "1.5.0",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/savedstate/savedstate-android/maven-metadata.xml",
+      "index_updated": "20261216170913"
+    },
+    "androidx.savedstate:savedstate-ktx:1.5.0": {
+      "relationship": "indirect",
+      "latest_stable": "1.5.0",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/savedstate/savedstate-ktx/maven-metadata.xml",
+      "index_updated": "20261216170913"
+    },
+    "androidx.savedstate:savedstate:1.5.0": {
+      "relationship": "direct",
+      "latest_stable": "1.5.0",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/savedstate/savedstate/maven-metadata.xml",
+      "index_updated": "20261216170913"
+    },
+    "androidx.startup:startup-runtime:1.2.0": {
+      "relationship": "direct",
+      "latest_stable": "1.2.0",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/startup/startup-runtime/maven-metadata.xml",
+      "index_updated": "20240918170515"
+    },
+    "androidx.tracing:tracing-android:2.0.5": {
+      "relationship": "indirect",
+      "latest_stable": "2.0.5",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/tracing/tracing-android/maven-metadata.xml",
+      "index_updated": "20261216170114"
+    },
+    "androidx.tracing:tracing:2.0.5": {
+      "relationship": "direct",
+      "latest_stable": "2.0.5",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/tracing/tracing/maven-metadata.xml",
+      "index_updated": "20261216170114"
+    },
+    "androidx.versionedparcelable:versionedparcelable:1.2.1": {
+      "relationship": "direct",
+      "latest_stable": "1.2.1",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/versionedparcelable/versionedparcelable/maven-metadata.xml",
+      "index_updated": "20250129180027"
+    },
+    "androidx.viewpager:viewpager:1.1.0": {
+      "relationship": "direct",
+      "latest_stable": "1.1.0",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/androidx/viewpager/viewpager/maven-metadata.xml",
+      "index_updated": "20241211180137"
+    },
+    "com.android.databinding:baseLibrary:9.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "9.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/databinding/baseLibrary/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools.analytics-library:crash:32.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "32.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/analytics-library/crash/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools.analytics-library:protos:32.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "32.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/analytics-library/protos/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools.analytics-library:shared:32.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "32.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/analytics-library/shared/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools.analytics-library:tracker:32.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "32.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/analytics-library/tracker/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools.build.jetifier:jetifier-core:1.0.0-beta10": {
+      "relationship": "indirect",
+      "latest_stable": "0.0.1",
+      "status": "prerelease-selected",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/build/jetifier/jetifier-core/maven-metadata.xml",
+      "index_updated": "20200902142631"
+    },
+    "com.android.tools.build.jetifier:jetifier-processor:1.0.0-beta10": {
+      "relationship": "indirect",
+      "latest_stable": "0.0.1",
+      "status": "prerelease-selected",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/build/jetifier/jetifier-processor/maven-metadata.xml",
+      "index_updated": "20200902142630"
+    },
+    "com.android.tools.build:aapt2-proto:9.5.3-16666295": {
+      "relationship": "indirect",
+      "latest_stable": "9.5.3-16666295",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/build/aapt2-proto/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools.build:aapt2:9.5.3-16666295": {
+      "relationship": "direct",
+      "latest_stable": "9.5.3-16666295",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/build/aapt2/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools.build:aaptcompiler:9.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "9.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/build/aaptcompiler/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools.build:apksig:9.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "9.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/build/apksig/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools.build:apkzlib:9.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "9.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/build/apkzlib/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools.build:builder-model:9.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "9.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/build/builder-model/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools.build:builder-test-api:9.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "9.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/build/builder-test-api/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools.build:builder:9.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "9.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/build/builder/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools.build:bundletool:1.18.3": {
+      "relationship": "indirect",
+      "latest_stable": "1.18.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/build/bundletool/maven-metadata.xml",
+      "index_updated": "20251121162153"
+    },
+    "com.android.tools.build:gradle-api:9.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "9.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle-api/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools.build:gradle-common-api:9.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "9.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle-common-api/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools.build:gradle-settings-api:9.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "9.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle-settings-api/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools.build:gradle:9.5.3": {
+      "relationship": "direct",
+      "latest_stable": "9.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools.build:manifest-merger:32.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "32.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/build/manifest-merger/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools.ddms:ddmlib:32.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "32.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/ddms/ddmlib/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools.layoutlib:layoutlib-api:32.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "32.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/layoutlib/layoutlib-api/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools.lint:lint-model:32.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "32.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/lint/lint-model/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools.lint:lint-typedef-remover:32.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "32.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/lint/lint-typedef-remover/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools.utp:gradle-work-action-api:32.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "32.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/utp/gradle-work-action-api/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools:annotations:32.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "32.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/annotations/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools:common:32.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "32.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/common/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools:dvlib:32.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "32.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/dvlib/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools:repository:32.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "32.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/repository/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools:sdk-common:32.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "32.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/sdk-common/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android.tools:sdklib:32.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "32.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/tools/sdklib/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android:signflinger:9.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "9.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/signflinger/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.android:zipflinger:9.5.3": {
+      "relationship": "indirect",
+      "latest_stable": "9.5.3",
+      "status": "current",
+      "metadata_url": "https://dl.google.com/dl/android/maven2/com/android/zipflinger/maven-metadata.xml",
+      "index_updated": "20261217175206"
+    },
+    "com.google.auto.value:auto-value-annotations:1.11.1": {
+      "relationship": "direct",
+      "latest_stable": "1.11.1",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/com/google/auto/value/auto-value-annotations/maven-metadata.xml",
+      "index_updated": "20251111205333"
+    },
+    "com.google.code.findbugs:jsr305:3.0.2": {
+      "relationship": "indirect",
+      "latest_stable": "3.0.2",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/com/google/code/findbugs/jsr305/maven-metadata.xml",
+      "index_updated": "20170331045618"
+    },
+    "com.google.code.gson:gson:2.15.0": {
+      "relationship": "direct",
+      "latest_stable": "2.15.0",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/com/google/code/gson/gson/maven-metadata.xml",
+      "index_updated": "20261024012745"
+    },
+    "com.google.crypto.tink:tink:1.24.0": {
+      "relationship": "direct",
+      "latest_stable": "1.24.0",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/maven-metadata.xml",
+      "index_updated": "20261016131807"
+    },
+    "com.google.dagger:dagger:2.61": {
+      "relationship": "direct",
+      "latest_stable": "2.61",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/com/google/dagger/dagger/maven-metadata.xml",
+      "index_updated": "20261202234423"
+    },
+    "com.google.errorprone:error_prone_annotations:2.54.0": {
+      "relationship": "direct",
+      "latest_stable": "2.54.0",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/com/google/errorprone/error_prone_annotations/maven-metadata.xml",
+      "index_updated": "20261214154904"
+    },
+    "com.google.flatbuffers:flatbuffers-java:1.12.0": {
+      "relationship": "indirect",
+      "latest_stable": "25.2.10",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/com/google/flatbuffers/flatbuffers-java/maven-metadata.xml",
+      "index_updated": "20250211042820"
+    },
+    "com.google.guava:failureaccess:1.0.3": {
+      "relationship": "indirect",
+      "latest_stable": "1.0.3",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/com/google/guava/failureaccess/maven-metadata.xml",
+      "index_updated": "20250319162049"
+    },
+    "com.google.guava:guava:33.8.0-jre": {
+      "relationship": "direct",
+      "latest_stable": "33.8.0-jre",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/com/google/guava/guava/maven-metadata.xml",
+      "index_updated": "20261102180748"
+    },
+    "com.google.guava:listenablefuture:1.0": {
+      "relationship": "indirect",
+      "latest_stable": "1.0",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/com/google/guava/listenablefuture/maven-metadata.xml",
+      "index_updated": "20180911194411"
+    },
+    "com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava": {
+      "relationship": "indirect",
+      "latest_stable": "1.0",
+      "status": "selected-ahead-of-index",
+      "metadata_url": "https://repo.maven.apache.org/maven2/com/google/guava/listenablefuture/maven-metadata.xml",
+      "index_updated": "20180911194411"
+    },
+    "com.google.j2objc:j2objc-annotations:3.1": {
+      "relationship": "indirect",
+      "latest_stable": "3.1",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/com/google/j2objc/j2objc-annotations/maven-metadata.xml",
+      "index_updated": "20250814175732"
+    },
+    "com.google.jimfs:jimfs:1.3.2": {
+      "relationship": "direct",
+      "latest_stable": "1.3.2",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/com/google/jimfs/jimfs/maven-metadata.xml",
+      "index_updated": "20260818151315"
+    },
+    "com.google.protobuf:protobuf-bom:4.37.1": {
+      "relationship": "direct",
+      "latest_stable": "4.37.1",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-bom/maven-metadata.xml",
+      "index_updated": "20261218210258"
+    },
+    "com.google.protobuf:protobuf-java-util:4.37.1": {
+      "relationship": "indirect",
+      "latest_stable": "4.37.1",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java-util/maven-metadata.xml",
+      "index_updated": "20261218210305"
+    },
+    "com.google.protobuf:protobuf-java:4.37.1": {
+      "relationship": "indirect",
+      "latest_stable": "4.37.1",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java/maven-metadata.xml",
+      "index_updated": "20261218210304"
+    },
+    "com.googlecode.juniversalchardet:juniversalchardet:1.0.3": {
+      "relationship": "indirect",
+      "latest_stable": "1.0.3",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/com/googlecode/juniversalchardet/juniversalchardet/maven-metadata.xml",
+      "index_updated": "20110920053537"
+    },
+    "com.squareup:javapoet:1.13.0": {
+      "relationship": "indirect",
+      "latest_stable": "1.13.0",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/com/squareup/javapoet/maven-metadata.xml",
+      "index_updated": "20200618155700"
+    },
+    "com.squareup:javawriter:2.5.1": {
+      "relationship": "direct",
+      "latest_stable": "2.5.1",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/com/squareup/javawriter/maven-metadata.xml",
+      "index_updated": "20141203221639"
+    },
+    "com.sun.istack:istack-commons-runtime:3.0.8": {
+      "relationship": "indirect",
+      "latest_stable": "4.2.1",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/com/sun/istack/istack-commons-runtime/maven-metadata.xml",
+      "index_updated": "20261209134543"
+    },
+    "com.sun.xml.fastinfoset:FastInfoset:1.2.16": {
+      "relationship": "indirect",
+      "latest_stable": "2.1.2",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/com/sun/xml/fastinfoset/FastInfoset/maven-metadata.xml",
+      "index_updated": "20261209091246"
+    },
+    "commons-codec:commons-codec:1.23.0": {
+      "relationship": "direct",
+      "latest_stable": "1.23.0",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/commons-codec/commons-codec/maven-metadata.xml",
+      "index_updated": "20261011154835"
+    },
+    "commons-io:commons-io:2.22.0": {
+      "relationship": "direct",
+      "latest_stable": "2.22.0",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/commons-io/commons-io/maven-metadata.xml",
+      "index_updated": "20260423102244"
+    },
+    "commons-logging:commons-logging:1.4.0": {
+      "relationship": "direct",
+      "latest_stable": "1.4.0",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/commons-logging/commons-logging/maven-metadata.xml",
+      "index_updated": "20260617133534"
+    },
+    "jakarta.activation:jakarta.activation-api:1.2.1": {
+      "relationship": "indirect",
+      "latest_stable": "2.1.4",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/jakarta/activation/jakarta.activation-api/maven-metadata.xml",
+      "index_updated": "20261206184751"
+    },
+    "jakarta.inject:jakarta.inject-api:2.0.1": {
+      "relationship": "indirect",
+      "latest_stable": "2.0.1.MR",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/jakarta/inject/jakarta.inject-api/maven-metadata.xml",
+      "index_updated": "20211018171901"
+    },
+    "jakarta.xml.bind:jakarta.xml.bind-api:2.3.2": {
+      "relationship": "indirect",
+      "latest_stable": "4.0.6",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/jakarta/xml/bind/jakarta.xml.bind-api/maven-metadata.xml",
+      "index_updated": "20261207141335"
+    },
+    "javax.inject:javax.inject:1": {
+      "relationship": "indirect",
+      "latest_stable": "1",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/javax/inject/javax.inject/maven-metadata.xml",
+      "index_updated": "20100720032040"
+    },
+    "net.java.dev.jna:jna-platform:5.19.1": {
+      "relationship": "direct",
+      "latest_stable": "5.19.1",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/net/java/dev/jna/jna-platform/maven-metadata.xml",
+      "index_updated": "20260612165939"
+    },
+    "net.java.dev.jna:jna:5.19.1": {
+      "relationship": "direct",
+      "latest_stable": "5.19.1",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/net/java/dev/jna/jna/maven-metadata.xml",
+      "index_updated": "20260612165939"
+    },
+    "net.sf.jopt-simple:jopt-simple:4.9": {
+      "relationship": "indirect",
+      "latest_stable": "5.0.4",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/net/sf/jopt-simple/jopt-simple/maven-metadata.xml",
+      "index_updated": "20180911020828"
+    },
+    "net.sf.kxml:kxml2:2.3.0": {
+      "relationship": "indirect",
+      "latest_stable": "2.2.2",
+      "status": "selected-ahead-of-index",
+      "metadata_url": "https://repo.maven.apache.org/maven2/net/sf/kxml/kxml2/maven-metadata.xml",
+      "index_updated": null
+    },
+    "org.apache.commons:commons-compress:1.28.0": {
+      "relationship": "direct",
+      "latest_stable": "1.28.0",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/apache/commons/commons-compress/maven-metadata.xml",
+      "index_updated": "20250729220406"
+    },
+    "org.apache.commons:commons-lang3:3.22.0": {
+      "relationship": "direct",
+      "latest_stable": "3.22.0",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/apache/commons/commons-lang3/maven-metadata.xml",
+      "index_updated": "20261111195827"
+    },
+    "org.apache.httpcomponents:httpclient:4.5.14": {
+      "relationship": "direct",
+      "latest_stable": "4.5.14",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpclient/maven-metadata.xml",
+      "index_updated": "20221204110823"
+    },
+    "org.apache.httpcomponents:httpcore:4.4.16": {
+      "relationship": "indirect",
+      "latest_stable": "4.4.16",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpcore/maven-metadata.xml",
+      "index_updated": "20221129122920"
+    },
+    "org.apache.httpcomponents:httpmime:4.5.14": {
+      "relationship": "direct",
+      "latest_stable": "4.5.14",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/maven-metadata.xml",
+      "index_updated": "20221204110825"
+    },
+    "org.apiguardian:apiguardian-api:1.1.2": {
+      "relationship": "indirect",
+      "latest_stable": "1.1.2",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/apiguardian/apiguardian-api/maven-metadata.xml",
+      "index_updated": "20210627125605"
+    },
+    "org.bitbucket.b_c:jose4j:0.9.7": {
+      "relationship": "direct",
+      "latest_stable": "0.9.7",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/bitbucket/b_c/jose4j/maven-metadata.xml",
+      "index_updated": "20260909131344"
+    },
+    "org.bouncycastle:bcpkix-jdk18on:1.87": {
+      "relationship": "direct",
+      "latest_stable": "1.87",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/bouncycastle/bcpkix-jdk18on/maven-metadata.xml",
+      "index_updated": "20261111102815"
+    },
+    "org.bouncycastle:bcprov-jdk18on:1.87": {
+      "relationship": "direct",
+      "latest_stable": "1.87",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk18on/maven-metadata.xml",
+      "index_updated": "20261111102806"
+    },
+    "org.bouncycastle:bcutil-jdk18on:1.87": {
+      "relationship": "direct",
+      "latest_stable": "1.87",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/bouncycastle/bcutil-jdk18on/maven-metadata.xml",
+      "index_updated": "20261111102808"
+    },
+    "org.checkerframework:checker-qual:2.5.8": {
+      "relationship": "indirect",
+      "latest_stable": "4.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/checkerframework/checker-qual/maven-metadata.xml",
+      "index_updated": "20261201190119"
+    },
+    "org.glassfish.jaxb:jaxb-runtime:2.3.2": {
+      "relationship": "indirect",
+      "latest_stable": "4.0.10",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/glassfish/jaxb/jaxb-runtime/maven-metadata.xml",
+      "index_updated": "20261218163433"
+    },
+    "org.glassfish.jaxb:txw2:2.3.2": {
+      "relationship": "indirect",
+      "latest_stable": "4.0.10",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/glassfish/jaxb/txw2/maven-metadata.xml",
+      "index_updated": "20261218163431"
+    },
+    "org.jdom:jdom2:2.0.6.1": {
+      "relationship": "direct",
+      "latest_stable": "2.0.6.1",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jdom/jdom2/maven-metadata.xml",
+      "index_updated": "20211208023620"
+    },
+    "org.jetbrains.kotlin:fus-statistics-gradle-plugin:2.4.21": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/fus-statistics-gradle-plugin/maven-metadata.xml",
+      "index_updated": "20261222083346"
+    },
+    "org.jetbrains.kotlin:kotlin-build-statistics:2.4.21": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-build-statistics/maven-metadata.xml",
+      "index_updated": "20261222083348"
+    },
+    "org.jetbrains.kotlin:kotlin-build-tools-api:2.4.21": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-build-tools-api/maven-metadata.xml",
+      "index_updated": "20261222083350"
+    },
+    "org.jetbrains.kotlin:kotlin-build-tools-compat:2.4.21": {
+      "relationship": "direct",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-build-tools-compat/maven-metadata.xml",
+      "index_updated": "20261222083349"
+    },
+    "org.jetbrains.kotlin:kotlin-build-tools-cri-impl:2.4.21": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-build-tools-cri-impl/maven-metadata.xml",
+      "index_updated": "20261222083348"
+    },
+    "org.jetbrains.kotlin:kotlin-build-tools-impl:2.4.21": {
+      "relationship": "direct",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-build-tools-impl/maven-metadata.xml",
+      "index_updated": "20261222083350"
+    },
+    "org.jetbrains.kotlin:kotlin-compiler-embeddable:2.4.21": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-compiler-embeddable/maven-metadata.xml",
+      "index_updated": "20261222083348"
+    },
+    "org.jetbrains.kotlin:kotlin-compiler-runner:2.4.21": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-compiler-runner/maven-metadata.xml",
+      "index_updated": "20261222083349"
+    },
+    "org.jetbrains.kotlin:kotlin-daemon-client:2.4.21": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-daemon-client/maven-metadata.xml",
+      "index_updated": "20261222083348"
+    },
+    "org.jetbrains.kotlin:kotlin-daemon-embeddable:2.4.21": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-daemon-embeddable/maven-metadata.xml",
+      "index_updated": "20261222083350"
+    },
+    "org.jetbrains.kotlin:kotlin-gradle-plugin-annotations:2.4.21": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugin-annotations/maven-metadata.xml",
+      "index_updated": "20261222083349"
+    },
+    "org.jetbrains.kotlin:kotlin-gradle-plugin-api:2.4.21": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugin-api/maven-metadata.xml",
+      "index_updated": "20261222083349"
+    },
+    "org.jetbrains.kotlin:kotlin-gradle-plugin-idea-proto:2.4.21": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugin-idea-proto/maven-metadata.xml",
+      "index_updated": "20261222083351"
+    },
+    "org.jetbrains.kotlin:kotlin-gradle-plugin-idea:2.4.21": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugin-idea/maven-metadata.xml",
+      "index_updated": "20261222083349"
+    },
+    "org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21": {
+      "relationship": "direct",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugin/maven-metadata.xml",
+      "index_updated": "20261222083350"
+    },
+    "org.jetbrains.kotlin:kotlin-gradle-plugins-bom:2.4.21": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugins-bom/maven-metadata.xml",
+      "index_updated": "20261222083350"
+    },
+    "org.jetbrains.kotlin:kotlin-klib-commonizer-api:2.4.21": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-klib-commonizer-api/maven-metadata.xml",
+      "index_updated": "20261222083348"
+    },
+    "org.jetbrains.kotlin:kotlin-native-utils:2.4.21": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-native-utils/maven-metadata.xml",
+      "index_updated": "20261222083352"
+    },
+    "org.jetbrains.kotlin:kotlin-reflect:1.6.10": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-reflect/maven-metadata.xml",
+      "index_updated": "20261222083352"
+    },
+    "org.jetbrains.kotlin:kotlin-reflect:2.2.10": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-reflect/maven-metadata.xml",
+      "index_updated": "20261222083352"
+    },
+    "org.jetbrains.kotlin:kotlin-script-runtime:2.4.21": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-script-runtime/maven-metadata.xml",
+      "index_updated": "20261222083352"
+    },
+    "org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.2.10": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk7/maven-metadata.xml",
+      "index_updated": "20261222083353"
+    },
+    "org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.2.10": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk8/maven-metadata.xml",
+      "index_updated": "20261222083354"
+    },
+    "org.jetbrains.kotlin:kotlin-stdlib:2.4.10": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/maven-metadata.xml",
+      "index_updated": "20261222083352"
+    },
+    "org.jetbrains.kotlin:kotlin-stdlib:2.4.21": {
+      "relationship": "direct",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/maven-metadata.xml",
+      "index_updated": "20261222083352"
+    },
+    "org.jetbrains.kotlin:kotlin-tooling-core:2.4.21": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-tooling-core/maven-metadata.xml",
+      "index_updated": "20261222083351"
+    },
+    "org.jetbrains.kotlin:kotlin-util-io:2.4.21": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-util-io/maven-metadata.xml",
+      "index_updated": "20261222083353"
+    },
+    "org.jetbrains.kotlin:kotlin-util-klib-metadata:2.4.21": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-util-klib-metadata/maven-metadata.xml",
+      "index_updated": "20261222083353"
+    },
+    "org.jetbrains.kotlin:kotlin-util-klib:2.4.21": {
+      "relationship": "indirect",
+      "latest_stable": "2.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-util-klib/maven-metadata.xml",
+      "index_updated": "20261222083353"
+    },
+    "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0": {
+      "relationship": "indirect",
+      "latest_stable": "1.11.0",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-android/maven-metadata.xml",
+      "index_updated": "20261218152555"
+    },
+    "org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.11.0": {
+      "relationship": "direct",
+      "latest_stable": "1.11.0",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-bom/maven-metadata.xml",
+      "index_updated": "20261218152552"
+    },
+    "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0": {
+      "relationship": "direct",
+      "latest_stable": "1.11.0",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/maven-metadata.xml",
+      "index_updated": "20261218152555"
+    },
+    "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.0": {
+      "relationship": "indirect",
+      "latest_stable": "1.11.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/maven-metadata.xml",
+      "index_updated": "20261218152555"
+    },
+    "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0": {
+      "relationship": "indirect",
+      "latest_stable": "1.11.0",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core/maven-metadata.xml",
+      "index_updated": "20261218152554"
+    },
+    "org.jetbrains.kotlinx:kotlinx-serialization-bom:1.13.0": {
+      "relationship": "direct",
+      "latest_stable": "1.13.0",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-bom/maven-metadata.xml",
+      "index_updated": "20261111185441"
+    },
+    "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.13.0": {
+      "relationship": "direct",
+      "latest_stable": "1.13.0",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-core-jvm/maven-metadata.xml",
+      "index_updated": "20261111185447"
+    },
+    "org.jetbrains.kotlinx:kotlinx-serialization-core:1.13.0": {
+      "relationship": "direct",
+      "latest_stable": "1.13.0",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-core/maven-metadata.xml",
+      "index_updated": "20261111185446"
+    },
+    "org.jetbrains:annotations:13.0": {
+      "relationship": "indirect",
+      "latest_stable": "26.1.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/annotations/maven-metadata.xml",
+      "index_updated": "20260218142720"
+    },
+    "org.jetbrains:annotations:23.0.0": {
+      "relationship": "indirect",
+      "latest_stable": "26.1.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/annotations/maven-metadata.xml",
+      "index_updated": "20260218142720"
+    },
+    "org.jetbrains:annotations:26.1.0": {
+      "relationship": "direct",
+      "latest_stable": "26.1.0",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jetbrains/annotations/maven-metadata.xml",
+      "index_updated": "20260218142720"
+    },
+    "org.json:json:20261213": {
+      "relationship": "direct",
+      "latest_stable": "20261213",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/json/json/maven-metadata.xml",
+      "index_updated": "20261213181455"
+    },
+    "org.jsoup:jsoup:1.24.1": {
+      "relationship": "direct",
+      "latest_stable": "1.24.1",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jsoup/jsoup/maven-metadata.xml",
+      "index_updated": "20261103034238"
+    },
+    "org.jspecify:jspecify:1.0.1": {
+      "relationship": "direct",
+      "latest_stable": "1.0.1",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jspecify/jspecify/maven-metadata.xml",
+      "index_updated": "20260729224913"
+    },
+    "org.junit.jupiter:junit-jupiter-api:6.1.3": {
+      "relationship": "indirect",
+      "latest_stable": "6.1.3",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/junit/jupiter/junit-jupiter-api/maven-metadata.xml",
+      "index_updated": "20261127112439"
+    },
+    "org.junit.jupiter:junit-jupiter-engine:6.1.3": {
+      "relationship": "indirect",
+      "latest_stable": "6.1.3",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/junit/jupiter/junit-jupiter-engine/maven-metadata.xml",
+      "index_updated": "20261127112440"
+    },
+    "org.junit.jupiter:junit-jupiter-params:6.1.3": {
+      "relationship": "indirect",
+      "latest_stable": "6.1.3",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/junit/jupiter/junit-jupiter-params/maven-metadata.xml",
+      "index_updated": "20261127112440"
+    },
+    "org.junit.jupiter:junit-jupiter:6.1.3": {
+      "relationship": "direct",
+      "latest_stable": "6.1.3",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/junit/jupiter/junit-jupiter/maven-metadata.xml",
+      "index_updated": "20261127112440"
+    },
+    "org.junit.platform:junit-platform-commons:6.1.3": {
+      "relationship": "indirect",
+      "latest_stable": "6.1.3",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/junit/platform/junit-platform-commons/maven-metadata.xml",
+      "index_updated": "20261127112439"
+    },
+    "org.junit.platform:junit-platform-engine:6.1.3": {
+      "relationship": "indirect",
+      "latest_stable": "6.1.3",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/junit/platform/junit-platform-engine/maven-metadata.xml",
+      "index_updated": "20261127112441"
+    },
+    "org.junit.platform:junit-platform-launcher:6.1.3": {
+      "relationship": "direct",
+      "latest_stable": "6.1.3",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/junit/platform/junit-platform-launcher/maven-metadata.xml",
+      "index_updated": "20261127112441"
+    },
+    "org.junit:junit-bom:6.1.3": {
+      "relationship": "direct",
+      "latest_stable": "6.1.3",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/junit/junit-bom/maven-metadata.xml",
+      "index_updated": "20261127112440"
+    },
+    "org.jvnet.staxex:stax-ex:1.8.1": {
+      "relationship": "indirect",
+      "latest_stable": "2.1.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/jvnet/staxex/stax-ex/maven-metadata.xml",
+      "index_updated": "20220411073439"
+    },
+    "org.opentest4j:opentest4j:1.3.0": {
+      "relationship": "indirect",
+      "latest_stable": "1.3.0",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/opentest4j/opentest4j/maven-metadata.xml",
+      "index_updated": "20230706122938"
+    },
+    "org.ow2.asm:asm-analysis:9.11.1": {
+      "relationship": "indirect",
+      "latest_stable": "9.11.1",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/ow2/asm/asm-analysis/maven-metadata.xml",
+      "index_updated": "20261017190844"
+    },
+    "org.ow2.asm:asm-bom:9.11.1": {
+      "relationship": "direct",
+      "latest_stable": "9.11.1",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/ow2/asm/asm-bom/maven-metadata.xml",
+      "index_updated": "20261017190840"
+    },
+    "org.ow2.asm:asm-commons:9.11.1": {
+      "relationship": "indirect",
+      "latest_stable": "9.11.1",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/ow2/asm/asm-commons/maven-metadata.xml",
+      "index_updated": "20261017190843"
+    },
+    "org.ow2.asm:asm-tree:9.11.1": {
+      "relationship": "indirect",
+      "latest_stable": "9.11.1",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/ow2/asm/asm-tree/maven-metadata.xml",
+      "index_updated": "20261017190842"
+    },
+    "org.ow2.asm:asm-util:9.11.1": {
+      "relationship": "indirect",
+      "latest_stable": "9.11.1",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/ow2/asm/asm-util/maven-metadata.xml",
+      "index_updated": "20261017190843"
+    },
+    "org.ow2.asm:asm:9.11.1": {
+      "relationship": "indirect",
+      "latest_stable": "9.11.1",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/ow2/asm/asm/maven-metadata.xml",
+      "index_updated": "20261017190841"
+    },
+    "org.slf4j:slf4j-api:2.0.20": {
+      "relationship": "direct",
+      "latest_stable": "2.0.20",
+      "status": "current",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/maven-metadata.xml",
+      "index_updated": "20260922145706"
+    },
+    "org.tensorflow:tensorflow-lite-metadata:0.2.0": {
+      "relationship": "indirect",
+      "latest_stable": "0.5.0",
+      "status": "update-available",
+      "metadata_url": "https://repo.maven.apache.org/maven2/org/tensorflow/tensorflow-lite-metadata/maven-metadata.xml",
+      "index_updated": "20250124162319"
+    }
+  }
+}
