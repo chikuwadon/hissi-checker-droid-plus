@@ -5,6 +5,11 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
+
+# Supersede stale PR runs only. Pushes and release jobs each keep their own group.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -24,21 +29,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6.5.0
         with:
           gradle-version: '9.9.4'
-      - name: Install Android SDK
-        run: |
-          sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
-          # API 37.0 may install under android-37.0 while AGP expects android-37.
-          if [[ -d "$ANDROID_HOME/platforms/android-37.0" && ! -e "$ANDROID_HOME/platforms/android-37" ]]; then
-            ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
-          fi
-      - name: Verify selected AGP buildscript dependency versions
+      - name: Ensure Android SDK is installed
+        shell: bash
+        run: bash tools/ci-android-sdk.sh
+      - name: Test CI support scripts
+        run: python3 -m unittest discover -s tools/tests -v
+      - name: Verify buildscript, run unit tests, lint and debug build
         shell: bash
         run: |
           set -euo pipefail
-          bash tools/gradle-retry.sh --no-daemon buildEnvironment | tee "$RUNNER_TEMP/gradle-build-environment.txt"
+          bash tools/gradle-retry.sh --daemon buildEnvironment \
+            :app:testDebugUnitTest :app:lintDebug :app:assembleDebug \
+            | tee "$RUNNER_TEMP/gradle-build-environment.txt"
           python3 tools/verify_gradle_buildscript_dependencies.py "$RUNNER_TEMP/gradle-build-environment.txt"
-      - name: Unit tests, lint and debug build
-        run: bash tools/gradle-retry.sh --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
       - name: Summarize lint findings
         if: always()
         run: |
@@ -157,6 +160,7 @@ jobs:
           path: app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.4.0.apk
           if-no-files-found: error
           retention-days: 7
+          compression-level: 0
       - name: Archive R8 mapping for release diagnostics
         if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && github.event.before == 'bc1f814dc2ce3535d7831032b43579d3516792df') }}
         uses: actions/upload-artifact@v7.0.2
