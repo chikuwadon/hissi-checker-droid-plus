@@ -44,6 +44,8 @@ def validate(snapshot: dict) -> list[str]:
             'com.google.code.gson:gson': '2.15.0',
             'com.google.errorprone:error_prone_annotations': '2.54.0',
             'com.google.auto.value:auto-value-annotations': '1.11.1',
+            'com.google.jimfs:jimfs': '1.3.2',
+            'com.squareup:javawriter': '2.5.1',
             'com.google.protobuf:protobuf-java': '4.37.1',
             'com.google.protobuf:protobuf-java-util': '4.37.1',
             'commons-io:commons-io': '2.22.0',
