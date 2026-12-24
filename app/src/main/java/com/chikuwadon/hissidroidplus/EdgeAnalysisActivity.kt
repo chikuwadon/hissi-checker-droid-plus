@@ -311,19 +311,19 @@ class EdgeAnalysisActivity : CheckerActivity() {
         heading.setPadding(0, 0, 0, dp(10))
         panel.addView(heading)
         val body = section.body.trim()
-        val isPercent = section.title.contains("分類") ||
-            body.matches(Regex("(?s).*[:：]\\s*\\d{1,3}%.*"))
-        val pattern = if (isPercent)
-            Pattern.compile("([^/:：\\n]{1,30})\\s*[:：]\\s*(\\d{1,3})%")
-        else
-            Pattern.compile("([^/:：\\n]{1,30})\\s*[:：]\\s*([SABCDEF][+-]?)(?=\\s|/|$)")
+        val pattern = Pattern.compile("([^/:：\\n]{1,30})\\s*[:：]\\s*(\\d{1,3}%|[SABCDEF][+-]?)(?=\\s|/|$)")
         val matcher = pattern.matcher(body)
-        var rendered = 0
-        while (matcher.find() && rendered < 30) {
+        val shownExplanations = mutableSetOf<String>()
+        var cursor = 0
+        while (matcher.find()) {
             val name = (matcher.group(1) ?: "").trim()
                 .replaceFirst(Regex("^[/\\s]+"), "").trim()
             val value = matcher.group(2) ?: ""
             if (name.isEmpty()) continue
+            val isPercent = value.endsWith("%")
+            val preceding = body.substring(cursor, matcher.start()).trim().trim('/').trim()
+            addNarrative(panel, preceding, 13, getColor(R.color.text_primary))
+            cursor = matcher.end()
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(0, 0, 0, dp(11))
@@ -333,13 +333,13 @@ class EdgeAnalysisActivity : CheckerActivity() {
             row.addView(line)
             val label = makeText(name, 13, getColor(R.color.text_primary))
             line.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
-            line.addView(makeText(value + if (isPercent) "%" else "",
+            line.addView(makeText(value,
                 13, getColor(R.color.accent)).apply {
                 fontFeatureSettings = "tnum"
                 typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             })
             if (isPercent) {
-                val count = min(100, value.toInt())
+                val count = min(100, value.removeSuffix("%").toInt())
                 val track = LinearLayout(this).apply {
                     background = GradientDrawable().apply {
                         setColor(ThemeColors.color(this@EdgeAnalysisActivity, R.color.panel_pressed))
@@ -366,6 +366,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
             // Explanations stay directly under their corresponding metrics.
             val explanation = section.explanations[name]
             if (!explanation.isNullOrEmpty()) {
+                shownExplanations.add(name)
                 val margin = LinearLayout.LayoutParams(-1, -2).apply {
                     setMargins(0, dp(5), 0, 0)
                 }
@@ -377,14 +378,13 @@ class EdgeAnalysisActivity : CheckerActivity() {
                 }
                 row.addView(description, margin)
             }
-            rendered++
         }
-        if (rendered == 0) {
-            addNarrative(panel, body, 13, getColor(R.color.text_primary))
-        } else {
-            val remainder = EdgeAnalysis.narrativeRemainder(body, pattern)
-            if (remainder.isNotEmpty() && remainder != "/") {
-                addNarrative(panel, remainder, 12, getColor(R.color.text_secondary))
+        addNarrative(panel, body.substring(cursor).trim().trim('/').trim(),
+            13, getColor(R.color.text_primary))
+        for ((name, explanation) in section.explanations) {
+            if (name !in shownExplanations) {
+                addNarrative(panel, name, 13, getColor(R.color.accent))
+                addNarrative(panel, explanation, 12, getColor(R.color.text_secondary))
             }
         }
         if (section.notes.trim().isNotEmpty()) {
