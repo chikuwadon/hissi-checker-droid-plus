@@ -402,6 +402,24 @@ class EdgeAnalysisActivity : CheckerActivity() {
         }
         addNarrative(panel, body.substring(cursor).trim().trim('/').trim(),
             13, getColor(R.color.text_primary))
+        for (ranking in section.rankings) {
+            val card = analysisCard(panel)
+            card.addView(makeText(ranking.label, 13, getColor(R.color.text_secondary)))
+            val score = makeText("${ranking.position} / ${ranking.total}", 24, getColor(R.color.accent))
+            score.fontFeatureSettings = "tnum"
+            score.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            card.addView(score)
+            if (ranking.detail.isNotEmpty()) {
+                card.addView(makeText(ranking.detail, 13, getColor(R.color.text_primary)))
+            }
+        }
+        for (topic in section.topics) {
+            val card = analysisCard(panel)
+            card.addView(makeText(topic.label, 15, getColor(R.color.accent)).apply {
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            })
+            addNarrative(card, topic.description, 13, getColor(R.color.text_primary))
+        }
         for ((name, explanation) in section.explanations) {
             if (name !in shownExplanations) {
                 addNarrative(panel, name, 13, getColor(R.color.accent))
@@ -418,6 +436,19 @@ class EdgeAnalysisActivity : CheckerActivity() {
             panel.addView(divider, dividerParams)
             addNarrative(panel, section.notes, 12, getColor(R.color.text_secondary))
         }
+    }
+
+    private fun analysisCard(parent: LinearLayout): LinearLayout {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                setColor(ThemeColors.color(this@EdgeAnalysisActivity, R.color.button_surface))
+                cornerRadius = dp(18).toFloat()
+            }
+        }
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        return card
     }
 
     private fun addDistribution(parent: LinearLayout, values: List<Pair<String, Int>>, segmented: Boolean) {

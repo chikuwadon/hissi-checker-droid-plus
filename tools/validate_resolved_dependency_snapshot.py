@@ -42,16 +42,29 @@ def validate(snapshot: dict) -> list[str]:
     if snapshot.get('detector', {}).get('name') != 'Audited Gradle selection and official metadata':
         updated = {
             'com.google.code.gson:gson': '2.15.0',
-            'com.google.protobuf:protobuf-java': '4.36.2',
-            'com.google.protobuf:protobuf-java-util': '4.36.2',
+            'com.google.errorprone:error_prone_annotations': '2.54.0',
+            'com.google.auto.value:auto-value-annotations': '1.11.1',
+            'com.google.protobuf:protobuf-java': '4.37.1',
+            'com.google.protobuf:protobuf-java-util': '4.37.1',
             'commons-io:commons-io': '2.22.0',
             'commons-codec:commons-codec': '1.23.0',
+            'commons-logging:commons-logging': '1.4.0',
+            'org.apache.httpcomponents:httpmime': '4.5.14',
+            'org.ow2.asm:asm': '9.11.1',
+            'org.ow2.asm:asm-analysis': '9.11.1',
+            'org.ow2.asm:asm-commons': '9.11.1',
+            'org.ow2.asm:asm-tree': '9.11.1',
+            'org.ow2.asm:asm-util': '9.11.1',
+            'org.slf4j:slf4j-api': '2.0.20',
             'org.apache.commons:commons-compress': '1.28.0',
             'net.java.dev.jna:jna': '5.19.1',
             'net.java.dev.jna:jna-platform': '5.19.1',
             'com.google.crypto.tink:tink': '1.24.0',
             'com.google.dagger:dagger': '2.61',
             'androidx.annotation:annotation-experimental': '1.6.0',
+            'androidx.annotation:annotation': '1.11.0',
+            'androidx.annotation:annotation-jvm': '1.11.0',
+            'org.jspecify:jspecify': '1.0.1',
             'androidx.collection:collection': '1.7.0',
             'androidx.collection:collection-jvm': '1.7.0',
             'androidx.compose.runtime:runtime-annotation': '1.13.1',
@@ -65,7 +78,7 @@ def validate(snapshot: dict) -> list[str]:
             'androidx.tracing:tracing': '2.0.5',
             'androidx.versionedparcelable:versionedparcelable': '1.2.1',
             'androidx.viewpager:viewpager': '1.1.0',
-            'androidx.core:core-ktx': '1.19.1',
+            'androidx.core:core-ktx': '1.20.0',
             'org.jetbrains.kotlinx:kotlinx-serialization-bom': '1.13.0',
             'org.jetbrains.kotlinx:kotlinx-serialization-core': '1.13.0',
             'org.jetbrains.kotlinx:kotlinx-serialization-core-jvm': '1.13.0',
@@ -78,6 +91,17 @@ def validate(snapshot: dict) -> list[str]:
                               if key.startswith(module + ':'))
             if versions != [expected]:
                 failures.append(f'{module}: actual versions {versions}, expected [{expected}]')
+        # Kotlin's isolated compiler configurations retain their own annotations.
+        annotation_versions = {key.rsplit(':', 1)[1] for key in resolved
+                               if key.startswith('org.jetbrains:annotations:')}
+        if '26.1.0' not in annotation_versions or annotation_versions - {'26.1.0', '13.0', '23.0.0'}:
+            failures.append(f'Unexpected JetBrains annotations versions: {sorted(annotation_versions)}')
+        for version in annotation_versions - {'26.1.0'}:
+            legacy = 'org.jetbrains:annotations:' + version
+            parents = {key for key, node in resolved.items() if legacy in node.get('dependencies', [])}
+            if not parents or any(not key.startswith(('org.jetbrains.kotlin:', 'org.jetbrains.kotlinx:'))
+                                  for key in parents):
+                failures.append(f'Unexpected legacy annotation consumers: {sorted(parents)}')
         legacy = 'org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.0'
         current = 'org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0'
         allowed = {'org.jetbrains.kotlin:kotlin-compiler-embeddable:2.4.21',

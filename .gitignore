@@ -26,3 +26,9 @@ google-services.json
 
 # Generated archives
 export/
+
+# Kotlin local compiler state
+.kotlin/
+
+__pycache__/
+*.py[cod]
