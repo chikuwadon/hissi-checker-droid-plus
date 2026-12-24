@@ -18,6 +18,13 @@ abstract class CheckerActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
     }
 
+    override fun onPostCreate(savedInstanceState: Bundle?) {
+        super.onPostCreate(savedInstanceState)
+        if (savedInstanceState == null && !isFinishing) {
+            findViewById<android.view.ViewGroup>(android.R.id.content)?.getChildAt(0)?.let { Expressive.enter(it) }
+        }
+    }
+
     protected fun registerBackAction(action: () -> Unit) {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = action()

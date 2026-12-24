@@ -69,7 +69,7 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
             setTextColor(getColor(R.color.text_primary))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        val checkbox = CheckBox(this).apply {
+        val checkbox = Expressive.check(this).apply {
             buttonTintList = toggleTint
             isChecked = AppSettings.tabAnimations(host)
             minimumWidth = 0
@@ -110,7 +110,7 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
             textSize = 15f
             setTextColor(getColor(R.color.text_primary))
         }
-        val retain = CheckBox(this).apply {
+        val retain = Expressive.check(this).apply {
             buttonTintList = toggleTint
             isChecked = AppSettings.keepSearchResults(host)
             minimumWidth = 0
@@ -198,7 +198,7 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
                 setTextColor(getColor(R.color.text_primary))
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
-            val navCheck = CheckBox(this).apply {
+            val navCheck = Expressive.check(this).apply {
                 buttonTintList = toggleTint
                 isChecked = MainNavigation.isVisible(host, destination)
                 minimumWidth = 0

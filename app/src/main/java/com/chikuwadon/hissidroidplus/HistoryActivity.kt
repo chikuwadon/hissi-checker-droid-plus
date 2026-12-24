@@ -89,7 +89,12 @@ internal class HistoryContent(
         get() = if (screenState.archive) screenState.archiveFilter else screenState.filter
         set(value) { if (screenState.archive) screenState.archiveFilter = value else screenState.filter = value }
     @Volatile private var refreshGeneration = 0
+    private var workMotion: WorkIndicator? = null
     private var refreshing = false
+        set(value) {
+            field = value
+            workMotion?.show(value)
+        }
     private lateinit var searchButton: ImageButton
     private lateinit var switchButton: ImageButton
     private var totalCount = 0
@@ -157,6 +162,7 @@ internal class HistoryContent(
             setPadding(dp(16), 0, dp(8), 0)
         }
         root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(56)))
+        workMotion = WorkIndicator(host).also { root.addView(it, LinearLayout.LayoutParams(-1, -2)) }
         val back = text("‹", 32, getColor(R.color.text_primary)).apply {
             gravity = Gravity.CENTER
             contentDescription = "戻る"
@@ -652,9 +658,16 @@ internal class HistoryContent(
     }
 
     private fun updateSelectionUi() {
+        if (recentTab.isSelected != (tab == 0)) {
+            Expressive.selected(if (tab == 0) recentTab else favoriteTab)
+        }
+        recentTab.isSelected = tab == 0
+        favoriteTab.isSelected = tab != 0
         recentTab.setTextColor(getColor(if (tab == 0) R.color.accent else R.color.text_secondary))
         favoriteTab.setTextColor(getColor(if (tab == 1) R.color.accent else R.color.text_secondary))
+        val previousSort = sortLabel.text
         sortLabel.text = getString(R.string.history_sort_label, sorts[sortModes.indexOf(sort).coerceAtLeast(0)])
+        if (previousSort != sortLabel.text) Expressive.selected(sortLabel)
         sortLabel.visibility = if (selection) View.GONE else View.VISIBLE
         menuButton.visibility = View.VISIBLE
         AppBar.setIcon(host, menuButton, if (selection) AppBar.Icon.DONE else AppBar.Icon.SELECT, selection)

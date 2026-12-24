@@ -57,6 +57,7 @@ class HomeActivity : CheckerActivity() {
     private val selected = Calendar.getInstance()
     private val worker = Executors.newSingleThreadExecutor()
     private lateinit var prefs: SharedPreferences
+    private var searchMotion: WorkIndicator? = null
     private val homeRequests = HomeRequestGate()
     private val busy get() = homeRequests.busy
     private var pendingHomeWork: Future<*>? = null
@@ -87,6 +88,11 @@ class HomeActivity : CheckerActivity() {
         val area = FrameLayout(this)
         homeContent = layoutInflater.inflate(R.layout.activity_home, area, false)
         area.addView(homeContent, FrameLayout.LayoutParams(-1, -1))
+        searchMotion = WorkIndicator(this, morph = true).also {
+            area.addView(it, FrameLayout.LayoutParams(-2, -2, android.view.Gravity.CENTER))
+        }
+        Expressive.press(homeContent.findViewById(R.id.search))
+        Expressive.press(homeContent.findViewById(R.id.edge_search))
         sectionContainer = FragmentContainerView(this).apply {
             id = R.id.main_section_container
             visibility = View.GONE
@@ -313,6 +319,7 @@ class HomeActivity : CheckerActivity() {
         transaction.commitNow()
         activeDestination = target
         if (!restoreResultOnResume && !suppressInitialVisit) MainNavigation.rememberDestination(this, target)
+        searchMotion?.show(busy && target == MainNavigation.Destination.HOME)
         homeContent.visibility = if (target == MainNavigation.Destination.HOME) View.VISIBLE else View.GONE
         sectionContainer.visibility = if (target == MainNavigation.Destination.HOME) View.GONE else View.VISIBLE
         MainNavigation.setSelected(this, target)
@@ -414,6 +421,7 @@ class HomeActivity : CheckerActivity() {
     // already posted to the main queue; interruption alone is insufficient.
     private fun cancelHomeWork() {
         homeRequests.invalidate()
+        searchMotion?.show(false)
         pendingHomeWork?.cancel(true)
         pendingHomeWork = null
         finishAfterDeepLink = false
@@ -422,6 +430,7 @@ class HomeActivity : CheckerActivity() {
 
     private fun completeHomeWork(request: Long): Boolean {
         if (!homeRequests.finish(request)) return false
+        searchMotion?.show(false)
         pendingHomeWork = null
         return !isFinishing && !isDestroyed
     }
@@ -430,6 +439,7 @@ class HomeActivity : CheckerActivity() {
     private fun searchHissiRecent(code: String, user: String) {
         if (busy) return
         val request = homeRequests.begin()
+        searchMotion?.show(true)
         toast("5chの直近7日を検索中…")
         pendingHomeWork = worker.submit {
             val found = try {
@@ -516,6 +526,7 @@ class HomeActivity : CheckerActivity() {
         if (busy) return
         val category = parents.lastOrNull() ?: service.root
         val request = homeRequests.begin()
+        searchMotion?.show(true)
         val revision = KyodemoCookieControl.revision()
         toast("板一覧を取得中…")
         pendingHomeWork = worker.submit {
@@ -549,6 +560,7 @@ class HomeActivity : CheckerActivity() {
             return
         }
         val request = homeRequests.begin()
+        searchMotion?.show(true)
         toast("エッヂのIDを検索中…")
         pendingHomeWork = worker.submit {
             try {
@@ -607,6 +619,7 @@ class HomeActivity : CheckerActivity() {
             return
         }
         val request = homeRequests.begin()
+        searchMotion?.show(true)
         pendingHomeWork = worker.submit {
             var groups: List<BoardMenu.Category>? = null
             var origin = "保存済みの5ch公式メニュー"
@@ -681,6 +694,7 @@ class HomeActivity : CheckerActivity() {
     private fun refreshBoards() {
         if (busy) return
         val request = homeRequests.begin()
+        searchMotion?.show(true)
         toast("5ch公式メニューを更新中…")
         pendingHomeWork = worker.submit {
             val latest = fetchOfficialMenu()

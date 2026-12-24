@@ -60,4 +60,15 @@ class EdgeAnalysisPresentationTest {
         assertTrue(EdgeAnalysisPresentation.compactPickup("投稿ピックアップ", "今回は選出なし"))
         assertFalse(EdgeAnalysisPresentation.compactPickup("投稿ピックアップ", "今回は選出なし 追加情報"))
     }
+
+    @Test fun meaningSurvivesReorderingAndNewLabels() {
+        assertEquals(listOf(2, 3, 0, 1), DistributionPalette.slots(listOf("否定的", "追加", "好意的", "中立的")))
+        assertEquals(listOf(0, 1, 2, 3), DistributionPalette.slots(listOf("有益", "雑談", "攻撃", "中身なし")))
+    }
+
+    @Test fun separatorsKeepTinySlicesAndSingleCategoryIntact() {
+        assertEquals(0f, DistributionPalette.gap(360f))
+        assertEquals(0f, DistributionPalette.gap(0f))
+        assertTrue(DistributionPalette.gap(3.6f) in 0.1f..1.3f)
+    }
 }

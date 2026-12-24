@@ -61,3 +61,21 @@ internal object EdgeAnalysisPresentation {
         return result
     }
 }
+
+internal object DistributionPalette {
+    fun slots(labels: List<String>): List<Int> {
+        val known = labels.map {
+            when (it) {
+                "有益", "好意的" -> 0
+                "雑談", "中立的" -> 1
+                "攻撃", "否定的" -> 2
+                "中身なし" -> 3
+                else -> -1
+            }
+        }
+        val available = (0..5).filterNot { it in known }.iterator()
+        return known.mapIndexed { i, k -> if (k >= 0) k else if (available.hasNext()) available.next() else i % 6 }
+    }
+
+    fun gap(sweep: Float) = if (sweep >= 359.99f) 0f else minOf(3.6f, sweep / 3f)
+}
