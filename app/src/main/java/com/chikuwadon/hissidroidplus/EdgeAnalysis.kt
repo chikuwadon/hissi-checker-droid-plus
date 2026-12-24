@@ -50,12 +50,13 @@ class EdgeAnalysis private constructor(
             val box = doc.selectFirst("#toggle-w-tawindow .box.d-box")
                 ?: doc.selectFirst("#toggle-w-tawindow .d-box")
                 ?: doc.selectFirst("#wt .d-box")
+                ?: doc.selectFirst("#toggle-w-tawindow")
             if (box != null) {
                 var title = ""
                 val body = StringBuilder()
                 val notes = StringBuilder()
                 val explanations = LinkedHashMap<String, String>()
-                for (child in box.children()) {
+                for (child in analysisChildren(box)) {
                     val heading = child.hasClass("title") ||
                         child.tagName().matches(Regex("h2|h3|h4"))
                     if (heading) {
@@ -66,11 +67,18 @@ class EdgeAnalysis private constructor(
                         explanations.clear()
                     } else if (title.isNotEmpty() && child.tagName() != "br") {
                         val safe = child.clone()
-                        for (reason in safe.select("details.rating-reason")) {
+                        for (reason in safe.select("details")) {
                             parseExplanations(reason, explanations, notes)
                             reason.remove()
                         }
-                        safe.select("script,style").remove()
+                        safe.select("script,style,template,noscript").remove()
+                        for (label in safe.select(".un-label")) {
+                            label.before("<br>")
+                            label.after("<br>")
+                        }
+                        for (metric in safe.select("span,li")) {
+                            if (metric.selectFirst("b,strong") != null && metric.text().contains(Regex("[:：]"))) metric.after("<br>")
+                        }
                         val value = safe.wholeText().replace('\u00a0', ' ').trim()
                         if (value.isNotEmpty()) {
                             if (body.isNotEmpty()) body.append('\n')
@@ -88,26 +96,42 @@ class EdgeAnalysis private constructor(
             explanations: MutableMap<String, String>,
             extras: StringBuilder
         ) {
-            val content = note.selectFirst(".details-c")
-            if (content == null) {
-                addExtra(extras, note.text().trim())
-                return
+            val content = note.selectFirst(".details-c") ?: note.clone().apply { select("summary").remove() }
+            val copy = content.clone()
+            copy.select("script,style,summary,template").remove()
+            for (label in copy.select(".bx-label")) {
+                label.before("<br>")
+                label.after("<br>")
             }
             var label = ""
-            var matched = 0
-            for (part in content.children()) {
-                if (part.hasClass("bx-label")) {
-                    label = part.text().trim()
-                } else if (label.isNotEmpty() && part.normalName() != "br") {
-                    val description = part.text().trim()
-                    if (description.isNotEmpty()) {
-                        explanations[label] = description
-                        label = ""
-                        matched++
-                    }
+            val description = StringBuilder()
+            val labels = copy.select(".bx-label").map { it.text().trim() }.toSet()
+            fun flush() {
+                val value = description.toString().trim()
+                if (label.isNotEmpty() && value.isNotEmpty()) explanations[label] = value
+                else addExtra(extras, value)
+                description.setLength(0)
+            }
+            for (line in copy.wholeText().lines().map { it.trim() }.filter { it.isNotEmpty() }) {
+                if (line in labels) {
+                    flush()
+                    label = line
+                } else {
+                    if (description.isNotEmpty()) description.append('\n')
+                    description.append(line)
                 }
             }
-            if (matched == 0) addExtra(extras, content.text().trim())
+            flush()
+        }
+
+        private fun analysisChildren(box: Element): List<Element> {
+            val result = ArrayList<Element>()
+            for (child in box.children()) {
+                if (!child.hasClass("title") && child.selectFirst(".title,h2,h3,h4") != null)
+                    result.addAll(analysisChildren(child))
+                else result.add(child)
+            }
+            return result
         }
 
         private fun addExtra(extras: StringBuilder, value: String) {
