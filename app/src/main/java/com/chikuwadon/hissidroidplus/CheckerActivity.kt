@@ -11,11 +11,20 @@ import androidx.core.view.WindowInsetsCompat
 
 /** Shared AndroidX foundation. Existing native Views and task routing are retained. */
 abstract class CheckerActivity : FragmentActivity() {
+    internal val expressiveContext by lazy(LazyThreadSafetyMode.NONE) { Expressive.wrap(this) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         if (AppSettings.isAmoled(this)) {
             theme.applyStyle(R.style.HissiAmoledOverlay, true)
         }
         super.onCreate(savedInstanceState)
+    }
+
+    override fun onPostCreate(savedInstanceState: Bundle?) {
+        super.onPostCreate(savedInstanceState)
+        if (savedInstanceState == null && !isFinishing) {
+            findViewById<android.view.ViewGroup>(android.R.id.content)?.getChildAt(0)?.let { Expressive.enter(it) }
+        }
     }
 
     protected fun registerBackAction(action: () -> Unit) {

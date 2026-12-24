@@ -35,7 +35,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gradle --no-daemon buildEnvironment > "$RUNNER_TEMP/gradle-build-environment.txt"
+          bash tools/gradle-retry.sh --no-daemon buildEnvironment | tee "$RUNNER_TEMP/gradle-build-environment.txt"
           python3 tools/verify_gradle_buildscript_dependencies.py "$RUNNER_TEMP/gradle-build-environment.txt"
       - name: Unit tests, lint and debug build
         run: bash tools/gradle-retry.sh --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
@@ -71,10 +71,10 @@ jobs:
           if len(suites) < 84 or tests - skipped < 397 or skipped or failures:
               raise SystemExit("Existing regression test coverage was not preserved")
           PY
-      # Sign only the maintainer's own non-draft PR for the requested QA build.
+      # Sign the maintainer's own PR and the authorized v1.4.0 main transition.
       # The QA APK is non-debuggable and uses the release certificate for in-place upgrades.
       - name: Build signed QA APK
-        if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon' }}
+        if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && github.event.before == 'bc1f814dc2ce3535d7831032b43579d3516792df') }}
         env:
           HISSI_KEYSTORE_B64: ${{ secrets.HISSI_KEYSTORE_B64 }}
           HISSI_KEYSTORE_PASSWORD: ${{ secrets.HISSI_KEYSTORE_PASSWORD }}
@@ -93,30 +93,30 @@ jobs:
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose \
             app/build/outputs/apk/release/app-release.apk
       - name: Give signed QA APK the versioned filename
-        if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon' }}
+        if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && github.event.before == 'bc1f814dc2ce3535d7831032b43579d3516792df') }}
         shell: bash
         run: |
           set -euo pipefail
           mv app/build/outputs/apk/release/app-release.apk \
-            app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.3.2.apk
+            app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.4.0.apk
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose \
-            app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.3.2.apk
+            app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.4.0.apk
       - name: Verify APK version and signing continuity
-        if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon' }}
+        if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && github.event.before == 'bc1f814dc2ce3535d7831032b43579d3516792df') }}
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          APK=app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.3.2.apk
+          APK=app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.4.0.apk
           TOOLS="$ANDROID_HOME/build-tools/37.0.0"
           BADGING="$("$TOOLS/aapt" dump badging "$APK")"
-          grep -F "package: name='com.chikuwadon.hissidroidplus' versionCode='148' versionName='1.3.2'" <<< "$BADGING"
+          grep -F "package: name='com.chikuwadon.hissidroidplus' versionCode='150' versionName='1.4.0'" <<< "$BADGING"
           if grep -q '^application-debuggable' <<< "$BADGING"; then
             echo "Release APK must not be debuggable."
             exit 1
           fi
-          gh release download v1.3.0 --repo "$GITHUB_REPOSITORY" --pattern 'HissiCheckerDroidPlus-v1.3.0.apk' --dir "$RUNNER_TEMP/prior-release"
+          gh release download v1.3.2 --repo "$GITHUB_REPOSITORY" --pattern 'HissiCheckerDroidPlus-v1.3.2.apk' --dir "$RUNNER_TEMP/prior-release"
           signer() {
             # The official output is "Signer #1 certificate SHA-256 digest: ...".
             # Require one actual certificate digest and reject missing/multiple signers.
@@ -131,7 +131,7 @@ jobs:
             printf '%s\n' "${digests[0]}"
           }
           current_signer="$(signer "$APK")"
-          prior_signer="$(signer "$RUNNER_TEMP/prior-release/HissiCheckerDroidPlus-v1.3.0.apk")"
+          prior_signer="$(signer "$RUNNER_TEMP/prior-release/HissiCheckerDroidPlus-v1.3.2.apk")"
           test -n "$current_signer"
           test "$current_signer" = "$prior_signer"
           sha256sum "$APK"
@@ -150,10 +150,72 @@ jobs:
               print("APK entries", len(names), "DEX", [n for n in names if n.endswith('.dex')], "native", [n for n in names if n.endswith('.so')])
           PYAPK
       - name: Upload signed QA APK
-        if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon' }}
+        if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && github.event.before == 'bc1f814dc2ce3535d7831032b43579d3516792df') }}
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: hissi-checker-droid-plus-v1.3.2-signed
-          path: app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.3.2.apk
+          name: hissi-checker-droid-plus-v1.4.0-signed
+          path: app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.4.0.apk
           if-no-files-found: error
           retention-days: 7
+      - name: Archive R8 mapping for release diagnostics
+        if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && github.event.before == 'bc1f814dc2ce3535d7831032b43579d3516792df') }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: hissi-checker-droid-plus-v1.4.0-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 90
+
+  publish-v1-4-0:
+    name: Publish authorized v1.4.0 release
+    needs: verify
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && github.event.before == 'bc1f814dc2ce3535d7831032b43579d3516792df' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Wait for all release-commit quality checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in {1..40}; do
+            runs="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs" -f head_sha="$GITHUB_SHA" -f event=push --paginate --jq '.workflow_runs[] | {name,status,conclusion}' | jq -s '.')"
+            if jq -e '["Verify Actions Lockfile","Audited Gradle dependency submission","CodeQL (Java/Kotlin, Python, Actions)"] | all(. as $name | $runs | any(.name == $name and .status == "completed" and .conclusion == "success"))' --argjson runs "$runs" >/dev/null <<< '{}'; then
+              exit 0
+            fi
+            sleep 25
+          done
+          echo "Required checks did not all succeed."
+          exit 1
+      - name: Publish and verify the exact signed build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" = "$GITHUB_SHA"
+          if gh release view v1.4.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite."
+            exit 1
+          fi
+          test -z "$(git ls-remote origin refs/tags/v1.4.0)"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name hissi-checker-droid-plus-v1.4.0-signed --dir "$RUNNER_TEMP/publish"
+          cd "$RUNNER_TEMP/publish"
+          APK=HissiCheckerDroidPlus-v1.4.0.apk
+          sha256sum "$APK" > SHA256SUMS.txt
+          gh release create v1.4.0 "$APK" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title v1.4.0 --notes-file "$GITHUB_WORKSPACE/docs/releases/v1.4.0.md" --draft
+          gh release download v1.4.0 --repo "$GITHUB_REPOSITORY" --pattern "$APK" --dir "$RUNNER_TEMP/draft-check"
+          cmp "$APK" "$RUNNER_TEMP/draft-check/$APK"
+          gh release edit v1.4.0 --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh release download v1.4.0 --repo "$GITHUB_REPOSITORY" --pattern "$APK" --pattern SHA256SUMS.txt --dir "$RUNNER_TEMP/public-check"
+          cmp SHA256SUMS.txt "$RUNNER_TEMP/public-check/SHA256SUMS.txt"
+          cd "$RUNNER_TEMP/public-check"
+          sha256sum -c SHA256SUMS.txt
+          cat SHA256SUMS.txt

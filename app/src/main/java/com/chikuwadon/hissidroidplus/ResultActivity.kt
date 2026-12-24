@@ -96,8 +96,17 @@ class ResultActivity : CheckerActivity() {
     private lateinit var status: TextView
     private lateinit var list: ListView
     private val adapter = RowAdapter()
+    private var workMotion: WorkIndicator? = null
     private var loading = true
+        set(value) {
+            field = value
+            workMotion?.show(value || paging)
+        }
     private var paging = false
+        set(value) {
+            field = value
+            workMotion?.show(loading || value)
+        }
     private var noMorePages = false
     private var nextPage = 1
     private var fallbackAttempted = false
@@ -150,6 +159,11 @@ class ResultActivity : CheckerActivity() {
         applySystemInsets()
         findViewById<View>(R.id.edge_analysis_link).setOnClickListener { openEdgeAnalysis() }
         status = findViewById(R.id.status)
+        workMotion = WorkIndicator(this).also {
+            findViewById<android.widget.LinearLayout>(R.id.result_root).addView(it, 1,
+                android.widget.LinearLayout.LayoutParams(-1, -2))
+            it.show(loading)
+        }
         list = findViewById(R.id.items)
         swipeContainer = findViewById(R.id.swipe_container)
         list.adapter = adapter
@@ -546,6 +560,7 @@ class ResultActivity : CheckerActivity() {
         val tabs = intArrayOf(R.id.tab_posts, R.id.tab_threads, R.id.tab_names)
         tabs.forEachIndexed { position, res ->
             val button = findViewById<TextView>(res)
+            if (position == tab && !button.isSelected) Expressive.selected(button)
             button.isSelected = position == tab
             button.setTextColor(getColor(
                 if (position == tab) R.color.accent else R.color.text_secondary

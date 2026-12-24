@@ -35,6 +35,7 @@ object TouchFeedback {
     @JvmStatic
     fun foreground(view: View, cornerDp: Int = 8) {
         view.foreground = ripple(view.context, cornerDp)
+        if (view is android.widget.TextView && !view.isTextSelectable) Expressive.press(view)
     }
 
     /**

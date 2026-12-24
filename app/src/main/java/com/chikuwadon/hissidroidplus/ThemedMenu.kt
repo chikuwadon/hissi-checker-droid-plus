@@ -150,7 +150,7 @@ object ThemedMenu {
                 }
                 row.addView(title, LinearLayout.LayoutParams(-2, -2))
                 row.addView(View(a), LinearLayout.LayoutParams(dp(a, 4), 1))
-                val checkbox = CheckBox(a).apply {
+                val checkbox = Expressive.check(a).apply {
                     isChecked = checked
                     buttonTintList = ColorStateList.valueOf(a.getColor(R.color.accent))
                     minimumWidth = 0
@@ -203,6 +203,7 @@ object ThemedMenu {
                 setLayout(panelWidth(a, 420), WindowManager.LayoutParams.WRAP_CONTENT)
             }
             show()
+            Expressive.enter(panel)
         }
 
     internal fun formPanel(a: Activity): LinearLayout = column(a, 12).apply {
@@ -331,7 +332,7 @@ object ThemedMenu {
         panel.addView(title(a, heading))
         val holder = arrayOfNulls<AlertDialog>(1)
         var actionPending = false
-        val always = CheckBox(a).apply {
+        val always = Expressive.check(a).apply {
             text = "次回から確認しない"
             textSize = 14f
             setTextColor(a.getColor(R.color.text_primary))

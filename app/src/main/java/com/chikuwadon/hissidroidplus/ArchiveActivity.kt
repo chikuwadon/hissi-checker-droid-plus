@@ -79,7 +79,12 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
     private val worker = Executors.newSingleThreadExecutor()
     private var disposed = false
     private var generation = 0
+    private var workMotion: WorkIndicator? = null
     private var loading = false
+        set(value) {
+            field = value
+            workMotion?.show(value)
+        }
     private lateinit var provider: TextView
     private lateinit var keyword: EditText
     private lateinit var boardButton: TextView
@@ -279,6 +284,7 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
             setPadding(dp(12), dp(6), dp(12), dp(6))
         }
         root.addView(message, LinearLayout.LayoutParams(-1, -2))
+        workMotion = WorkIndicator(host).also { root.addView(it, LinearLayout.LayoutParams(-1, -2)) }
         list = ListView(host).apply {
             divider = ThemeColors.color(host, R.color.divider).toDrawable()
             dividerHeight = dp(1)

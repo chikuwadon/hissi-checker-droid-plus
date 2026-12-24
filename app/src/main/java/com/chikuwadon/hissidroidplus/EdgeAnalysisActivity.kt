@@ -1,12 +1,16 @@
 package com.chikuwadon.hissidroidplus
 
 import android.annotation.SuppressLint
-import android.app.Activity
+import android.animation.ValueAnimator
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.view.animation.LinearInterpolator
+import android.widget.FrameLayout
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -25,7 +29,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
-import java.util.regex.Pattern
 import kotlin.math.min
 import kotlin.math.roundToInt
 import org.json.JSONArray
@@ -41,6 +44,13 @@ class EdgeAnalysisActivity : CheckerActivity() {
     private var url = ""
     private lateinit var entries: LinearLayout
     private lateinit var notice: TextView
+    private lateinit var noticeRow: LinearLayout
+    private lateinit var loadingIndicator: WorkIndicator
+    private lateinit var resultPage: ScrollView
+    private lateinit var busyPage: ScrollView
+    private var resultAnimator: ValueAnimator? = null
+    private val frames = mutableListOf<(Float) -> Unit>()
+    private var resumed = false
     private lateinit var runButton: TextView
     private var loaded = false
     private var started = false
@@ -114,8 +124,13 @@ class EdgeAnalysisActivity : CheckerActivity() {
 
         notice = makeText("サイトの分析情報を確認しています…", 13,
             getColor(R.color.text_secondary))
-        notice.setPadding(dp(16), dp(10), dp(16), dp(10))
-        root.addView(notice, LinearLayout.LayoutParams(-1, -2))
+        noticeRow = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+        }
+        notice.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        noticeRow.addView(notice, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(noticeRow, LinearLayout.LayoutParams(-1, -2))
 
         runButton = makeText("分析を開始", 14, getColor(R.color.accent)).apply {
             gravity = Gravity.CENTER
@@ -138,13 +153,22 @@ class EdgeAnalysisActivity : CheckerActivity() {
             if (refreshNeeded) refreshSiteAnalysis() else startSiteAnalysis()
         }
 
+        Expressive.press(runButton)
+        loadingIndicator = WorkIndicator(this, large = true)
+        busyPage = ScrollView(this).apply {
+            isFillViewport = true
+            visibility = View.GONE
+            addView(loadingIndicator, -1, -2)
+        }
+        root.addView(busyPage, LinearLayout.LayoutParams(-1, 0, 1f))
         val scroll = ScrollView(this).apply { isFillViewport = false }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         entries = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), 0, dp(16), dp(20))
+            setPadding(dp(12), 0, dp(12), dp(16))
         }
         scroll.addView(entries)
+        resultPage = scroll
 
         // Keep a same-origin WebView alive for the site's own JS/session,
         // but render sanitized plain-text results in native widgets.
@@ -177,7 +201,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
             ) {
                 if (web === view && !isFinishing && !isDestroyed && request.isForMainFrame) {
                     lastHttpError = response.statusCode
-                    showNotice("サイトのHTTP応答: " + lastHttpError +
+                    showSiteError("サイトのHTTP応答: " + lastHttpError +
                         "。アクセス制限がある場合はブラウザで操作してください。")
                 }
             }
@@ -186,7 +210,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
                 view: WebView, request: WebResourceRequest, error: WebResourceError
             ) {
                 if (web === view && !isFinishing && !isDestroyed && request.isForMainFrame) {
-                    showNotice("サイトに接続できません。外部ブラウザで確認してください。")
+                    showSiteError("サイトに接続できません。外部ブラウザで確認してください。")
                 }
             }
 
@@ -203,9 +227,19 @@ class EdgeAnalysisActivity : CheckerActivity() {
     }
 
     /** Status is visible only while checking, waiting or reporting errors. */
-    private fun showNotice(value: String) {
-        notice.visibility = View.VISIBLE
+    private fun showNotice(value: String, busy: Boolean = false) {
+        noticeRow.visibility = if (busy) View.GONE else View.VISIBLE
         notice.text = value
+        busyPage.visibility = if (busy) View.VISIBLE else View.GONE
+        resultPage.visibility = if (busy) View.GONE else View.VISIBLE
+        loadingIndicator.show(busy, if (refreshInProgress) "分析結果を更新中…" else "書き込みを分析中…")
+    }
+
+    private fun hideNotice() {
+        loadingIndicator.show(false)
+        busyPage.visibility = View.GONE
+        resultPage.visibility = View.VISIBLE
+        noticeRow.visibility = View.GONE
     }
 
     private fun inspectPage() {
@@ -246,9 +280,9 @@ class EdgeAnalysisActivity : CheckerActivity() {
                                 runButton.visibility = View.GONE
                                 // Hide the redundant success notice so the cards
                                 // begin immediately below the toolbar.
-                                notice.visibility = View.GONE
+                                hideNotice()
                                 entries.removeAllViews()
-                                analysis.sections.forEach(::renderSection)
+                                renderResults(analysis.sections)
                             } else if (!started && !refreshInProgress) {
                                 entries.removeAllViews()
                                 if (refreshNeeded) {
@@ -290,112 +324,353 @@ class EdgeAnalysisActivity : CheckerActivity() {
         }
     }
 
-    /** Group known metric patterns into rows while preserving unknown sections. */
-    private fun renderSection(section: EdgeAnalysis.Section) {
+    private fun renderResults(sections: List<EdgeAnalysis.Section>) {
+        resultAnimator?.end()
+        frames.clear()
+        sections.flatMap { it.rankings }.forEach(::renderRanking)
+        var trend: LinearLayout? = null
+        for (section in sections) {
+            val join = trend?.takeIf { section.title.contains("反応") }
+            trend = renderSection(section, join)
+        }
+        if (resumed && ValueAnimator.areAnimatorsEnabled()) {
+            for (i in 0 until min(6, entries.childCount)) Expressive.enter(entries.getChildAt(i), 32L * i)
+            ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 850L
+                interpolator = android.view.animation.DecelerateInterpolator()
+                addUpdateListener { animator ->
+                    val progress = animator.animatedFraction
+                    frames.forEach { it(progress) }
+                }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        frames.clear()
+                        resultAnimator = null
+                    }
+                })
+                resultAnimator = this
+                start()
+            }
+        } else {
+            frames.clear()
+        }
+    }
+
+    private fun counted(view: TextView, value: String): TextView {
+        val target = value.removeSuffix("%").replace(",", "").toIntOrNull() ?: return view
+        val suffix = if (value.endsWith("%")) "%" else ""
+        view.contentDescription = value
+        view.minWidth = kotlin.math.ceil(view.paint.measureText(value)).toInt()
+        view.gravity = Gravity.CENTER
+        var previous = -1
+        frames.add { progress ->
+            val current = (target * progress).roundToInt()
+            if (current != previous || progress == 1f) {
+                view.text = if (progress == 1f) value else current.toString() + suffix
+                previous = current
+            }
+        }
+        return view
+    }
+
+    private fun renderRanking(rank: EdgeAnalysis.Ranking) {
+        val panel = newPanel()
+        panel.addView(heading(rank.label))
+        val line = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        panel.addView(line)
+        val score = counted(numberText(rank.position, 26), rank.position)
+        val total = makeText(" / " + rank.total, 15, getColor(R.color.text_secondary))
+        val detail = numberText(rank.detail, 15)
+        val needed = listOf(score, total, detail).sumOf { it.paint.measureText(it.text.toString()).toDouble() }
+        val fits = needed + dp(64) <= dp(resources.configuration.screenWidthDp)
+        line.addView(score, LinearLayout.LayoutParams(-2, -2))
+        line.addView(total, LinearLayout.LayoutParams(0, -2, 1f))
+        if (rank.detail.isNotBlank()) {
+            if (fits) line.addView(detail, LinearLayout.LayoutParams(-2, -2))
+            else panel.addView(detail)
+        }
+        EdgeAnalysisPresentation.topPercent(rank.detail)?.let { percent ->
+            val track = LinearLayout(this).apply {
+                background = roundedColor(ThemeColors.color(context, R.color.panel_pressed), 3)
+                weightSum = 100f
+            }
+            panel.addView(track, LinearLayout.LayoutParams(-1, dp(6)).apply { topMargin = dp(6) })
+            if (percent > 0f) track.addView(View(this).apply {
+                background = roundedColor(getColor(R.color.accent), 3)
+                pivotX = 0f
+                frames.add { fraction -> scaleX = fraction }
+            }, LinearLayout.LayoutParams(0, -1, percent))
+        }
+    }
+
+    private fun newPanel(): LinearLayout {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(13), dp(11), dp(13), dp(13))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             background = GradientDrawable().apply {
                 setColor(ThemeColors.color(this@EdgeAnalysisActivity, R.color.panel))
                 cornerRadius = dp(20).toFloat()
                 setStroke(dp(1), ThemeColors.color(this@EdgeAnalysisActivity, R.color.divider))
             }
         }
-        val params = LinearLayout.LayoutParams(-1, -2).apply {
-            setMargins(0, 0, 0, dp(10))
-        }
-        entries.addView(panel, params)
-        val heading = makeText(section.title, 15, getColor(R.color.accent))
-        heading.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-        androidx.core.view.ViewCompat.setAccessibilityHeading(heading, true)
-        heading.setPadding(0, 0, 0, dp(10))
-        panel.addView(heading)
-        val body = section.body.trim()
-        val isPercent = section.title.contains("分類") ||
-            body.matches(Regex("(?s).*[:：]\\s*\\d{1,3}%.*"))
-        val pattern = if (isPercent)
-            Pattern.compile("([^/:：\\n]{1,30})\\s*[:：]\\s*(\\d{1,3})%")
-        else
-            Pattern.compile("([^/:：\\n]{1,30})\\s*[:：]\\s*([SABCDEF][+-]?)(?=\\s|/|$)")
-        val matcher = pattern.matcher(body)
-        var rendered = 0
-        while (matcher.find() && rendered < 30) {
-            val name = (matcher.group(1) ?: "").trim()
-                .replaceFirst(Regex("^[/\\s]+"), "").trim()
-            val value = matcher.group(2) ?: ""
-            if (name.isEmpty()) continue
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(0, 0, 0, dp(11))
+        entries.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        return panel
+    }
+
+    private fun heading(title: String) = makeText(title, 16, getColor(R.color.accent)).apply {
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
+        setPadding(0, 0, 0, dp(6))
+    }
+
+    private fun renderSection(section: EdgeAnalysis.Section, join: LinearLayout?): LinearLayout? {
+        val items = EdgeAnalysisPresentation.items(section.body)
+        val plain = section.explanations.isEmpty() && section.topics.isEmpty() && section.notes.isBlank()
+        if (plain && items.isEmpty() && section.rankings.any { it.label == section.title }) return null
+        var panel = join ?: newPanel()
+        if (join != null) addDivider(panel)
+        val title = heading(section.title)
+        if (plain && EdgeAnalysisPresentation.compactPickup(section.title, section.body)) {
+            val empty = makeText(section.body.trim(), 13, getColor(R.color.text_secondary))
+            val needed = title.paint.measureText(section.title) + empty.paint.measureText(section.body.trim())
+            if (needed + dp(60) <= dp(resources.configuration.screenWidthDp)) {
+                val line = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+                title.setPadding(0, 0, 0, 0)
+                line.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+                line.addView(empty, LinearLayout.LayoutParams(-2, -2))
+                panel.addView(line)
+                return null
             }
-            panel.addView(row)
-            val line = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-            row.addView(line)
-            val label = makeText(name, 13, getColor(R.color.text_primary))
-            line.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
-            line.addView(makeText(value + if (isPercent) "%" else "",
-                13, getColor(R.color.accent)).apply {
-                fontFeatureSettings = "tnum"
+        }
+        panel.addView(title)
+        val split = EdgeAnalysisPresentation.splitTrend(section.title, items)
+        val shownExplanations = mutableSetOf<String>()
+        var first = true
+        fun separate() {
+            if (!first) addDivider(panel)
+            first = false
+        }
+        fun explanation(parent: LinearLayout, name: String) {
+            section.explanations[name]?.takeIf { it.isNotEmpty() }?.let {
+                shownExplanations.add(name)
+                addNarrative(parent, it, 12, getColor(R.color.text_secondary))
+            }
+        }
+        for (item in items) {
+            if (split && item === items.last()) {
+                panel = newPanel()
+                panel.addView(heading("投稿傾向"))
+                first = true
+            }
+            separate()
+            when (item) {
+                is EdgeAnalysisPresentation.Narrative ->
+                    addNarrative(panel, item.text, 13, getColor(R.color.text_primary))
+                is EdgeAnalysisPresentation.Metric -> {
+                    val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+                    panel.addView(row)
+                    val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                    row.addView(column, LinearLayout.LayoutParams(0, -2, 1f))
+                    column.addView(makeText(item.label, 13, getColor(R.color.text_primary)))
+                    explanation(column, item.label)
+                    row.addView(numberText(item.value, if (item.percent == null) 22 else 16).apply {
+                        if (item.percent == null) {
+                            gravity = Gravity.CENTER
+                            frames.add { fraction ->
+                                val size = 1f + .10f * kotlin.math.sin(fraction * Math.PI).toFloat()
+                                scaleX = size
+                                scaleY = size
+                            }
+                            minWidth = dp(38)
+                            minHeight = dp(38)
+                            setPadding(dp(5), 0, dp(5), 0)
+                            background = roundedColor(ThemeColors.color(context, R.color.button_surface), 12)
+                        }
+                    }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
+                    item.percent?.takeIf { it in 0..100 }?.let { percent ->
+                        val track = LinearLayout(this).apply {
+                            background = roundedColor(ThemeColors.color(this@EdgeAnalysisActivity, R.color.panel_pressed), 3)
+                            weightSum = 100f
+                        }
+                        panel.addView(track, LinearLayout.LayoutParams(-1, dp(5)).apply { topMargin = dp(4) })
+                        if (percent > 0) track.addView(View(this).apply {
+                            background = roundedColor(getColor(R.color.accent), 3)
+                        }, LinearLayout.LayoutParams(0, -1, percent.toFloat()))
+                    }
+                }
+                is EdgeAnalysisPresentation.Distribution -> {
+                    addDistribution(panel, item.metrics, section.title.contains("反応")) { parent, name ->
+                        explanation(parent, name)
+                    }
+                }
+            }
+        }
+        for (topic in section.topics) {
+            separate()
+            panel.addView(makeText(topic.label, 14, getColor(R.color.accent)).apply {
                 typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             })
-            if (isPercent) {
-                val count = min(100, value.toInt())
-                val track = LinearLayout(this).apply {
-                    background = GradientDrawable().apply {
-                        setColor(ThemeColors.color(this@EdgeAnalysisActivity, R.color.panel_pressed))
-                        cornerRadius = dp(3).toFloat()
-                    }
-                    weightSum = 100f
-                }
-                val barParams = LinearLayout.LayoutParams(-1, dp(6)).apply {
-                    setMargins(0, dp(5), 0, 0)
-                }
-                row.addView(track, barParams)
-                val bar = View(this).apply {
-                    background = GradientDrawable().apply {
-                        setColor(getColor(R.color.accent))
-                        cornerRadius = dp(3).toFloat()
-                    }
-                }
-                track.addView(bar, LinearLayout.LayoutParams(0, -1, count.toFloat()))
-                if (count < 100) {
-                    track.addView(View(this),
-                        LinearLayout.LayoutParams(0, -1, (100 - count).toFloat()))
-                }
-            }
-            // Explanations stay directly under their corresponding metrics.
-            val explanation = section.explanations[name]
-            if (!explanation.isNullOrEmpty()) {
-                val margin = LinearLayout.LayoutParams(-1, -2).apply {
-                    setMargins(0, dp(5), 0, 0)
-                }
-                val description = makeText(explanation, 12,
-                    getColor(R.color.text_secondary)).apply {
-                    setTextIsSelectable(true)
-                    setLineSpacing(dp(2).toFloat(), 1f)
-                    gravity = Gravity.START
-                }
-                row.addView(description, margin)
-            }
-            rendered++
+            addNarrative(panel, topic.description, 13, getColor(R.color.text_primary))
         }
-        if (rendered == 0) {
-            addNarrative(panel, body, 13, getColor(R.color.text_primary))
-        } else {
-            val remainder = EdgeAnalysis.narrativeRemainder(body, pattern)
-            if (remainder.isNotEmpty() && remainder != "/") {
-                addNarrative(panel, remainder, 12, getColor(R.color.text_secondary))
+        for ((name, explanation) in section.explanations) {
+            if (name !in shownExplanations) {
+                separate()
+                addNarrative(panel, name, 13, getColor(R.color.accent))
+                addNarrative(panel, explanation, 12, getColor(R.color.text_secondary))
             }
         }
-        if (section.notes.trim().isNotEmpty()) {
-            val divider = View(this).apply {
-                setBackgroundColor(ThemeColors.color(this@EdgeAnalysisActivity, R.color.divider))
-            }
-            val dividerParams = LinearLayout.LayoutParams(-1, dp(1)).apply {
-                setMargins(0, dp(5), 0, dp(9))
-            }
-            panel.addView(divider, dividerParams)
+        if (section.notes.isNotBlank()) {
+            separate()
             addNarrative(panel, section.notes, 12, getColor(R.color.text_secondary))
+        }
+        return panel.takeIf { split || section.title == "投稿傾向" }
+    }
+
+    private fun roundedColor(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
+    }
+
+    private fun numberText(value: String, size: Int) =
+        makeText(value, size, getColor(R.color.accent)).apply {
+            fontFeatureSettings = "tnum"
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        }
+
+    private fun addDivider(parent: LinearLayout) {
+        parent.addView(View(this).apply {
+            setBackgroundColor(ThemeColors.color(this@EdgeAnalysisActivity, R.color.divider))
+        }, LinearLayout.LayoutParams(-1, dp(1)).apply {
+            topMargin = dp(5)
+            bottomMargin = dp(5)
+        })
+    }
+
+    private fun addDistribution(
+        parent: LinearLayout,
+        values: List<EdgeAnalysisPresentation.Metric>,
+        segmented: Boolean,
+        explanation: (LinearLayout, String) -> Unit
+    ) {
+        val dark = androidx.core.graphics.ColorUtils.calculateLuminance(ThemeColors.color(this, R.color.panel)) < .5
+        val palette = if (dark) intArrayOf(0xff28dfc4.toInt(), 0xff76baff.toInt(), 0xffffa16b.toInt(),
+            0xffb4bec8.toInt(), 0xffffda68.toInt(), 0xffa2dc68.toInt())
+        else intArrayOf(0xff006d5c.toInt(), 0xff145bb0.toInt(), 0xffac4000.toInt(),
+            0xff525e6c.toInt(), 0xff785900.toInt(), 0xff426719.toInt())
+        val colors = DistributionPalette.slots(values.map { it.label }).map { palette[it] }
+        fun amount(index: Int, size: Int): TextView {
+            val value = values[index].value
+            return counted(numberText(value, size), value).apply { setTextColor(colors[index]) }
+        }
+        val chart = object : View(this) {
+            private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            private val bounds = RectF()
+            var fraction = 1f
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                if (segmented) {
+                    var left = 0f
+                    paint.style = Paint.Style.FILL
+                    values.forEachIndexed { index, item ->
+                        val right = left + width * fraction * (item.percent ?: 0) / 100f
+                        paint.color = colors[index]
+                        if (right > left) {
+                            val gap = if (right >= width - .01f) 0f else min(dp(3).toFloat(), (right - left) / 3f)
+                            canvas.drawRoundRect(left, 0f, right - gap, height.toFloat(),
+                                dp(4).toFloat(), dp(4).toFloat(), paint)
+                        }
+                        left = right
+                    }
+                } else {
+                    val stroke = dp(14).toFloat()
+                    val radius = (min(width, height) - stroke) / 2f
+                    if (radius <= 0f) return
+                    val cx = width / 2f
+                    val cy = height / 2f
+                    bounds.set(cx-radius, cy-radius, cx+radius, cy+radius)
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = stroke
+                    var angle = -90f
+                    values.forEachIndexed { index, item ->
+                        val sweep = (item.percent ?: 0) * 3.6f
+                        paint.color = colors[index]
+                        val gap = DistributionPalette.gap(sweep)
+                        val visible = min(sweep - gap, fraction * 360f - (angle + 90f) - gap / 2f)
+                        if (visible > 0f) canvas.drawArc(bounds, angle + gap / 2f, visible, false, paint)
+                        angle += sweep
+                    }
+                }
+            }
+        }
+        // The textual legend carries every value, including zero. No duplicate rows/readout.
+        frames.add { chart.fraction = it; chart.invalidate() }
+        chart.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        val horizontal = !segmented && resources.configuration.screenWidthDp >= 340 &&
+            resources.configuration.fontScale <= 1.25f
+        val group = LinearLayout(this).apply {
+            orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        parent.addView(group, LinearLayout.LayoutParams(-1, -2))
+        if (segmented) {
+            group.addView(chart, LinearLayout.LayoutParams(-1, dp(12)).apply { bottomMargin = dp(5) })
+        } else {
+            val ring = FrameLayout(this)
+            val ringParams = LinearLayout.LayoutParams(dp(104), dp(104)).apply {
+                if (horizontal) marginEnd = dp(12) else gravity = Gravity.CENTER_HORIZONTAL
+            }
+            group.addView(ring, ringParams)
+            ring.addView(chart, FrameLayout.LayoutParams(-1, -1))
+            val leading = values.maxByOrNull { it.percent ?: 0 }
+            if (leading != null && resources.configuration.fontScale <= 1.25f) {
+                val center = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                }
+                val name = makeText(leading.label, 11, getColor(R.color.text_secondary))
+                if (name.paint.measureText(leading.label) <= dp(54)) center.addView(name, -2, -2)
+                center.addView(amount(values.indexOf(leading), 18), -2, -2)
+                ring.addView(center, FrameLayout.LayoutParams(-1, -1))
+            }
+        }
+        if (segmented && values.size == 3 && resources.configuration.fontScale <= 1.3f &&
+            resources.configuration.screenWidthDp >= 320 && values.all { it.label.length <= 5 }) {
+            val columns = LinearLayout(this)
+            group.addView(columns, LinearLayout.LayoutParams(-1, -2))
+            values.forEachIndexed { index, item ->
+                val column = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                }
+                columns.addView(column, LinearLayout.LayoutParams(0, -2, 1f))
+                column.addView(amount(index, 18), -2, -2)
+                val key = makeText(item.label, 12, getColor(R.color.text_primary))
+                val dot = roundedColor(colors[index], 4)
+                dot.setBounds(0, 0, dp(8), dp(8))
+                key.setCompoundDrawablesRelative(dot, null, null, null)
+                key.compoundDrawablePadding = dp(4)
+                column.addView(key, -2, -2)
+                explanation(column, item.label)
+            }
+            return
+        }
+        val legendColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        group.addView(legendColumn, if (horizontal) LinearLayout.LayoutParams(0, -2, 1f)
+            else LinearLayout.LayoutParams(-1, -2))
+        values.forEachIndexed { index, item ->
+            val legend = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(2), 0, dp(2))
+            }
+            legend.addView(View(this).apply {
+                background = roundedColor(colors[index], 5)
+            }, LinearLayout.LayoutParams(dp(9), dp(9)).apply { marginEnd = dp(6) })
+            legend.addView(makeText(item.label, 13, getColor(R.color.text_primary)),
+                LinearLayout.LayoutParams(0, -2, 1f))
+            legend.addView(amount(index, 13).apply { setPadding(dp(6), 0, 0, 0) })
+            legendColumn.addView(legend, LinearLayout.LayoutParams(-1, -2))
+            explanation(legendColumn, item.label)
         }
     }
 
@@ -403,7 +678,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
         if (value.isEmpty()) return
         val body = makeText(value, size, color).apply {
             setTextIsSelectable(true)
-            setLineSpacing(dp(3).toFloat(), 1f)
+            setLineSpacing(dp(1).toFloat(), 1f)
             gravity = Gravity.START
         }
         parent.addView(body)
@@ -418,10 +693,16 @@ class EdgeAnalysisActivity : CheckerActivity() {
         val mark = cycle
         started = true
         refreshNeeded = false
-        runButton.text = "分析を実行中…"
-        runButton.visibility = View.VISIBLE
+        runButton.visibility = View.GONE
         runButton.isEnabled = false
-        showNotice("サイト側の分析を実行しています…")
+        showNotice("サイト側の分析を実行しています…", busy = true)
+        analysisHandler.postDelayed({
+            if (started && mark == cycle && !isFinishing) {
+                started = false
+                refreshNeeded = true
+                showRefreshAvailable("分析結果がまだ反映されていません。更新して再確認できます。")
+            }
+        }, 48000L)
         // The site's analysis action must only be triggered by a user tap.
         val script = "(function(){" +
             "var a=Array.from(document.querySelectorAll('a.button,button')).find(function(e){" +
@@ -432,6 +713,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
             "})()"
         currentWeb.evaluateJavascript(script) { value ->
             if (isFinishing || isDestroyed || web !== currentWeb || mark != cycle) return@evaluateJavascript
+            if (!started) return@evaluateJavascript
             if (ExternalUrlPolicy.isCheckerWebOrigin(currentWeb.url) && value == "\"clicked\"") {
                 // Read the DOM while the site processes its async analysis.
                 for (delay in intArrayOf(1200, 3000, 5500, 9000, 13000,
@@ -443,18 +725,24 @@ class EdgeAnalysisActivity : CheckerActivity() {
                 analysisHandler.postDelayed({
                     if (web != null && started && mark == cycle) loadFreshPage()
                 }, 27000L)
-                analysisHandler.postDelayed({
-                    if (started && mark == cycle && !isFinishing) {
-                        started = false
-                        refreshNeeded = true
-                        showRefreshAvailable("分析結果がまだ反映されていません。更新して再確認できます。")
-                    }
-                }, 48000L)
             } else {
                 started = false
                 refreshNeeded = true
                 showRefreshAvailable("サイト側の分析ボタンを実行できません。ページを更新して確認してください。")
             }
+        }
+    }
+
+    private fun showSiteError(message: String) {
+        if (started || refreshInProgress) {
+            started = false
+            refreshInProgress = false
+            refreshNeeded = true
+            cycle++
+            analysisHandler.removeCallbacksAndMessages(null)
+            showRefreshAvailable(message)
+        } else {
+            showNotice(message)
         }
     }
 
@@ -480,10 +768,9 @@ class EdgeAnalysisActivity : CheckerActivity() {
         refreshInProgress = true
         cycle++
         analysisHandler.removeCallbacksAndMessages(null)
-        runButton.text = "分析結果を更新中…"
-        runButton.visibility = View.VISIBLE
+        runButton.visibility = View.GONE
         runButton.isEnabled = false
-        showNotice("サイトから最新の分析結果を取得しています…")
+        showNotice("サイトから最新の分析結果を取得しています…", busy = true)
         val mark = cycle
         loadFreshPage()
         for (delay in intArrayOf(800, 2400, 4800, 8000, 13000)) {
@@ -501,6 +788,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
         if (!isFinishing && themeAtCreation != AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)) {
             recreate()
             return
@@ -515,7 +803,17 @@ class EdgeAnalysisActivity : CheckerActivity() {
         BrowserLauncher.open(this, url + "#wt")
     }
 
+    override fun onPause() {
+        resumed = false
+        if (::entries.isInitialized) {
+            for (i in 0 until entries.childCount) entries.getChildAt(i).clearAnimation()
+        }
+        resultAnimator?.end()
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        resultAnimator?.end()
         cycle++
         analysisHandler.removeCallbacksAndMessages(null)
         parserWorker.shutdownNow()
