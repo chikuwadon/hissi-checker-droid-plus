@@ -294,10 +294,10 @@ class EdgeAnalysisActivity : CheckerActivity() {
     private fun renderSection(section: EdgeAnalysis.Section) {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(13), dp(11), dp(13), dp(13))
+            setPadding(dp(16), dp(16), dp(16), dp(16))
             background = GradientDrawable().apply {
                 setColor(ThemeColors.color(this@EdgeAnalysisActivity, R.color.panel))
-                cornerRadius = dp(20).toFloat()
+                cornerRadius = dp(28).toFloat()
                 setStroke(dp(1), ThemeColors.color(this@EdgeAnalysisActivity, R.color.divider))
             }
         }
@@ -305,7 +305,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
             setMargins(0, 0, 0, dp(10))
         }
         entries.addView(panel, params)
-        val heading = makeText(section.title, 15, getColor(R.color.accent))
+        val heading = makeText(section.title, 18, getColor(R.color.accent))
         heading.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         androidx.core.view.ViewCompat.setAccessibilityHeading(heading, true)
         heading.setPadding(0, 0, 0, dp(10))
@@ -313,6 +313,17 @@ class EdgeAnalysisActivity : CheckerActivity() {
         val body = section.body.trim()
         val pattern = Pattern.compile("([^/:：\\n]{1,30})\\s*[:：]\\s*(\\d{1,3}%|[SABCDEF][+-]?)(?=\\s|/|$)")
         val matcher = pattern.matcher(body)
+        val percentages = mutableListOf<Pair<String, Int>>()
+        val scan = pattern.matcher(body)
+        while (scan.find()) {
+            val raw = scan.group(2).orEmpty()
+            if (raw.endsWith("%")) raw.removeSuffix("%").toIntOrNull()?.let {
+                percentages.add(scan.group(1).orEmpty().trim() to it)
+            }
+        }
+        val chartable = percentages.size >= 2 && percentages.all { it.second in 0..100 } &&
+            percentages.sumOf { it.second } == 100
+        var chartAdded = false
         val shownExplanations = mutableSetOf<String>()
         var cursor = 0
         while (matcher.find()) {
@@ -324,21 +335,31 @@ class EdgeAnalysisActivity : CheckerActivity() {
             val preceding = body.substring(cursor, matcher.start()).trim().trim('/').trim()
             addNarrative(panel, preceding, 13, getColor(R.color.text_primary))
             cursor = matcher.end()
+            if (isPercent && chartable && !chartAdded) {
+                addDistribution(panel, percentages, section.title.contains("反応"))
+                chartAdded = true
+            }
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(0, 0, 0, dp(11))
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = GradientDrawable().apply {
+                    setColor(ThemeColors.color(this@EdgeAnalysisActivity, R.color.button_surface))
+                    cornerRadius = dp(18).toFloat()
+                }
             }
-            panel.addView(row)
+            panel.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp(8)
+            })
             val line = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
             row.addView(line)
             val label = makeText(name, 13, getColor(R.color.text_primary))
             line.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
             line.addView(makeText(value,
-                13, getColor(R.color.accent)).apply {
+                if (isPercent) 16 else 28, getColor(R.color.accent)).apply {
                 fontFeatureSettings = "tnum"
                 typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             })
-            if (isPercent) {
+            if (isPercent && !chartable) {
                 val count = min(100, value.removeSuffix("%").toInt())
                 val track = LinearLayout(this).apply {
                     background = GradientDrawable().apply {
@@ -396,6 +417,64 @@ class EdgeAnalysisActivity : CheckerActivity() {
             }
             panel.addView(divider, dividerParams)
             addNarrative(panel, section.notes, 12, getColor(R.color.text_secondary))
+        }
+    }
+
+    private fun addDistribution(parent: LinearLayout, values: List<Pair<String, Int>>, segmented: Boolean) {
+        val accent = getColor(R.color.accent)
+        val base = ThemeColors.color(this, R.color.panel_pressed)
+        val colors = values.indices.map { index ->
+            androidx.core.graphics.ColorUtils.blendARGB(accent, base,
+                (index % 5) * 0.16f)
+        }
+        val chart = object : View(this) {
+            private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            override fun onDraw(canvas: android.graphics.Canvas) {
+                super.onDraw(canvas)
+                if (segmented) {
+                    var left = 0f
+                    values.forEachIndexed { index, item ->
+                        val right = left + width * item.second / 100f
+                        paint.color = colors[index]
+                        paint.style = android.graphics.Paint.Style.FILL
+                        if (right > left) canvas.drawRoundRect(left, 0f, right, height.toFloat(),
+                            dp(4).toFloat(), dp(4).toFloat(), paint)
+                        left = right
+                    }
+                } else {
+                    val stroke = dp(18).toFloat()
+                    val radius = (min(width, height) - stroke) / 2f
+                    if (radius <= 0f) return
+                    val cx = width / 2f
+                    val cy = height / 2f
+                    val bounds = android.graphics.RectF(cx-radius, cy-radius, cx+radius, cy+radius)
+                    paint.style = android.graphics.Paint.Style.STROKE
+                    paint.strokeWidth = stroke
+                    var angle = -90f
+                    values.forEachIndexed { index, item ->
+                        val sweep = item.second * 3.6f
+                        paint.color = colors[index]
+                        if (sweep > 0f) canvas.drawArc(bounds, angle, sweep, false, paint)
+                        angle += sweep
+                    }
+                }
+            }
+        }
+        chart.contentDescription = values.joinToString(" / ") { "${it.first}: ${it.second}%" }
+        parent.addView(chart, LinearLayout.LayoutParams(-1, dp(if (segmented) 14 else 132)).apply {
+            bottomMargin = dp(12)
+        })
+        values.forEachIndexed { index, item ->
+            val legend = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+            val dot = View(this).apply {
+                background = GradientDrawable().apply {
+                    setColor(colors[index])
+                    cornerRadius = dp(6).toFloat()
+                }
+            }
+            legend.addView(dot, LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(8) })
+            legend.addView(makeText(item.first + "  " + item.second + "%", 12, getColor(R.color.text_primary)))
+            parent.addView(legend)
         }
     }
 
