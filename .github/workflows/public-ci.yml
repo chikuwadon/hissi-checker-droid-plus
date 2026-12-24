@@ -35,7 +35,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gradle --no-daemon buildEnvironment > "$RUNNER_TEMP/gradle-build-environment.txt"
+          bash tools/gradle-retry.sh --no-daemon buildEnvironment | tee "$RUNNER_TEMP/gradle-build-environment.txt"
           python3 tools/verify_gradle_buildscript_dependencies.py "$RUNNER_TEMP/gradle-build-environment.txt"
       - name: Unit tests, lint and debug build
         run: bash tools/gradle-retry.sh --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
@@ -157,3 +157,11 @@ jobs:
           path: app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.4.0.apk
           if-no-files-found: error
           retention-days: 7
+      - name: Archive R8 mapping for release diagnostics
+        if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: hissi-checker-droid-plus-v1.4.0-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 90
