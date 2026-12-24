@@ -9,6 +9,17 @@ internal object EdgeAnalysisPresentation {
     }
     data class Distribution(val metrics: List<Metric>) : Item
 
+    fun topPercent(detail: String): Float? =
+        Regex("""上位\s*(\d+(?:\.\d+)?)\s*[%％]""").find(detail)
+            ?.groupValues?.get(1)?.toFloatOrNull()?.takeIf { it in 0f..100f }
+
+    fun splitTrend(title: String, items: List<Item>): Boolean =
+        title == "投稿診断" && items.lastOrNull() is Distribution &&
+            items.dropLast(1).any { it is Metric && it.percent == null }
+
+    fun compactPickup(title: String, body: String) =
+        title.contains("ピックアップ") && body.trim() == "今回は選出なし"
+
     private val metricPattern = Regex("([^/:：\\n]{1,30})\\s*[:：]\\s*(\\d{1,3}%|[SABCDEF][+-]?)(?=\\s|/|$)")
     private fun clean(text: String) = text.trim().trim('/').trim()
 

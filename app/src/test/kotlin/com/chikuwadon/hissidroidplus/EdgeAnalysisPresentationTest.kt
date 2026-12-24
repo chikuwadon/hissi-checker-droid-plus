@@ -42,4 +42,22 @@ class EdgeAnalysisPresentationTest {
         assertEquals(EdgeAnalysisPresentation.Metric("文章力", "C"), items[0])
         assertEquals(EdgeAnalysisPresentation.Narrative("総合順位: 1 / 757 (上位0.1%)"), items[1])
     }
+    @Test fun rankingBarUsesOnlyValidReportedTopPercent() {
+        assertEquals(3.2f, EdgeAnalysisPresentation.topPercent("上位3.2%"))
+        assertEquals(0f, EdgeAnalysisPresentation.topPercent("上位 0％"))
+        assertNull(EdgeAnalysisPresentation.topPercent("上位101%"))
+        assertNull(EdgeAnalysisPresentation.topPercent("集計中"))
+    }
+
+    @Test fun splitOnlyTrailingTrendAfterGradesAndKeepUnknownHeadings() {
+        val items = EdgeAnalysisPresentation.items("文章力: B / 雑談:68% / その他:32%")
+        assertTrue(EdgeAnalysisPresentation.splitTrend("投稿診断", items))
+        assertFalse(EdgeAnalysisPresentation.splitTrend("新しい分類", items))
+        assertFalse(EdgeAnalysisPresentation.splitTrend("投稿診断", items.reversed()))
+    }
+
+    @Test fun onlyEmptyPickupUsesShortLayout() {
+        assertTrue(EdgeAnalysisPresentation.compactPickup("投稿ピックアップ", "今回は選出なし"))
+        assertFalse(EdgeAnalysisPresentation.compactPickup("投稿ピックアップ", "今回は選出なし 追加情報"))
+    }
 }
