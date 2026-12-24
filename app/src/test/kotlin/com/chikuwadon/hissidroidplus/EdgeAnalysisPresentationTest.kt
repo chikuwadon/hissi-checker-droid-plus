@@ -1,0 +1,45 @@
+package com.chikuwadon.hissidroidplus
+
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
+
+class EdgeAnalysisPresentationTest {
+    @Test fun completeSiteDistributionKeepsEachLabelAndZeroWithoutDuplicateRows() {
+        val section = EdgeAnalysis.parse("""
+            <div id="wt"><div class="d-box"><h3>投稿分類</h3>
+            <div><span>感想:<b>40%</b></span> / <span>批判:<b>25%</b></span> /
+            <span>その他:<b>35%</b></span> / <span>新項目:<b>0%</b></span></div>
+            </div></div>
+        """.trimIndent()).sections.single()
+        val distribution = EdgeAnalysisPresentation.items(section.body).single()
+            as EdgeAnalysisPresentation.Distribution
+        assertEquals(listOf("感想", "批判", "その他", "新項目"), distribution.metrics.map { it.label })
+        assertEquals(listOf(40, 25, 35, 0), distribution.metrics.map { it.percent })
+    }
+
+    @Test fun incompleteOrInvalidDistributionsAreNotNormalized() {
+        for (body in listOf("A:42% / B:11%", "A:101% / B:0%", "A:100%")) {
+            val items = EdgeAnalysisPresentation.items(body)
+            assertTrue(items.all { it is EdgeAnalysisPresentation.Metric })
+            assertEquals(body.count { it == '%' }, items.size)
+        }
+    }
+
+    @Test fun narrativeAndGradeSeparateIndependentDistributions() {
+        val items = EdgeAnalysisPresentation.items(
+            "A:60% / B:40%\n追加説明です\nC:0% / D:100%\n文章力: B\n未知の補足"
+        )
+        assertEquals(5, items.size)
+        assertTrue(items[0] is EdgeAnalysisPresentation.Distribution)
+        assertEquals(EdgeAnalysisPresentation.Narrative("追加説明です"), items[1])
+        assertTrue(items[2] is EdgeAnalysisPresentation.Distribution)
+        assertEquals(EdgeAnalysisPresentation.Metric("文章力", "B"), items[3])
+        assertEquals(EdgeAnalysisPresentation.Narrative("未知の補足"), items[4])
+    }
+
+    @Test fun unrecognizedRankingAndTextRemainVisible() {
+        val items = EdgeAnalysisPresentation.items("文章力: C / 総合順位: 1 / 757 (上位0.1%)")
+        assertEquals(EdgeAnalysisPresentation.Metric("文章力", "C"), items[0])
+        assertEquals(EdgeAnalysisPresentation.Narrative("総合順位: 1 / 757 (上位0.1%)"), items[1])
+    }
+}
