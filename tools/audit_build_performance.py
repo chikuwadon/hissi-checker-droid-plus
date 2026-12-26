@@ -48,12 +48,12 @@ def selected_versions(snapshot, module):
     return sorted(key.removeprefix(prefix) for key in resolved if key.startswith(prefix))
 
 
-def run_gradle(directory, args, log_dir, name, env, required=True):
+def run_gradle(directory, args, log_dir, name, env, required=True, daemon=True):
     start = time.monotonic()
     log = log_dir / (name + ".log")
     with log.open("w", encoding="utf-8") as stream:
         result = subprocess.run(
-            ["gradle", "--daemon", "--console=plain", *args],
+            ["gradle", "--daemon" if daemon else "--no-daemon", "--console=plain", *args],
             cwd=directory, env=env, stdout=stream, stderr=subprocess.STDOUT,
             check=False,
         )
@@ -102,7 +102,7 @@ def main():
         run(project, [*no_cache, "-I", "tools/resolved-dependency-snapshot.gradle",
                       ":app:compileDebugUnitTestKotlin", ":app:lintDebug",
                       ":app:assembleDebug", "exportResolvedDependencySnapshot"],
-            "snapshot-debug")
+            "snapshot-debug", daemon=False)
         snapshot = project / "build/reports/dependencies/resolved-snapshot.json"
         subprocess.run(
             ["python3", "tools/validate_resolved_dependency_snapshot.py", str(snapshot)],
@@ -115,7 +115,7 @@ def main():
         run(project, [*no_cache, "-I", "tools/resolved-dependency-snapshot.gradle",
                       f"-PresolvedSnapshotOutput={release_snapshot}",
                       ":app:assembleRelease", "exportResolvedDependencySnapshot"],
-            "snapshot-release")
+            "snapshot-release", daemon=False)
         kotlin = {}
         for variant, graph in (("debug", snapshot), ("release", release_snapshot)):
             kotlin[variant] = {}
