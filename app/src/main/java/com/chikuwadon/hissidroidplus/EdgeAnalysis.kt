@@ -85,7 +85,8 @@ class EdgeAnalysis private constructor(
                         topics.clear()
                         rankings.clear()
                     } else if (title.isNotEmpty() && child.tagName() != "br") {
-                        val safe = child.clone()
+                        // The document is local to parse(); flattened children are disjoint.
+                        val safe = child
                         for (reason in safe.select("details")) {
                             parseExplanations(reason, explanations, notes)
                             reason.remove()
@@ -147,15 +148,17 @@ class EdgeAnalysis private constructor(
             explanations: MutableMap<String, String>,
             extras: StringBuilder
         ) {
-            val copy = (note.selectFirst(".details-c") ?: note).clone()
+            // The caller removes this details node after extraction.
+            val copy = note.selectFirst(".details-c") ?: note
             copy.select("script,style,summary,template").remove()
-            for (label in copy.select(".bx-label")) {
+            val labelNodes = copy.select(".bx-label")
+            for (label in labelNodes) {
                 label.before("<br>")
                 label.after("<br>")
             }
             var label = ""
             val description = StringBuilder()
-            val labels = copy.select(".bx-label").map { it.text().trim() }.toSet()
+            val labels = labelNodes.map { it.text().trim() }.toSet()
             fun flush() {
                 val value = description.toString().trim()
                 if (label.isNotEmpty() && value.isNotEmpty()) explanations[label] = value

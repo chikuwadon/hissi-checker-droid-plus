@@ -80,7 +80,10 @@ class EdgeAdapter {
                 }
             }
             val seen = HashSet<String>()
-            for (node in doc.select(BLOCKS)) parseBlock(node, result, seen, false)
+            val visited = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Element, Boolean>())
+            for (node in doc.select(BLOCKS)) {
+                if (visited.add(node)) parseBlock(node, result, seen, false)
+            }
             for (anchor in doc.select("a[href]")) {
                 HttpResponseReader.checkInterrupted()
                 if (!isThreadLink(anchor.absUrl("href"))) continue
@@ -94,7 +97,7 @@ class EdgeAdapter {
                             (current.classNames().any { it in KNOWN_BLOCKS } ||
                                 current.selectFirst(BODIES) != null))
                     ) {
-                        parseBlock(current, result, seen, false)
+                        if (visited.add(current)) parseBlock(current, result, seen, false)
                         break
                     }
                     ancestor = current.parent()
@@ -178,6 +181,7 @@ class EdgeAdapter {
                         val post = CheckerResult.Post(title, author, header, "", href)
                         if (PostFormatter.id(post) != "ID:" + query.id) continue
                     }
+                    if (target in seen) continue
                     val bodyNode = node.clone()
                     bodyNode.select(".r-head").remove()
                     var body = bodyNode.wholeText().replace('\u00a0', ' ').trim()
