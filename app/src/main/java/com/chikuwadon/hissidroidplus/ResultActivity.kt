@@ -84,6 +84,7 @@ class ResultActivity : CheckerActivity() {
     private var inboundEdgeSearch = false
     private var result = CheckerResult()
     private var threadRows: List<PostIndex.ThreadRow> = emptyList()
+    private var pageAppender: ResultRepository.PageAppender? = null
     private var incrementalIndex = PostIndex.IncrementalDisplayIndex()
     private var postKeys: List<String> = emptyList()
     private var chartDated: Int? = null
@@ -377,7 +378,8 @@ class ResultActivity : CheckerActivity() {
                 val addition = repository.nextPage(sourceUrl, page)
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
-                    val added = ResultRepository.appendPage(result, addition)
+                    val appender = pageAppender ?: ResultRepository.PageAppender(result).also { pageAppender = it }
+                    val added = appender.append(addition)
                     if (!added) noMorePages = true
                     nextPage = page + 1
                     paging = false
@@ -902,7 +904,10 @@ class ResultActivity : CheckerActivity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
 
     private fun rebuildIndexes(append: Boolean = false) {
-        if (!append) incrementalIndex = PostIndex.IncrementalDisplayIndex()
+        if (!append) {
+            incrementalIndex = PostIndex.IncrementalDisplayIndex()
+            pageAppender = null
+        }
         val index = incrementalIndex.snapshot(result)
         threadRows = index.threads
         postKeys = index.postKeys
