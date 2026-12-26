@@ -79,7 +79,7 @@ class ArchiveHistoryTest {
     }
     @Test fun favoritesSnapshotReusesLoadedKeysInsteadOfQueryingTableTwice() {
         val code = java.nio.file.Files.readString(java.nio.file.Paths.get("src/main/java/com/chikuwadon/hissidroidplus/ArchiveHistory.kt"))
-        assertTrue(code.contains("val keys = if (favorites) source.mapTo(HashSet()) { it.url } else"))
+        assertTrue(code.contains("val keys = if (favorites && range == null) source.mapTo(HashSet()) { it.url } else SearchHistory.favoriteKeys(database)"))
     }
 
 }

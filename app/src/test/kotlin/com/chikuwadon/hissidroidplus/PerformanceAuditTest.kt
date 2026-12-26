@@ -32,7 +32,7 @@ class PerformanceAuditTest {
         assertTrue(s.contains("chart.setCounts(counts)"))
         assertTrue(s.contains("} else chart.setPosts(result.posts)"))
         assertTrue(s.contains("chartDated = computed"))
-        val start =  s.indexOf("private fun rebuildIndexes()")
+        val start =  s.indexOf("private fun applyDisplayIndex(")
         val end =  s.indexOf("private fun applySystemInsets()", start)
         assertTrue(start >= 0 && end > start)
         assertTrue(s.substring(start, end).contains("chartDated = null"))
