@@ -182,8 +182,6 @@ object ArchiveHistory {
         val range = filter.viewedRange()
         val order = when (sort) {
             1 -> "viewed_at ASC, url ASC"
-            4 -> "posts DESC, viewed_at DESC, url ASC"
-            5 -> "posts ASC, viewed_at DESC, url ASC"
             else -> "viewed_at DESC, url ASC"
         }
         val source = load(database, table, range, order)
@@ -199,7 +197,7 @@ object ArchiveHistory {
             if (it.moveToFirst()) it.getInt(0) else 0
         }
         val matched = if (filter.active()) source.filter { filter.matches(it) } else source
-        return SearchHistory.ScreenSnapshot(if (sort == 0 || sort == 1 || sort == 4 || sort == 5) matched else sorted(matched, sort),
+        return SearchHistory.ScreenSnapshot(if (sort == 0 || sort == 1) matched else sorted(matched, sort),
             recentCount, keys.size, keys, total)
     }
     fun record(context: Context, entry: SearchHistory.Entry) {
