@@ -42,6 +42,12 @@ def apk_fingerprint(directory):
     return digest, entries
 
 
+def selected_versions(snapshot, module):
+    resolved = json.loads(snapshot.read_text(encoding="utf-8"))["manifests"]["settings.gradle"]["resolved"]
+    prefix = f"org.jetbrains.kotlin:{module}:"
+    return sorted(key.removeprefix(prefix) for key in resolved if key.startswith(prefix))
+
+
 def run_gradle(directory, args, log_dir, name, env, required=True):
     start = time.monotonic()
     log = log_dir / (name + ".log")
@@ -95,22 +101,29 @@ def main():
         # Validate the selected graph before allowing any build-cache trial.
         run(project, [*no_cache, "-I", "tools/resolved-dependency-snapshot.gradle",
                       ":app:compileDebugUnitTestKotlin", ":app:lintDebug",
-                      ":app:assembleDebug", ":app:assembleRelease",
-                      "exportResolvedDependencySnapshot"],
-            "warm-development")
+                      ":app:assembleDebug", "exportResolvedDependencySnapshot"],
+            "snapshot-debug")
         snapshot = project / "build/reports/dependencies/resolved-snapshot.json"
         subprocess.run(
             ["python3", "tools/validate_resolved_dependency_snapshot.py", str(snapshot)],
             cwd=project, env=env, check=True,
         )
-        resolved = json.loads(snapshot.read_text())["manifests"]["settings.gradle"]["resolved"]
+        # Release uses additional independent AGP tool configurations. Validate
+        # the project graph with its existing validator, then inspect the
+        # compiler and plugin in the separate release graph as well.
+        release_snapshot = tmp / "release-snapshot.json"
+        run(project, [*no_cache, "-I", "tools/resolved-dependency-snapshot.gradle",
+                      f"-PresolvedSnapshotOutput={release_snapshot}",
+                      ":app:assembleRelease", "exportResolvedDependencySnapshot"],
+            "snapshot-release")
         kotlin = {}
-        for module in ("kotlin-gradle-plugin", "kotlin-compiler-embeddable"):
-            prefix = f"org.jetbrains.kotlin:{module}:"
-            versions = sorted(k.removeprefix(prefix) for k in resolved if k.startswith(prefix))
-            if versions != ["2.4.21"]:
-                raise RuntimeError(f"Unexpected selected {module} versions: {versions}")
-            kotlin[module] = versions
+        for variant, graph in (("debug", snapshot), ("release", release_snapshot)):
+            kotlin[variant] = {}
+            for module in ("kotlin-gradle-plugin", "kotlin-compiler-embeddable"):
+                versions = selected_versions(graph, module)
+                if versions != ["2.4.21"]:
+                    raise RuntimeError(f"Unexpected selected {variant} {module} versions: {versions}")
+                kotlin[variant][module] = versions
         report["security"] = {
             "selected_kotlin": kotlin,
             "snapshot_validated": True,
