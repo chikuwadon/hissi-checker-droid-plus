@@ -19,6 +19,17 @@ jobs:
           set -euo pipefail
           mkdir -p transfer
           python3 tools/audit_dependency_freshness.py --snapshot docs/dependencies/resolved-20261224.json --output transfer/freshness.json
+          python3 - <<'PY'
+          import json, re
+          from pathlib import Path
+          modules = json.loads(Path('transfer/freshness.json').read_text())['modules']
+          decisions = Path('docs/dependencies/decisions-20261224.md').read_text()
+          known = dict(re.findall(r'^\| `([^`]+)` \| `([^`]+)`', decisions, re.M))
+          for coordinate, row in sorted(modules.items()):
+              if row['status'] != 'current':
+                  latest = row['latest_stable']
+                  print(f"CANDIDATE {coordinate} -> {latest} | {row['relationship']} | {row['status']} | {'previously-reviewed' if known.get(coordinate) == latest else 'REVIEW-REQUIRED'}")
+          PY
           cd transfer
           sha256sum freshness.json > SHA256SUMS
       - uses: actions/upload-artifact@v7.0.2
