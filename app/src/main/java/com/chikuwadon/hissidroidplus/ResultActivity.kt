@@ -84,6 +84,7 @@ class ResultActivity : CheckerActivity() {
     private var inboundEdgeSearch = false
     private var result = CheckerResult()
     private var threadRows: List<PostIndex.ThreadRow> = emptyList()
+    private var incrementalIndex = PostIndex.IncrementalDisplayIndex()
     private var postKeys: List<String> = emptyList()
     private var chartDated: Int? = null
     private var nameCounts: Map<String, Int> = emptyMap()
@@ -381,7 +382,7 @@ class ResultActivity : CheckerActivity() {
                     nextPage = page + 1
                     paging = false
                     if (added) {
-                        rebuildIndexes()
+                        rebuildIndexes(append = true)
                         adapter.notifyDataSetChanged()
                         updateHeader()
                     }
@@ -900,8 +901,9 @@ class ResultActivity : CheckerActivity() {
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
 
-    private fun rebuildIndexes() {
-        val index = PostIndex.displayIndex(result)
+    private fun rebuildIndexes(append: Boolean = false) {
+        if (!append) incrementalIndex = PostIndex.IncrementalDisplayIndex()
+        val index = incrementalIndex.snapshot(result)
         threadRows = index.threads
         postKeys = index.postKeys
         nameCounts = index.nameCounts

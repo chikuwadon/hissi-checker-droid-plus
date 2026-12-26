@@ -103,6 +103,45 @@ object PostIndex {
         }, names.toList(), authors)
     }
 
+    /** UI-owner-only accumulator. Reset on replacement; append only after deduplication. */
+    internal class IncrementalDisplayIndex {
+        private val keys = ArrayList<String>()
+        private val counts = LinkedHashMap<String, Int>()
+        private val authors = LinkedHashMap<String, Int>()
+        private val postThreads = LinkedHashMap<String, Pair<String, String>>()
+
+        fun snapshot(result: CheckerResult): DisplayIndex {
+            require(keys.size <= result.posts.size)
+            for (i in keys.size until result.posts.size) {
+                val post = result.posts[i]
+                val key = threadKey(post.link)
+                keys.add(key)
+                if (post.link.isNotEmpty()) {
+                    counts[key] = counts.getOrDefault(key, 0) + 1
+                    if (!postThreads.containsKey(key)) postThreads[key] =
+                        openableThreadUrl(post.link) to post.title.ifEmpty { "スレッド" }
+                }
+                val name = cleanAuthor(post.author)
+                if (name.isNotEmpty()) authors[name] = authors.getOrDefault(name, 0) + 1
+            }
+            val names = LinkedHashSet<String>()
+            for (raw in result.names) {
+                val name = cleanAuthor(raw)
+                if (name.isNotEmpty()) names.add(name)
+            }
+            names.addAll(authors.keys)
+            val seen = LinkedHashSet(postThreads.keys)
+            val threads = LinkedHashMap<String, String>()
+            for ((url, title) in postThreads.values) threads[url] = title
+            for ((url, title) in result.threads) {
+                if (seen.add(threadKey(url))) threads[openableThreadUrl(url)] = title
+            }
+            return DisplayIndex(keys.toList(), threads.map { (url, title) ->
+                ThreadRow(url, title, counts.getOrDefault(threadKey(url), 0))
+            }, names.toList(), LinkedHashMap(authors))
+        }
+    }
+
     @JvmStatic
     fun uniqueThreads(result: CheckerResult): LinkedHashMap<String, String> {
         val output = LinkedHashMap<String, String>()

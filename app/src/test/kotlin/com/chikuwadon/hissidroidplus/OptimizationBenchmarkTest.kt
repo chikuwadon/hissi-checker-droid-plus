@@ -2,10 +2,8 @@ package com.chikuwadon.hissidroidplus
 
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 
 /** Opt-in JVM measurements. Synthetic data only; no timing assertions in CI. */
-@EnabledIfEnvironmentVariable(named = "HISSI_BENCHMARK", matches = "1")
 class OptimizationBenchmarkTest {
     private fun page(start: Int, count: Int) = CheckerResult().apply {
         repeat(count) { offset ->
@@ -16,6 +14,10 @@ class OptimizationBenchmarkTest {
     }
 
     private fun measure(label: String, setup: () -> (() -> Unit)) {
+        if (System.getenv("HISSI_BENCHMARK") != "1") {
+            setup().invoke()
+            return
+        }
         repeat(5) { setup().invoke() }
         val samples = LongArray(15) {
             val action = setup()

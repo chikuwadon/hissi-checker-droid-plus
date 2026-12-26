@@ -1,4 +1,4 @@
-# v1.5.0 performance baseline
+# v1.4.1 performance baseline
 
 Baseline source: 5075dbdba61113d4a94b41906b32f65a1ab80080 (v1.4.0).
 Published APK: 1727530 bytes; SHA-256 fd9821260604c679632d6a90e43f03a17967f2c47b1414bb51ec8b5f56af194d (release metadata, not independently downloaded).
@@ -10,7 +10,7 @@ HISSI_BENCHMARK=1 gradle --no-daemon :app:testDebugUnitTest --tests '*Optimizati
 ```
 
 Read HISSI_BENCHMARK rows in app/build/test-results/testDebugUnitTest/TEST-*.xml.
-Five warmups, fifteen samples, median and nearest-rank p95 in ns. Setup excluded; correctness assertions included. Compare on the same JDK, hardware and build configuration. Synthetic data only. No timing gates in ordinary CI. Run baseline before modifying production code; record raw output, commit, environment and repeat after changes.
+Five warmups, fifteen samples, median and nearest-rank p95 in ns. Setup excluded; correctness assertions included. Compare on the same JDK, hardware and build configuration. Synthetic data only. Ordinary CI executes one correctness pass without timing; opt-in enables repeated timing. Run baseline before modifying production code; record raw output, commit, environment and repeat after changes.
 
 ## APK breakdown
 
