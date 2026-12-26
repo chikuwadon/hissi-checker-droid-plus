@@ -5,9 +5,27 @@ import java.security.MessageDigest
 /** Limit nesting before passing untrusted text to the platform JSON parser. */
 internal object BackupIntegrity {
     const val MAX_BYTES = 32 * 1024 * 1024
-    fun digest(payload: String): String =
-        MessageDigest.getInstance("SHA-256").digest(payload.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it.toInt() and 255) }
+    fun digest(payload: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        var start = 0
+        while (start < payload.length) {
+            var end = start + minOf(8192, payload.length - start)
+            // Never split a UTF-16 surrogate pair between UTF-8 conversions.
+            if (end < payload.length && Character.isHighSurrogate(payload[end - 1]) &&
+                Character.isLowSurrogate(payload[end])) end--
+            digest.update(payload.substring(start, end).toByteArray(Charsets.UTF_8))
+            start = end
+        }
+        val bytes = digest.digest()
+        val hex = "0123456789abcdef"
+        return buildString(bytes.size * 2) {
+            for (byte in bytes) {
+                val value = byte.toInt() and 255
+                append(hex[value ushr 4])
+                append(hex[value and 15])
+            }
+        }
+    }
 
     fun checkDepth(text: String) {
         var depth = 0
