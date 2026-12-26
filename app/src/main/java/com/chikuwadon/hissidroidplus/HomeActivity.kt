@@ -841,6 +841,13 @@ class HomeActivity : CheckerActivity() {
         }
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            (supportFragmentManager.findFragmentByTag(MainNavigation.Destination.ARCHIVE.name) as? ArchiveFragment)?.trimMemory()
+        }
+    }
+
     override fun onStop() {
         cancelHomeWork()
         super.onStop()

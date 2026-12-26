@@ -454,6 +454,11 @@ internal class HistoryContent(
         if (!disposed && ::list.isInitialized) refresh()
     }
 
+    fun pause() {
+        // A fresh snapshot is requested on resume; invalidate queued reads only.
+        refreshGeneration++
+    }
+
     fun dispose() {
         disposed = true
         refreshGeneration++
