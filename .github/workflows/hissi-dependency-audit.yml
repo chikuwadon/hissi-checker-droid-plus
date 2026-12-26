@@ -1,0 +1,30 @@
+name: Hissi dependency metadata audit
+on:
+  push:
+    branches: [dependency-cache]
+    paths: ['.github/workflows/hissi-dependency-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: dev
+          persist-credentials: false
+      - name: Compare recorded graph with official metadata
+        run: |
+          set -euo pipefail
+          mkdir -p transfer
+          python3 tools/audit_dependency_freshness.py --snapshot docs/dependencies/resolved-20261224.json --output transfer/freshness.json
+          cd transfer
+          sha256sum freshness.json > SHA256SUMS
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: hissi-dependency-freshness
+          path: transfer/
+          retention-days: 1
+          if-no-files-found: error
