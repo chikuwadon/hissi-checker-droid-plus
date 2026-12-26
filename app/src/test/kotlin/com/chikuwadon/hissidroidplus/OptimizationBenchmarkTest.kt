@@ -42,6 +42,22 @@ class OptimizationBenchmarkTest {
         }
     }
 
+    @Test fun incrementalAppendPages() {
+        measure("incrementalAppendPages/20x100") {
+            val current = CheckerResult()
+            val index = PostIndex.IncrementalDisplayIndex()
+            val pages = List(20) { page(it * 100, 100) }
+            val action: () -> Unit = {
+                for (addition in pages) {
+                    ResultRepository.appendPage(current, addition)
+                    index.snapshot(current)
+                }
+                assertEquals(2000, current.posts.size)
+            }
+            action
+        }
+    }
+
     @Test fun appendPages() {
         measure("appendPages/20x100") {
             val current = CheckerResult()
