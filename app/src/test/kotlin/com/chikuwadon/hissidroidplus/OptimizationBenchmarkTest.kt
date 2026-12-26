@@ -73,4 +73,39 @@ class OptimizationBenchmarkTest {
             action
         }
     }
+
+    @Test fun analysisHtml() {
+        for (size in listOf(10, 100, 500)) {
+            measure("analysisHtml/$size") {
+                val html = buildString {
+                    append("<div id='toggle-w-tawindow'><div class='box d-box'>")
+                    repeat(size) { i ->
+                        append("<h3>Section $i</h3><div><span>Score:<b>B</b></span>")
+                        append("<details><summary>Help</summary><div class='details-c'><b class='bx-label'>Score</b>Explanation</div></details></div>")
+                    }
+                    append("</div></div>")
+                }
+                val action: () -> Unit = {
+                    val parsed = EdgeAnalysis.parse(html)
+                    assertEquals(size, parsed.sections.size)
+                    assertEquals("Section 0", parsed.sections.first().title)
+                    assertEquals("Explanation", parsed.sections.last().explanations["Score"])
+                }
+                action
+            }
+        }
+    }
+
+    @Test fun utf8Decode() {
+        for (size in listOf(1024, 65536, 1048576)) {
+            measure("utf8Decode/$size") {
+                val value = "日本語abc".repeat(size / 12)
+                val bytes = value.toByteArray(Charsets.UTF_8)
+                val action: () -> Unit = {
+                    assertEquals(value, HissiHtmlDecoder.decode(bytes, Charsets.UTF_8, true))
+                }
+                action
+            }
+        }
+    }
 }
