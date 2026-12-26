@@ -15,7 +15,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-java@v6.3.0
@@ -74,6 +74,25 @@ jobs:
           if len(suites) < 84 or tests - skipped < 397 or skipped or failures:
               raise SystemExit("Existing regression test coverage was not preserved")
           PY
+      - name: Audit build caches and measure clean builds against v1.4.0
+        if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          if git diff --quiet "$BASE_SHA" HEAD -- gradle.properties settings.gradle build.gradle \
+            app/build.gradle tools/audit_build_performance.py tools/resolved-dependency-snapshot.gradle \
+            .github/workflows/public-ci.yml; then
+            echo "No build configuration changes require a performance audit."
+            exit 0
+          fi
+          git fetch --no-tags origin refs/tags/v1.4.0
+          baseline="$(mktemp -d "$RUNNER_TEMP/hissi-baseline.XXXXXX")"
+          git archive FETCH_HEAD | tar -x -C "$baseline"
+          python3 tools/audit_build_performance.py --baseline-dir "$baseline" \
+            --output "$RUNNER_TEMP/hissi-stage6/build-audit.json"
       # Sign the maintainer's own PR and the authorized v1.4.0 main transition.
       # The QA APK is non-debuggable and uses the release certificate for in-place upgrades.
       - name: Build signed QA APK
@@ -89,10 +108,11 @@ jobs:
             exit 1
           fi
           KEYSTORE="$RUNNER_TEMP/hissi-qa-signing.p12"
+          trap 'rm -f "$KEYSTORE"' EXIT
           printf '%s' "$HISSI_KEYSTORE_B64" | base64 --decode > "$KEYSTORE"
           chmod 600 "$KEYSTORE"
           HISSI_KEYSTORE_PATH="$KEYSTORE" HISSI_KEYSTORE_PASSWORD="$HISSI_KEYSTORE_PASSWORD" \
-            bash tools/gradle-retry.sh --no-daemon :app:assembleRelease
+            bash tools/gradle-retry.sh --no-daemon --no-configuration-cache --no-build-cache :app:assembleRelease
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose \
             app/build/outputs/apk/release/app-release.apk
       - name: Give signed QA APK the versioned filename
@@ -125,7 +145,16 @@ jobs:
             echo "Release APK must not be debuggable."
             exit 1
           fi
-          gh release download v1.3.2 --repo "$GITHUB_REPOSITORY" --pattern 'HissiCheckerDroidPlus-v1.3.2.apk' --dir "$RUNNER_TEMP/prior-release"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            baseline_version=v1.4.0
+            gh release download "$baseline_version" --repo "$GITHUB_REPOSITORY" \
+              --pattern "HissiCheckerDroidPlus-$baseline_version.apk" --pattern SHA256SUMS.txt --dir "$RUNNER_TEMP/prior-release"
+            (cd "$RUNNER_TEMP/prior-release" && sha256sum -c SHA256SUMS.txt)
+          else
+            baseline_version=v1.3.2
+            gh release download "$baseline_version" --repo "$GITHUB_REPOSITORY" \
+              --pattern "HissiCheckerDroidPlus-$baseline_version.apk" --dir "$RUNNER_TEMP/prior-release"
+          fi
           signer() {
             # The official output is "Signer #1 certificate SHA-256 digest: ...".
             # Require one actual certificate digest and reject missing/multiple signers.
@@ -140,10 +169,16 @@ jobs:
             printf '%s\n' "${digests[0]}"
           }
           current_signer="$(signer "$APK")"
-          prior_signer="$(signer "$RUNNER_TEMP/prior-release/HissiCheckerDroidPlus-v1.3.2.apk")"
+          prior_signer="$(signer "$RUNNER_TEMP/prior-release/HissiCheckerDroidPlus-$baseline_version.apk")"
           test -n "$current_signer"
           test "$current_signer" = "$prior_signer"
           sha256sum "$APK"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            mkdir -p "$RUNNER_TEMP/hissi-stage6"
+            python3 tools/audit_apk_size.py "$RUNNER_TEMP/prior-release/HissiCheckerDroidPlus-$baseline_version.apk" "$APK" \
+              > "$RUNNER_TEMP/hissi-stage6/apk-size.json"
+            cat "$RUNNER_TEMP/hissi-stage6/apk-size.json"
+          fi
           echo "Signer certificate SHA-256 digest: $current_signer"
           echo "$BADGING" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|uses-permission:)"
           grep -Fx "sdkVersion:'26'" <<< "$BADGING"
@@ -182,6 +217,14 @@ jobs:
           path: app/build/outputs/mapping/release/mapping.txt
           if-no-files-found: error
           retention-days: 90
+      - name: Archive stage 6 audit
+        if: ${{ success() && github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: hissi-stage6-build-and-size-audit
+          path: ${{ runner.temp }}/hissi-stage6/
+          if-no-files-found: error
+          retention-days: 14
 
   publish-v1-4-0:
     name: Publish authorized v1.4.0 release
