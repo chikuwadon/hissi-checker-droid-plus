@@ -1,0 +1,72 @@
+name: Rust toolchain transfer
+on:
+  push:
+    branches: [dependency-cache]
+    paths: ['.github/workflows/rust-toolchain-transfer.yml']
+permissions:
+  contents: read
+jobs:
+  transfer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Acquire Rust minimal toolchain
+        run: |
+          set -euo pipefail
+          mkdir -p bundle parts
+          curl -fsSL --retry 2 https://static.rust-lang.org/dist/channel-rust-stable.toml -o bundle/channel.toml
+          python3 - <<'PY'
+          import tomllib, subprocess, hashlib, pathlib
+          m=tomllib.loads(pathlib.Path('bundle/channel.toml').read_text())
+          for pkg,target in [('rustc','x86_64-unknown-linux-gnu'),('cargo','x86_64-unknown-linux-gnu'),('rust-std','x86_64-unknown-linux-gnu'),('rust-std','aarch64-linux-android'),('rust-std','armv7-linux-androideabi'),('rust-std','x86_64-linux-android')]:
+              p=m['pkg'][pkg]['target'][target]
+              assert p['available']
+              f=pathlib.Path('bundle/'+pkg+'-'+target+'.tar.xz')
+              subprocess.run(['curl','-fsSL','--retry','2',p['xz_url'],'-o',str(f)],check=True)
+              with f.open('rb') as s: assert hashlib.file_digest(s,'sha256').hexdigest()==p['xz_hash']
+          PY
+          (cd bundle; sha256sum * > SHA256SUMS)
+          tar -cf rust-bundle.tar -C bundle .
+          split -b 80M -d -a 2 rust-bundle.tar parts/rust.part
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: rust-00-7f3a9c
+          path: parts/rust.part00
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: rust-01-7f3a9c
+          path: parts/rust.part01
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: rust-02-7f3a9c
+          path: parts/rust.part02
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: rust-03-7f3a9c
+          path: parts/rust.part03
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: rust-04-7f3a9c
+          path: parts/rust.part04
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: rust-05-7f3a9c
+          path: parts/rust.part05
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
