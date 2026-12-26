@@ -19,3 +19,11 @@ R8 minifyEnabled / shrinkResources は有効。HomeActivity の永続設定名�
 ## 未完了
 
 最新依存解決、脆弱性再照合、APK バイナリ比較、実機性能測定、コードの責務分離、必須 CI と署名 QA APK。正式リリースは対象外。
+
+## 2026-12-27 公式メタデータ再照合
+
+GitHub Actions run 51977681732 / artifact 17923611567: 成功。12月24日の解決済み185座標を再照合し、current 137、update-available 44、prerelease-selected 2、selected-ahead-of-index 2、metadata-unavailable 0。既存48保留候補の範囲内。新規の依存解決ではない。
+
+取得ZIP SHA-256: dc2e371c6ccf89f02b1ced1bf4f4b51a246630706e6320c187cdc2a598cf92b9
+freshness.json SHA-256: cc8376eb101c7dea5430405fd61ba4478bc11ba5928f172d9726e154bb354f55
+両方とも取得ファイルの実測値と配布記録が一致。互換性未検証の強制更新は行わない。
