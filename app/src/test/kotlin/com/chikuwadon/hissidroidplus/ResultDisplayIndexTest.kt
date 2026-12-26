@@ -63,7 +63,7 @@ class ResultDisplayIndexTest {
         assertTrue(empty.threads.isEmpty())
         assertTrue(empty.nameCounts.isEmpty())
         val activity =  Files.readString(Paths.get("src/main/java/com/chikuwadon/hissidroidplus/ResultActivity.kt"), StandardCharsets.UTF_8)
-        assertTrue(activity.contains("PostIndex.displayIndex(result)"))
+        assertTrue(activity.contains("applyDisplayIndex(incrementalIndex.snapshot(result))"))
         assertTrue(activity.contains("postKeys[index] == postKeys[index - 1]"))
         assertTrue(activity.contains("val count = entry.count"))
         assertTrue(activity.contains("LruCache<CheckerResult.Post, String>(128)"))

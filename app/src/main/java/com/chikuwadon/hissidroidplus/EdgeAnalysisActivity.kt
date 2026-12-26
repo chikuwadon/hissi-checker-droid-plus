@@ -327,7 +327,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
     private fun renderResults(sections: List<EdgeAnalysis.Section>) {
         resultAnimator?.end()
         frames.clear()
-        sections.flatMap { it.rankings }.forEach(::renderRanking)
+        for (section in sections) section.rankings.forEach(::renderRanking)
         var trend: LinearLayout? = null
         for (section in sections) {
             val join = trend?.takeIf { section.title.contains("反応") }
@@ -335,6 +335,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
         }
         if (resumed && ValueAnimator.areAnimatorsEnabled()) {
             for (i in 0 until min(6, entries.childCount)) Expressive.enter(entries.getChildAt(i), 32L * i)
+            if (frames.isEmpty()) return
             ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = 850L
                 interpolator = android.view.animation.DecelerateInterpolator()

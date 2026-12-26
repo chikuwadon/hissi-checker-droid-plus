@@ -20,6 +20,8 @@ class EdgeAdapter {
         decode(HttpTransport.getForVerification(query.url, Charset.forName("Shift_JIS")), query)
 
     companion object {
+        private val WHITESPACE = Regex("\\s+")
+
         private val LINKED_NUMBER = Regex("\\d{1,6}(?:\\(\\d+\\))?")
         private val NUMBER_SUFFIX = Regex("[^0-9].*$")
         private val HEADER_NUMBER = Regex("^\\s*(\\d+).*$")
@@ -78,7 +80,10 @@ class EdgeAdapter {
                 }
             }
             val seen = HashSet<String>()
-            for (node in doc.select(BLOCKS)) parseBlock(node, result, seen, false)
+            val visited = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Element, Boolean>())
+            for (node in doc.select(BLOCKS)) {
+                if (visited.add(node)) parseBlock(node, result, seen, false)
+            }
             for (anchor in doc.select("a[href]")) {
                 HttpResponseReader.checkInterrupted()
                 if (!isThreadLink(anchor.absUrl("href"))) continue
@@ -92,7 +97,7 @@ class EdgeAdapter {
                             (current.classNames().any { it in KNOWN_BLOCKS } ||
                                 current.selectFirst(BODIES) != null))
                     ) {
-                        parseBlock(current, result, seen, false)
+                        if (visited.add(current)) parseBlock(current, result, seen, false)
                         break
                     }
                     ancestor = current.parent()
@@ -176,6 +181,7 @@ class EdgeAdapter {
                         val post = CheckerResult.Post(title, author, header, "", href)
                         if (PostFormatter.id(post) != "ID:" + query.id) continue
                     }
+                    if (target in seen) continue
                     val bodyNode = node.clone()
                     bodyNode.select(".r-head").remove()
                     var body = bodyNode.wholeText().replace('\u00a0', ' ').trim()
@@ -205,7 +211,7 @@ class EdgeAdapter {
             var content = node.selectFirst(BODIES)
             if (content == null && allowLoose && POST_DATE.matcher(node.text()).find()) {
                 for (part in node.select("p, td, .content, .text")) {
-                    if (part === anchor || part.select("a[href]").isNotEmpty()) continue
+                    if (part === anchor || part.selectFirst("a[href]") != null) continue
                     if (part.text().trim().length > 6) {
                         content = part
                         break
@@ -252,7 +258,7 @@ class EdgeAdapter {
         /** Guard against the exact false row already persisted by earlier versions. */
         internal fun isSavedSearchError(post: CheckerResult.Post): Boolean =
             post.author.isBlank() && !POST_DATE.matcher(post.meta).find() &&
-                SEARCH_ERROR.containsMatchIn(post.body.replace(Regex("\\s+"), " "))
+                SEARCH_ERROR.containsMatchIn(post.body.replace(WHITESPACE, " "))
 
         @JvmStatic
         fun explainEmptyPage(html: String?): String {

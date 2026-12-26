@@ -27,7 +27,7 @@ internal object AppBackup {
 
     private fun prefs(context: Context, name: String) = context.getSharedPreferences(name, Context.MODE_PRIVATE)
     private fun entries(j: JSONObject) = j.keys().asSequence().toList()
-    private fun array(a: JSONArray) = (0 until a.length()).map { a.get(it) }
+    private fun array(a: JSONArray) = (0 until a.length()).asSequence().map { a.get(it) }
     private fun string(value: Any, max: Int): String = (value as? String
         ?: throw IllegalArgumentException("文字列が不正です")).also { require(it.length <= max && !it.any { c -> c.isISOControl() }) }
     private fun integer(value: Any): Long {
@@ -101,8 +101,12 @@ internal object AppBackup {
         return Snapshot(preferences, rows, SavedSearchResults.backupSnapshots(context))
     }
 
-    private fun rowJson(row: SearchHistory.Entry) = JSONArray(listOf(row.url, row.site, row.board,
-        row.date, row.id, row.viewedAt, row.posts, row.archiveTitle))
+    private fun rowJson(row: SearchHistory.Entry) = JSONArray().put(row.url).put(row.site).put(row.board)
+        .put(row.date).put(row.id).put(row.viewedAt).put(row.posts).put(row.archiveTitle)
+
+    private fun rowsJson(rows: List<SearchHistory.Entry>): JSONArray = JSONArray().apply {
+        for (row in rows) put(rowJson(row))
+    }
 
     private fun decodeRows(table: String, data: JSONArray): List<SearchHistory.Entry> {
         require(data.length() <= 100000)
@@ -130,17 +134,22 @@ internal object AppBackup {
         }.let { BackupIntegrity.mergeRows(emptyList(), it) }
     }
 
-    private fun payload(s: Snapshot): String = JSONObject()
+    private fun payload(s: Snapshot, history: JSONObject): String = JSONObject()
         .put("preferences", JSONObject(s.prefs))
-        .put("history", JSONObject(s.rows.mapValues { (_, rows) -> JSONArray(rows.map(::rowJson)) }))
+        .put("history", history)
         .put("results", JSONObject(s.results)).toString()
 
     fun export(context: Context, output: OutputStream) {
         val snapshot = capture(context)
         snapshot.prefs.forEach { (name, j) -> entries(j).forEach { validatePref(name, it, j.get(it)) } }
-        snapshot.rows.forEach { (table, rows) -> decodeRows(table, JSONArray(rows.map(::rowJson))) }
+        val history = JSONObject()
+        snapshot.rows.forEach { (table, rows) ->
+            val encoded = rowsJson(rows)
+            decodeRows(table, encoded)
+            history.put(table, encoded)
+        }
         SavedSearchResults.validateSnapshots(snapshot.results)
-        val body = payload(snapshot)
+        val body = payload(snapshot, history)
         val bytes = JSONObject().put("format", FORMAT).put("version", VERSION)
             .put("sha256", BackupIntegrity.digest(body)).put("payload", body).toString().toByteArray(Charsets.UTF_8)
         require(bytes.size <= BackupIntegrity.MAX_BYTES) { "バックアップが大きすぎます" }
@@ -190,7 +199,7 @@ internal object AppBackup {
                 val value = when {
                     previous == null -> next
                     name == "HomeActivity" && key == "favorite_boards" ->
-                        JSONArray((array(previous as JSONArray) + array(next as JSONArray)).distinct())
+                        JSONArray((array(previous as JSONArray) + array(next as JSONArray)).distinct().toList())
                     name == "other_archive_boards" && key == "favorites" -> {
                         val all = JSONObject(previous as String)
                         val add = JSONObject(next as String)
@@ -198,7 +207,7 @@ internal object AppBackup {
                         all.toString()
                     }
                     key == "archive_keyword_history_v1" ->
-                        JSONArray((array(JSONArray(next as String)) + array(JSONArray(previous as String))).distinct().take(100)).toString()
+                        JSONArray((array(JSONArray(next as String)) + array(JSONArray(previous as String))).distinct().take(100).toList()).toString()
                     else -> next
                 }
                 validatePref(name, key, value)

@@ -83,4 +83,17 @@ class ArchivePageCacheTest {
         assertEquals(25, filtered.totalPages)
         assertTrue(filtered.hasNext)
     }
+    @Test fun memoryTrimRetainsRecentPageAndPosition() {
+        val cache = ArchivePageCache()
+        for (i in 1..24) cache.put(provider, query, page(i))
+        cache.rememberPosition(provider, query, 1, 12, -8)
+        cache.trimToRecent(8)
+        assertEquals(8, cache.size())
+        assertNull(cache.get(provider, query, 2))
+        assertEquals(ArchivePageCache.Position(12, -8), cache.get(provider, query, 1)?.position)
+        cache.put(provider, query, page(25))
+        assertEquals(9, cache.size())
+        cache.trimToRecent(0)
+        assertEquals(0, cache.size())
+    }
 }

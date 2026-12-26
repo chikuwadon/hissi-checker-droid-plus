@@ -24,6 +24,12 @@ class ArchivePageCache @JvmOverloads constructor(private val capacity: Int = 24)
         pages[key] = cached.copy(position = Position(row, offset))
     }
 
+    /** Evict least recently used entries under memory pressure. */
+    fun trimToRecent(keep: Int) {
+        require(keep >= 0)
+        while (pages.size > keep) pages.remove(pages.keys.first())
+    }
+
     fun clear() = pages.clear()
     fun clearKyodemo() {
         pages.keys.removeAll {

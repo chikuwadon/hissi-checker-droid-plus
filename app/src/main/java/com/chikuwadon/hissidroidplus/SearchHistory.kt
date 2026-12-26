@@ -153,10 +153,10 @@ object SearchHistory {
 
     private fun load(context: Context, table: String): List<Entry> = load(db(context), table)
 
-    private fun load(database: SQLiteDatabase, table: String): List<Entry> {
+    private fun load(database: SQLiteDatabase, table: String, range: Pair<String, Array<String>>? = null, order: String = "viewed_at DESC, url ASC"): List<Entry> {
         val out = ArrayList<Entry>()
         database.query(table, arrayOf("url", "site", "board", "day", "user_id", "viewed_at", "posts"),
-            null, null, null, null, "viewed_at DESC, url ASC").use { cursor ->
+            range?.first, range?.second, null, null, order).use { cursor ->
             while (cursor.moveToNext()) {
                 out.add(Entry(cursor.getString(0), cursor.getString(1), cursor.getString(2),
                     cursor.getString(3), cursor.getString(4), cursor.getLong(5), cursor.getInt(6)))
@@ -170,12 +170,15 @@ object SearchHistory {
         val favoriteUrls: Set<String>, val totalCount: Int
     )
 
-    private fun count(database: SQLiteDatabase, table: String): Int =
+    internal fun viewedOrder(sort: Int): String =
+        if (sort == 1) "viewed_at ASC, url ASC" else "viewed_at DESC, url ASC"
+
+    internal fun count(database: SQLiteDatabase, table: String): Int =
         database.rawQuery("SELECT COUNT(*) FROM " + table, null).use { cursor ->
             if (cursor.moveToFirst()) cursor.getInt(0) else 0
         }
 
-    private fun favoriteKeys(database: SQLiteDatabase): Set<String> {
+    internal fun favoriteKeys(database: SQLiteDatabase): Set<String> {
         val keys = HashSet<String>()
         database.query("favorites", arrayOf("url"), null, null, null, null, null).use { cursor ->
             while (cursor.moveToNext()) keys.add(cursor.getString(0))
@@ -201,14 +204,18 @@ object SearchHistory {
 
     fun screenSnapshot(context: Context, favoritesScreen: Boolean, filter: HistoryFilter, sort: Int): ScreenSnapshot {
         val database = db(context)
-        val source = load(database, if (favoritesScreen) "favorites" else "recent")
-        val recentCount = if (favoritesScreen) count(database, "recent") else source.size
-        val keys = if (favoritesScreen) source.mapTo(HashSet()) { it.url } else favoriteKeys(database)
+        val table = if (favoritesScreen) "favorites" else "recent"
+        val range = filter.viewedRange()
+        val order = viewedOrder(sort)
+        val source = load(database, table, range, order)
+        val total = if (range == null) source.size else count(database, table)
+        val recentCount = if (favoritesScreen) count(database, "recent") else total
+        val keys = if (favoritesScreen && range == null) source.mapTo(HashSet()) { it.url } else favoriteKeys(database)
         val favoriteCount = keys.size
         // load() is already newest first, with a deterministic URL tie-break.
         val matched = if (filter.active()) source.filter { filter.matches(it) } else source
-        val rows = if (sort == 0) matched else sorted(matched, sort)
-        return ScreenSnapshot(rows, recentCount, favoriteCount, keys, source.size)
+        val rows = if (sort == 0 || sort == 1) matched else sorted(matched, sort)
+        return ScreenSnapshot(rows, recentCount, favoriteCount, keys, total)
     }
 
     private fun trim(database: SQLiteDatabase, limit: Int) {

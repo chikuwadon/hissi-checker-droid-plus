@@ -102,9 +102,9 @@ object SavedSearchResults {
                 .put("date", q.date).put("url", q.url).put("nextPage", snapshot.nextPage)
                 .put("noMore", snapshot.noMorePages).put("edgeDiagnostic", snapshot.edgeDiagnostic)
                 .put("meta", JSONArray(metadata)).put("counts", JSONArray(counts))
-                .put("hours", hours?.let { JSONArray(it.toList()) } ?: JSONObject.NULL)
+                .put("hours", hours?.let { values -> JSONArray().apply { values.forEach { put(it) } } } ?: JSONObject.NULL)
                 .put("posts", JSONArray().apply { posts.forEach { p ->
-                    put(JSONArray(listOf(p.title, p.author, p.meta, p.body, p.link, p.referenceCount)))
+                    put(JSONArray().put(p.title).put(p.author).put(p.meta).put(p.body).put(p.link).put(p.referenceCount))
                 } }).put("threads", JSONObject(threads)).put("names", JSONArray(names))
         }
     }

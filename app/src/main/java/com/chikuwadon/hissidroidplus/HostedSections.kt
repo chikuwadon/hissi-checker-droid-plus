@@ -29,6 +29,13 @@ class ArchiveFragment : Fragment() {
         content?.resume()
     }
 
+    fun trimMemory() { content?.trimMemory() }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        content?.trimMemory()
+    }
+
     override fun onDestroyView() {
         content?.dispose()
         content = null
@@ -73,6 +80,11 @@ open class HistoryFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         content?.resume()
+    }
+
+    override fun onPause() {
+        content?.pause()
+        super.onPause()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

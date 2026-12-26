@@ -15,6 +15,9 @@ object HissiHtmlDecoder {
     fun decode(bytes: ByteArray, declared: Charset, hissi: Boolean): String {
         val initial = String(bytes, declared)
         if (!hissi || declared != StandardCharsets.UTF_8) return initial
+        // A malformed UTF-8 sequence decoded with replacement necessarily emits U+FFFD.
+        // Valid literal U+FFFD still takes the strict validation path below.
+        if ('\uFFFD' !in initial) return initial
         try {
             StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)

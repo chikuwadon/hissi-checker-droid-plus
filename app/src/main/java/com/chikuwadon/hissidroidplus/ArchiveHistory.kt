@@ -152,10 +152,10 @@ object ArchiveHistory {
             }.getOrDefault(false))
         }
     }
-    private fun load(database: SQLiteDatabase, table: String): List<SearchHistory.Entry> {
+    private fun load(database: SQLiteDatabase, table: String, range: Pair<String, Array<String>>? = null, order: String = "viewed_at DESC, url ASC"): List<SearchHistory.Entry> {
         val rows = ArrayList<SearchHistory.Entry>()
         database.query(table, arrayOf("url","provider","board","day","title","viewed_at","posts"),
-            null,null,null,null,"viewed_at DESC, url ASC").use { c ->
+            range?.first,range?.second,null,null,order).use { c ->
             while (c.moveToNext()) rows.add(SearchHistory.Entry(c.getString(0), c.getString(1),
                 c.getString(2), c.getString(3), "", c.getLong(5), c.getInt(6), c.getString(4)))
         }
@@ -178,18 +178,16 @@ object ArchiveHistory {
 
     fun screenSnapshot(context: Context, favorites: Boolean, filter: HistoryFilter, sort: Int): SearchHistory.ScreenSnapshot {
         val database = db(context)
-        val source = load(database, if (favorites) "favorites" else "recent")
-        val keys = if (favorites) source.mapTo(HashSet()) { it.url } else HashSet<String>().apply {
-            database.query("favorites", arrayOf("url"), null,null,null,null,null).use { c ->
-                while (c.moveToNext()) add(c.getString(0))
-            }
-        }
-        val recentCount = if (!favorites) source.size else database.rawQuery("SELECT COUNT(*) FROM recent", null).use {
-            if (it.moveToFirst()) it.getInt(0) else 0
-        }
+        val table = if (favorites) "favorites" else "recent"
+        val range = filter.viewedRange()
+        val order = SearchHistory.viewedOrder(sort)
+        val source = load(database, table, range, order)
+        val total = if (range == null) source.size else SearchHistory.count(database, table)
+        val keys = if (favorites && range == null) source.mapTo(HashSet()) { it.url } else SearchHistory.favoriteKeys(database)
+        val recentCount = if (!favorites) total else SearchHistory.count(database, "recent")
         val matched = if (filter.active()) source.filter { filter.matches(it) } else source
-        return SearchHistory.ScreenSnapshot(if (sort == 0) matched else sorted(matched, sort),
-            recentCount, keys.size, keys, source.size)
+        return SearchHistory.ScreenSnapshot(if (sort == 0 || sort == 1) matched else sorted(matched, sort),
+            recentCount, keys.size, keys, total)
     }
     fun record(context: Context, entry: SearchHistory.Entry) {
         if (!entry.isArchive || threadUrl(entry.url).isEmpty()) return

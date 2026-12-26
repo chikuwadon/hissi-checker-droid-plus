@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""Measure unsigned builds and test caches on a trusted, isolated runner.
+
+The baseline directory must contain an extracted v1.4.0 source tree. No signing
+credentials are passed to Gradle. Results are written to the requested path.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import time
+from zipfile import ZipFile
+
+
+def build_environment():
+    env = os.environ.copy()
+    for key in list(env):
+        if key.startswith("HISSI_KEYSTORE_") or key in {
+            "GH_TOKEN", "GITHUB_TOKEN", "ACTIONS_RUNTIME_TOKEN",
+            "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "GRADLE_ENCRYPTION_KEY",
+        }:
+            env.pop(key)
+    return env
+
+
+def apk_fingerprint(directory):
+    files = list((directory / "app/build/outputs/apk/release").glob("*.apk"))
+    if len(files) != 1:
+        raise RuntimeError(f"Expected one unsigned release APK, found {len(files)}")
+    path = files[0]
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    with ZipFile(path) as archive:
+        entries = {
+            entry.filename: hashlib.sha256(archive.read(entry)).hexdigest()
+            for entry in archive.infolist() if not entry.is_dir()
+        }
+    return digest, entries
+
+
+def selected_versions(snapshot, module):
+    resolved = json.loads(snapshot.read_text(encoding="utf-8"))["manifests"]["settings.gradle"]["resolved"]
+    prefix = f"org.jetbrains.kotlin:{module}:"
+    return sorted(key.removeprefix(prefix) for key in resolved if key.startswith(prefix))
+
+
+def run_gradle(directory, args, log_dir, name, env, required=True):
+    start = time.monotonic()
+    log = log_dir / (name + ".log")
+    with log.open("w", encoding="utf-8") as stream:
+        result = subprocess.run(
+            ["gradle", "--daemon", "--console=plain", *args],
+            cwd=directory, env=env, stdout=stream, stderr=subprocess.STDOUT,
+            check=False,
+        )
+    seconds = round(time.monotonic() - start, 3)
+    output = log.read_text(encoding="utf-8", errors="replace")
+    print(f"{name}: {seconds:.3f}s, exit={result.returncode}", flush=True)
+    if result.returncode and required:
+        print("\n".join(output.splitlines()[-50:]), flush=True)
+        raise RuntimeError(f"{name} failed")
+    return result.returncode, seconds, output
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--baseline-dir", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    project = Path.cwd().resolve()
+    baseline = args.baseline_dir.resolve()
+    if project == baseline or not (baseline / "app/build.gradle").is_file():
+        parser.error("baseline must be a separate v1.4.0 source tree")
+    properties = (project / "gradle.properties").read_text(encoding="utf-8")
+    for setting in ("org.gradle.caching=false", "systemProp.kotlin.caching.enabled=false"):
+        if setting not in {line.strip() for line in properties.splitlines()}:
+            parser.error(f"Expected the safe default {setting}")
+    env = build_environment()
+    report = {"baseline": "v1.4.0", "method": {
+        "task": ":app:assembleRelease",
+        "clean_builds": 2,
+        "dependency_cache": "warmed before timing",
+        "build_cache": "disabled for timing",
+        "configuration_cache": "disabled for timing",
+        "signing": "unsigned for timing",
+        "clock": "monotonic wall time including Gradle startup",
+    }, "clean_seconds": {"baseline": [], "development": []}}
+    with tempfile.TemporaryDirectory(prefix="hissi-build-audit-") as tmp:
+        tmp = Path(tmp)
+        # Keep logs and the isolated local cache private and out of uploaded artifacts.
+        tmp.chmod(0o700)
+        run = lambda directory, flags, name, **kw: run_gradle(
+            directory, flags, tmp, name, env, **kw
+        )
+        no_cache = ["--no-build-cache", "--no-configuration-cache"]
+        offline = ["--offline", *no_cache]
+        # Validate the selected graph before allowing any build-cache trial.
+        run(project, [*no_cache, "-I", "tools/resolved-dependency-snapshot.gradle",
+                      ":app:compileDebugUnitTestKotlin", ":app:lintDebug",
+                      ":app:assembleDebug", "exportResolvedDependencySnapshot"],
+            "snapshot-debug")
+        snapshot = project / "build/reports/dependencies/resolved-snapshot.json"
+        subprocess.run(
+            ["python3", "tools/validate_resolved_dependency_snapshot.py", str(snapshot)],
+            cwd=project, env=env, check=True,
+        )
+        # Release uses additional independent AGP tool configurations. Validate
+        # the project graph with its existing validator, then inspect the
+        # compiler and plugin in the separate release graph as well.
+        release_snapshot = tmp / "release-snapshot.json"
+        run(project, [*no_cache, "-I", "tools/resolved-dependency-snapshot.gradle",
+                      f"-PresolvedSnapshotOutput={release_snapshot}",
+                      ":app:assembleRelease", "exportResolvedDependencySnapshot"],
+            "snapshot-release")
+        kotlin = {}
+        for variant, graph in (("debug", snapshot), ("release", release_snapshot)):
+            kotlin[variant] = {}
+            for module in ("kotlin-gradle-plugin", "kotlin-compiler-embeddable"):
+                versions = selected_versions(graph, module)
+                if versions != ["2.4.21"]:
+                    raise RuntimeError(f"Unexpected selected {variant} {module} versions: {versions}")
+                kotlin[variant][module] = versions
+        report["security"] = {
+            "selected_kotlin": kotlin,
+            "snapshot_validated": True,
+            "cve_2026_53914_fixed_from": "2.4.20",
+            "kotlin_caching_enabled": False,
+            "remote_build_cache_used": False,
+        }
+        run(baseline, [*no_cache, ":app:assembleRelease"], "warm-baseline")
+        for iteration in range(1, 3):
+            for label, directory in (("baseline", baseline), ("development", project)):
+                run(directory, [*offline, ":app:clean"], f"clean-{label}-{iteration}")
+                _, seconds, _ = run(directory, [*offline, ":app:assembleRelease"],
+                                    f"timed-{label}-{iteration}")
+                report["clean_seconds"][label].append(seconds)
+
+        # Test strict configuration-cache storage and reuse on the normal QA tasks.
+        qa = [":app:testDebugUnitTest", ":app:lintDebug", ":app:assembleDebug",
+              ":app:assembleRelease"]
+        run(project, [*offline, ":app:clean"], "clean-configuration")
+        cc_flags = ["--offline", "--no-build-cache", "--configuration-cache",
+                    "--configuration-cache-problems=fail", *qa]
+        first, first_s, first_log = run(project, cc_flags, "configuration-store", required=False)
+        second, second_s, second_log = (1, None, "")
+        if first == 0:
+            second, second_s, second_log = run(
+                project, cc_flags, "configuration-reuse", required=False
+            )
+        reused = "Reusing configuration cache" in second_log or "Configuration cache entry reused" in second_log
+        report["configuration_cache"] = {
+            "compatible": first == 0 and second == 0 and reused,
+            "store_exit": first, "reuse_exit": second, "reused": reused,
+            "store_seconds": first_s, "reuse_seconds": second_s,
+        }
+        if first or second or not reused:
+            relevant = first_log if first else second_log
+            report["configuration_cache"]["diagnostics"] = [
+                line.replace(str(project), "<project>").replace(str(tmp), "<temporary>")
+                for line in relevant.splitlines()
+                if re.search(r"configuration cache problem|cannot serialize|not supported|"
+                             r"cannot be reused|discarded|FAILURE:", line, re.IGNORECASE)
+            ][:12]
+            print("\n".join(relevant.splitlines()[-35:]), flush=True)
+        _, incremental_s, _ = run(project, [*offline, *qa], "configuration-off-incremental")
+        report["configuration_cache"]["off_incremental_seconds"] = incremental_s
+
+        # Never share this cache, and refuse a remote cache configured by build logic.
+        cache = tmp / "local-build-cache"
+        cache.mkdir(mode=0o700)
+        init = tmp / "isolated-cache.gradle"
+        init.write_text("""gradle.settingsEvaluated { settings ->
+  if (settings.buildCache.remote != null) {
+    throw new GradleException('Remote build cache is forbidden for this audit')
+  }
+  settings.buildCache.local.directory = new File(System.getenv('HISSI_AUDIT_CACHE_DIR'))
+  settings.buildCache.local.enabled = true
+}
+""", encoding="utf-8")
+        env["HISSI_AUDIT_CACHE_DIR"] = str(cache)
+        cache_flags = ["--offline", "--no-configuration-cache", "--build-cache",
+                       "-I", str(init)]
+        run(project, [*offline, ":app:clean"], "clean-cache-populate")
+        _, populate_s, _ = run(project, [*cache_flags, ":app:assembleRelease"], "cache-populate")
+        first_hash, first_entries = apk_fingerprint(project)
+        run(project, [*offline, ":app:clean"], "clean-cache-restore")
+        _, restore_s, restore_log = run(project, [*cache_flags, ":app:assembleRelease"], "cache-restore")
+        second_hash, second_entries = apk_fingerprint(project)
+        hits = len(re.findall(r"^> Task .* FROM-CACHE$", restore_log, re.MULTILINE))
+        if first_entries != second_entries:
+            raise RuntimeError("Cached APK contents differ from the populated build")
+        report["build_cache"] = {
+            "scope": "private temporary local directory only",
+            "restored_tasks": hits, "populate_seconds": populate_s,
+            "restore_seconds": restore_s, "apk_entries_identical": True,
+            "apk_bytes_identical": first_hash == second_hash,
+            "default_enabled": False,
+        }
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    main()

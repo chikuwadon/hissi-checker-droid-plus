@@ -19,6 +19,28 @@ data class HistoryFilter(
     }
     private val needle = id.replace(ID_PREFIX, "")
 
+    /** SQL prefilter only for valid Tokyo calendar dates; Kotlin remains authoritative. */
+    internal fun viewedRange(): Pair<String, Array<String>>? {
+        if (byPostDate || (from.isEmpty() && to.isEmpty())) return null
+        return runCatching {
+            val clauses = ArrayList<String>()
+            val args = ArrayList<String>()
+            if (from.isNotEmpty()) {
+                require(from.matches(DAY))
+                val day = java.time.LocalDate.parse(from, DateTimeFormatter.BASIC_ISO_DATE)
+                clauses.add("viewed_at >= ?")
+                args.add(day.atStartOfDay(TOKYO).toInstant().toEpochMilli().toString())
+            }
+            if (to.isNotEmpty()) {
+                require(to.matches(DAY))
+                val day = java.time.LocalDate.parse(to, DateTimeFormatter.BASIC_ISO_DATE)
+                clauses.add("viewed_at < ?")
+                args.add(day.plusDays(1).atStartOfDay(TOKYO).toInstant().toEpochMilli().toString())
+            }
+            clauses.joinToString(" AND ") to args.toTypedArray()
+        }.getOrNull()
+    }
+
     fun active(): Boolean = board.isNotEmpty() || id.isNotEmpty() || from.isNotEmpty() || to.isNotEmpty()
     fun matches(entry: SearchHistory.Entry): Boolean {
         if (board.isNotEmpty()) {

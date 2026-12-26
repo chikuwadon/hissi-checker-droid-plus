@@ -72,6 +72,7 @@ class HomeActivity : CheckerActivity() {
     private var restoreResultOnResume = false
     private var suppressInitialVisit = false
     private var retainHostForDeepLink = false
+    private var hostedSectionsInitialized = false
     var activeDestination = MainNavigation.Destination.HOME
         private set
 
@@ -297,26 +298,29 @@ class HomeActivity : CheckerActivity() {
         }
         pendingDestination = null
         val manager = supportFragmentManager
-        val transaction = manager.beginTransaction().setReorderingAllowed(true)
-        for (section in MainNavigation.hosted.filter { it != MainNavigation.Destination.HOME }) {
-            val fragment = manager.findFragmentByTag(section.name)
-            if (section == target) {
-                val screen = fragment ?: when (section) {
-                    MainNavigation.Destination.ARCHIVE -> ArchiveFragment()
-                    MainNavigation.Destination.HISTORY -> HistoryFragment()
-                    MainNavigation.Destination.FAVORITES -> FavoritesFragment()
-                    MainNavigation.Destination.SETTINGS -> SettingsFragment()
-                    else -> error("Unsupported hosted section: $section")
+        if (!hostedSectionsInitialized || target != activeDestination) {
+            val transaction = manager.beginTransaction().setReorderingAllowed(true)
+            for (section in MainNavigation.hosted.filter { it != MainNavigation.Destination.HOME }) {
+                val fragment = manager.findFragmentByTag(section.name)
+                if (section == target) {
+                    val screen = fragment ?: when (section) {
+                        MainNavigation.Destination.ARCHIVE -> ArchiveFragment()
+                        MainNavigation.Destination.HISTORY -> HistoryFragment()
+                        MainNavigation.Destination.FAVORITES -> FavoritesFragment()
+                        MainNavigation.Destination.SETTINGS -> SettingsFragment()
+                        else -> error("Unsupported hosted section: $section")
+                    }
+                    if (fragment == null) transaction.add(R.id.main_section_container, screen, section.name)
+                    else transaction.show(screen)
+                    transaction.setMaxLifecycle(screen, Lifecycle.State.RESUMED)
+                } else if (fragment != null) {
+                    transaction.hide(fragment)
+                    transaction.setMaxLifecycle(fragment, Lifecycle.State.STARTED)
                 }
-                if (fragment == null) transaction.add(R.id.main_section_container, screen, section.name)
-                else transaction.show(screen)
-                transaction.setMaxLifecycle(screen, Lifecycle.State.RESUMED)
-            } else if (fragment != null) {
-                transaction.hide(fragment)
-                transaction.setMaxLifecycle(fragment, Lifecycle.State.STARTED)
             }
+            transaction.commitNow()
+            hostedSectionsInitialized = true
         }
-        transaction.commitNow()
         activeDestination = target
         if (!restoreResultOnResume && !suppressInitialVisit) MainNavigation.rememberDestination(this, target)
         searchMotion?.show(busy && target == MainNavigation.Destination.HOME)
@@ -834,6 +838,13 @@ class HomeActivity : CheckerActivity() {
         MainNavigation.refresh(this)
         if (!isFinishing && themeAtCreation != AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)) {
             recreate()
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            (supportFragmentManager.findFragmentByTag(MainNavigation.Destination.ARCHIVE.name) as? ArchiveFragment)?.trimMemory()
         }
     }
 

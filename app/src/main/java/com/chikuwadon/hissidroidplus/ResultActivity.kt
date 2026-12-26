@@ -84,6 +84,8 @@ class ResultActivity : CheckerActivity() {
     private var inboundEdgeSearch = false
     private var result = CheckerResult()
     private var threadRows: List<PostIndex.ThreadRow> = emptyList()
+    private var pageAppender: ResultRepository.PageAppender? = null
+    private var incrementalIndex = PostIndex.IncrementalDisplayIndex()
     private var postKeys: List<String> = emptyList()
     private var chartDated: Int? = null
     private var nameCounts: Map<String, Int> = emptyMap()
@@ -371,24 +373,41 @@ class ResultActivity : CheckerActivity() {
         paging = true
         val page = nextPage
         val sourceUrl = result.sourceUrl
+        val owner = result
+        val index = incrementalIndex
+        val detached = CheckerResult().apply {
+            if (pageAppender == null) posts.addAll(owner.posts)
+            names.addAll(owner.names)
+            threads.putAll(owner.threads)
+        }
+        val appender = pageAppender ?: ResultRepository.PageAppender(detached)
         worker.execute {
             try {
                 val addition = repository.nextPage(sourceUrl, page)
+                val before = appender.size
+                val added = appender.append(addition)
+                val newPosts = appender.postsAfter(before)
+                val display = if (added) index.snapshot(appender.indexInput(detached.names, detached.threads)) else null
                 runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    val added = ResultRepository.appendPage(result, addition)
+                    if (isFinishing || isDestroyed || result !== owner || incrementalIndex !== index) return@runOnUiThread
+                    pageAppender = appender
                     if (!added) noMorePages = true
                     nextPage = page + 1
-                    paging = false
-                    if (added) {
-                        rebuildIndexes()
+                    if (display != null) {
+                        result.posts.addAll(newPosts)
+                        applyDisplayIndex(display)
                         adapter.notifyDataSetChanged()
                         updateHeader()
                     }
                     rememberLoadedResult()
+                    paging = false
                 }
             } catch (_: Exception) {
                 runOnUiThread {
+                    if (isFinishing || isDestroyed || result !== owner || incrementalIndex !== index) return@runOnUiThread
+                    pageAppender = null
+                    incrementalIndex = PostIndex.IncrementalDisplayIndex()
+                    incrementalIndex.snapshot(result)
                     paging = false
                     noMorePages = true
                     if (!isFinishing && !isDestroyed) {
@@ -900,8 +919,16 @@ class ResultActivity : CheckerActivity() {
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
 
-    private fun rebuildIndexes() {
-        val index = PostIndex.displayIndex(result)
+    private fun rebuildIndexes(append: Boolean = false) {
+        if (!append) {
+            incrementalIndex = PostIndex.IncrementalDisplayIndex()
+            pageAppender = null
+            paging = false
+        }
+        applyDisplayIndex(incrementalIndex.snapshot(result))
+    }
+
+    private fun applyDisplayIndex(index: PostIndex.DisplayIndex) {
         threadRows = index.threads
         postKeys = index.postKeys
         nameCounts = index.nameCounts
