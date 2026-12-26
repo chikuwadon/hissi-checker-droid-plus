@@ -38,7 +38,12 @@ class DevelopmentVersionContractTest {
         assertTrue(workflow.contains("apksigner\" verify --verbose"))
         assertTrue(workflow.contains("/certificate SHA-256 digest:/"))
         assertFalse(workflow.contains("(Signer #1|V2 Signer): certificate SHA-256 digest:"))
-        assertTrue(workflow.contains("gh release download v1.3.2"))
+        assertTrue(workflow.contains("baseline_version=v1.4.0"))
+        assertTrue(workflow.contains("baseline_version=v1.3.2"))
+        assertTrue(workflow.contains("gh release download \"\$baseline_version\""))
+        assertTrue(workflow.contains("sha256sum -c SHA256SUMS.txt"))
+        assertTrue(workflow.contains("tools/audit_apk_size.py"))
+        assertTrue(workflow.contains("--no-configuration-cache --no-build-cache :app:assembleRelease"))
         assertFalse(workflow.contains("publish-v1-3-0:"))
         assertFalse(workflow.contains("gh release create v1.3.2"))
     }
