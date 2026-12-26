@@ -152,10 +152,10 @@ object ArchiveHistory {
             }.getOrDefault(false))
         }
     }
-    private fun load(database: SQLiteDatabase, table: String, range: Pair<String, Array<String>>? = null): List<SearchHistory.Entry> {
+    private fun load(database: SQLiteDatabase, table: String, range: Pair<String, Array<String>>? = null, order: String = "viewed_at DESC, url ASC"): List<SearchHistory.Entry> {
         val rows = ArrayList<SearchHistory.Entry>()
         database.query(table, arrayOf("url","provider","board","day","title","viewed_at","posts"),
-            range?.first,range?.second,null,null,"viewed_at DESC, url ASC").use { c ->
+            range?.first,range?.second,null,null,order).use { c ->
             while (c.moveToNext()) rows.add(SearchHistory.Entry(c.getString(0), c.getString(1),
                 c.getString(2), c.getString(3), "", c.getLong(5), c.getInt(6), c.getString(4)))
         }
@@ -180,7 +180,13 @@ object ArchiveHistory {
         val database = db(context)
         val table = if (favorites) "favorites" else "recent"
         val range = filter.viewedRange()
-        val source = load(database, table, range)
+        val order = when (sort) {
+            1 -> "viewed_at ASC, url ASC"
+            4 -> "posts DESC, viewed_at DESC, url ASC"
+            5 -> "posts ASC, viewed_at DESC, url ASC"
+            else -> "viewed_at DESC, url ASC"
+        }
+        val source = load(database, table, range, order)
         val total = if (range == null) source.size else database.rawQuery("SELECT COUNT(*) FROM " + table, null).use {
             if (it.moveToFirst()) it.getInt(0) else 0
         }
@@ -193,7 +199,7 @@ object ArchiveHistory {
             if (it.moveToFirst()) it.getInt(0) else 0
         }
         val matched = if (filter.active()) source.filter { filter.matches(it) } else source
-        return SearchHistory.ScreenSnapshot(if (sort == 0) matched else sorted(matched, sort),
+        return SearchHistory.ScreenSnapshot(if (sort == 0 || sort == 1 || sort == 4 || sort == 5) matched else sorted(matched, sort),
             recentCount, keys.size, keys, total)
     }
     fun record(context: Context, entry: SearchHistory.Entry) {
