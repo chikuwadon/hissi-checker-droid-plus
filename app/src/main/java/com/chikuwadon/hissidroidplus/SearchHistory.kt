@@ -170,12 +170,15 @@ object SearchHistory {
         val favoriteUrls: Set<String>, val totalCount: Int
     )
 
-    private fun count(database: SQLiteDatabase, table: String): Int =
+    internal fun viewedOrder(sort: Int): String =
+        if (sort == 1) "viewed_at ASC, url ASC" else "viewed_at DESC, url ASC"
+
+    internal fun count(database: SQLiteDatabase, table: String): Int =
         database.rawQuery("SELECT COUNT(*) FROM " + table, null).use { cursor ->
             if (cursor.moveToFirst()) cursor.getInt(0) else 0
         }
 
-    private fun favoriteKeys(database: SQLiteDatabase): Set<String> {
+    internal fun favoriteKeys(database: SQLiteDatabase): Set<String> {
         val keys = HashSet<String>()
         database.query("favorites", arrayOf("url"), null, null, null, null, null).use { cursor ->
             while (cursor.moveToNext()) keys.add(cursor.getString(0))
@@ -203,7 +206,7 @@ object SearchHistory {
         val database = db(context)
         val table = if (favoritesScreen) "favorites" else "recent"
         val range = filter.viewedRange()
-        val order = if (sort == 1) "viewed_at ASC, url ASC" else "viewed_at DESC, url ASC"
+        val order = viewedOrder(sort)
         val source = load(database, table, range, order)
         val total = if (range == null) source.size else count(database, table)
         val recentCount = if (favoritesScreen) count(database, "recent") else total

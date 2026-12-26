@@ -180,22 +180,11 @@ object ArchiveHistory {
         val database = db(context)
         val table = if (favorites) "favorites" else "recent"
         val range = filter.viewedRange()
-        val order = when (sort) {
-            1 -> "viewed_at ASC, url ASC"
-            else -> "viewed_at DESC, url ASC"
-        }
+        val order = SearchHistory.viewedOrder(sort)
         val source = load(database, table, range, order)
-        val total = if (range == null) source.size else database.rawQuery("SELECT COUNT(*) FROM " + table, null).use {
-            if (it.moveToFirst()) it.getInt(0) else 0
-        }
-        val keys = if (favorites && range == null) source.mapTo(HashSet()) { it.url } else HashSet<String>().apply {
-            database.query("favorites", arrayOf("url"), null,null,null,null,null).use { c ->
-                while (c.moveToNext()) add(c.getString(0))
-            }
-        }
-        val recentCount = if (!favorites) total else database.rawQuery("SELECT COUNT(*) FROM recent", null).use {
-            if (it.moveToFirst()) it.getInt(0) else 0
-        }
+        val total = if (range == null) source.size else SearchHistory.count(database, table)
+        val keys = if (favorites && range == null) source.mapTo(HashSet()) { it.url } else SearchHistory.favoriteKeys(database)
+        val recentCount = if (!favorites) total else SearchHistory.count(database, "recent")
         val matched = if (filter.active()) source.filter { filter.matches(it) } else source
         return SearchHistory.ScreenSnapshot(if (sort == 0 || sort == 1) matched else sorted(matched, sort),
             recentCount, keys.size, keys, total)
