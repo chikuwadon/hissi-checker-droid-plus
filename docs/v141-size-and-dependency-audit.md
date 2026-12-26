@@ -27,3 +27,9 @@ GitHub Actions run 51977681732 / artifact 17923611567: 成功。12月24日の解
 取得ZIP SHA-256: dc2e371c6ccf89f02b1ced1bf4f4b51a246630706e6320c187cdc2a598cf92b9
 freshness.json SHA-256: cc8376eb101c7dea5430405fd61ba4478bc11ba5928f172d9726e154bb354f55
 両方とも取得ファイルの実測値と配布記録が一致。互換性未検証の強制更新は行わない。
+
+## Lossless PNG audit
+
+Run 51978976957 succeeded against dev a2143b8fd20fbc96ec9cf0dd1ac57cb1be4bcbb6. Pillow 12.1.1 preserved RGBA pixels, dimensions and checked color metadata. Foreground PNG: 62931 -> 62931 bytes; launcher PNG: 18930 -> 18930 bytes. No replacement adopted. This establishes no benefit from this encoder, not global PNG optimality. Signed APK comparison remains pending.
+
+Dependency audit run 51977681732 reported 185 modules (137 current, 2 prerelease-selected, 44 update-available, 2 selected-ahead-of-index). Individual candidate equivalence and extracted JSON checksum require independent artifact verification; aggregate logs alone do not establish either.
