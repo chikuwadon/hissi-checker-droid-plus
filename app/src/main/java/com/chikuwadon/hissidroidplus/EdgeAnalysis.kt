@@ -85,8 +85,8 @@ class EdgeAnalysis private constructor(
                         topics.clear()
                         rankings.clear()
                     } else if (title.isNotEmpty() && child.tagName() != "br") {
-                        // The document is local to parse(); flattened children are disjoint.
-                        val safe = child
+                        // Isolate sibling-sensitive extraction from adjacent analysis sections.
+                        val safe = child.clone()
                         for (reason in safe.select("details")) {
                             parseExplanations(reason, explanations, notes)
                             reason.remove()
@@ -148,8 +148,8 @@ class EdgeAnalysis private constructor(
             explanations: MutableMap<String, String>,
             extras: StringBuilder
         ) {
-            // The caller removes this details node after extraction.
-            val copy = note.selectFirst(".details-c") ?: note
+            // Preserve nested details for subsequent extraction from the original subtree.
+            val copy = (note.selectFirst(".details-c") ?: note).clone()
             copy.select("script,style,summary,template").remove()
             val labelNodes = copy.select(".bx-label")
             for (label in labelNodes) {
