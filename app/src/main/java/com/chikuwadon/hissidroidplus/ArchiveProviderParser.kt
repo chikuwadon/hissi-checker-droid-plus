@@ -12,6 +12,8 @@ class NukoPageFormatException(message: String) : IOException(message)
 
 /** Parsed from the saved first and second search pages, without executing site scripts. */
 object ArchiveProviderParser {
+    private val boardCode = Regex("[A-Za-z0-9_]{1,60}")
+    private val numberedResult = Regex("^\\s*(\\d+)[:：]")
     private val kyodemoCount = Regex("([0-9,]+)(\\+?)\\s*スレ\\s*\\(\\s*(\\d+)\\s*/\\s*(\\d+)\\s*\\)")
     private val otherCount = Regex("([0-9,]+)(\\+?)\\s*(?:スレッド|スレ|件)\\s*\\(\\s*(\\d+)\\s*/\\s*(\\d+)\\s*\\)")
     private val countOnly = Regex("(?:検索結果\\s*[:：]?\\s*)?([0-9,]+)(\\+?)\\s*(?:スレッド|スレ|件)(?:\\s*(?:ヒット|該当))?")
@@ -37,7 +39,7 @@ object ArchiveProviderParser {
 
     @JvmStatic
     fun kyodemoBoard(html: String, page: Int, code: String, name: String): ArchivePage {
-        require(code.matches(Regex("[A-Za-z0-9_]{1,60}")))
+        require(code.matches(boardCode))
         return parseKyodemo(html, page, code, name.ifBlank { code })
     }
 
@@ -118,7 +120,7 @@ object ArchiveProviderParser {
             ((offset - 1) / 50 + 1).takeIf { it <= ArchiveRepository.MAX_PAGE }?.toInt()
         }
         val firstRow = doc.selectFirst("article.panel-block h2.cltitle")?.text()?.let {
-            Regex("^\\s*(\\d+)[:：]").find(it)?.groupValues?.get(1)?.toLongOrNull()
+            numberedResult.find(it)?.groupValues?.get(1)?.toLongOrNull()
         }
         if (page > 1 && firstRow != (page.toLong() - 1) * 50 + 1)
             throw IOException("指定ページと取得ページが一致しません")
