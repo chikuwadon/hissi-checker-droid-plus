@@ -303,3 +303,73 @@ jobs:
           path: transfer-tools/
           retention-days: 1
           if-no-files-found: error
+
+  hissi-full-audit-20261227:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 14c84d9425abf773a90d94d84bd43c97135b74d3
+          persist-credentials: false
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: ''
+      - uses: gradle/actions/setup-gradle@v6.5.0
+        with:
+          gradle-version: '9.9.4'
+          cache-read-only: true
+      - name: Resolve and compare all selected modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+          if [[ -d "$ANDROID_HOME/platforms/android-37.0" && ! -e "$ANDROID_HOME/platforms/android-37" ]]; then
+            ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
+          fi
+          bash tools/gradle-retry.sh --no-daemon --no-build-cache -I tools/resolved-dependency-snapshot.gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug exportResolvedDependencySnapshot
+          mkdir -p audit-transfer
+          cp build/reports/dependencies/resolved-snapshot.json audit-transfer/
+          git rev-parse HEAD > audit-transfer/source-sha.txt
+          sdkmanager --list > audit-transfer/sdk-list.txt
+          java -version 2> audit-transfer/java-version.txt
+          python3 - <<'PY'
+          import json, re, urllib.request, xml.etree.ElementTree as E, concurrent.futures
+          from pathlib import Path
+          p=Path('audit-transfer')
+          graph=json.loads((p/'resolved-snapshot.json').read_text())['manifests']['settings.gradle']['resolved']
+          modules={}
+          for key in graph:
+              g,a,v=key.split(':',2)
+              modules.setdefault((g,a),set()).add(v)
+          def fetch(item):
+              (g,a),versions=item
+              rel=g.replace('.','/')+'/'+a+'/maven-metadata.xml'
+              bases=['https://dl.google.com/dl/android/maven2','https://repo.maven.apache.org/maven2'] if g.startswith(('androidx','com.android','com.google.android')) else ['https://repo.maven.apache.org/maven2','https://dl.google.com/dl/android/maven2']
+              for base in bases:
+                  try:
+                      url=base+'/'+rel
+                      data=urllib.request.urlopen(url,timeout=20).read()
+                      root=E.fromstring(data)
+                      stable=[v.text for v in root.findall('./versioning/versions/version') if v.text and not re.search(r'alpha|beta|rc|snapshot|preview|milestone|[.-]m[0-9]|[.-]dev|[.-]eap',v.text,re.I)]
+                      (p/(g+'--'+a+'.xml')).write_bytes(data)
+                      return dict(module=g+':'+a,selected=sorted(versions),stable=stable,release=root.findtext('versioning/release'),url=url)
+                  except Exception:
+                      pass
+              return dict(module=g+':'+a,selected=sorted(versions),error='metadata unavailable')
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+              results=list(pool.map(fetch,sorted(modules.items())))
+          (p/'comparison.json').write_text(json.dumps(results,indent=2))
+          PY
+          cd audit-transfer
+          sha256sum * > SHA256SUMS
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: hissi-full-audit-20261227
+          path: audit-transfer/
+          retention-days: 1
+          if-no-files-found: error
