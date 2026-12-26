@@ -1,0 +1,51 @@
+name: Hissi lossless image audit
+on:
+  push:
+    branches: [dependency-cache]
+    paths: ['.github/workflows/hissi-image-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: a2143b8fd20fbc96ec9cf0dd1ac57cb1be4bcbb6
+          persist-credentials: false
+      - name: Optimize and verify PNG pixels
+        run: |
+          set -euo pipefail
+          mkdir transfer
+          python3 - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          import json
+          report = []
+          for source in sorted(Path("app/src/main/res").rglob("*.png")):
+              target = Path("transfer") / source.name
+              with Image.open(source) as original:
+                  original.load()
+                  original.save(target, optimize=True)
+                  with Image.open(target) as candidate:
+                      assert original.size == candidate.size
+                      assert original.convert("RGBA").tobytes() == candidate.convert("RGBA").tobytes()
+                      assert original.info.get("icc_profile") == candidate.info.get("icc_profile")
+                      for key in ("gamma", "srgb", "dpi", "chromaticity"):
+                          assert original.info.get(key) == candidate.info.get(key), key
+              before, after = source.stat().st_size, target.stat().st_size
+              report.append(dict(path=str(source), before=before, after=after))
+              if after >= before:
+                  target.unlink()
+          Path("transfer/report.json").write_text(json.dumps(report, indent=2))
+          print(json.dumps(report, indent=2))
+          PY
+          cd transfer
+          sha256sum * > SHA256SUMS
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: hissi-lossless-image-audit
+          path: transfer/
+          retention-days: 1
+          if-no-files-found: error
