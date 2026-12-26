@@ -103,7 +103,7 @@ object PostIndex {
         }, names.toList(), authors)
     }
 
-    /** UI-owner-only accumulator. Reset on replacement; append only after deduplication. */
+    /** Single-owner accumulator. Transfer to the pagination worker only while paging; reset on replacement. */
     internal class IncrementalDisplayIndex {
         private val keys = ArrayList<String>()
         private val counts = LinkedHashMap<String, Int>()

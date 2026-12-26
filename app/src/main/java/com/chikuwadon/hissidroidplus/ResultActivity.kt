@@ -393,7 +393,6 @@ class ResultActivity : CheckerActivity() {
                     pageAppender = appender
                     if (!added) noMorePages = true
                     nextPage = page + 1
-                    paging = false
                     if (display != null) {
                         result.posts.addAll(newPosts)
                         applyDisplayIndex(display)
@@ -401,6 +400,7 @@ class ResultActivity : CheckerActivity() {
                         updateHeader()
                     }
                     rememberLoadedResult()
+                    paging = false
                 }
             } catch (_: Exception) {
                 runOnUiThread {
@@ -923,6 +923,7 @@ class ResultActivity : CheckerActivity() {
         if (!append) {
             incrementalIndex = PostIndex.IncrementalDisplayIndex()
             pageAppender = null
+            paging = false
         }
         applyDisplayIndex(incrementalIndex.snapshot(result))
     }
