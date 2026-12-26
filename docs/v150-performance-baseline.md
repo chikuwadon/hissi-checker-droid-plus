@@ -1,0 +1,27 @@
+# v1.5.0 performance baseline
+
+Baseline source: 5075dbdba61113d4a94b41906b32f65a1ab80080 (v1.4.0).
+Published APK: 1727530 bytes; SHA-256 fd9821260604c679632d6a90e43f03a17967f2c47b1414bb51ec8b5f56af194d (release metadata, not independently downloaded).
+
+## Opt-in JVM benchmark
+
+```sh
+HISSI_BENCHMARK=1 gradle --no-daemon :app:testDebugUnitTest --tests '*OptimizationBenchmarkTest' --rerun-tasks
+```
+
+Read HISSI_BENCHMARK rows in app/build/test-results/testDebugUnitTest/TEST-*.xml.
+Five warmups, fifteen samples, median and nearest-rank p95 in ns. Setup excluded; correctness assertions included. Compare on the same JDK, hardware and build configuration. Synthetic data only. No timing gates in ordinary CI. Run baseline before modifying production code; record raw output, commit, environment and repeat after changes.
+
+## APK breakdown
+
+```sh
+apkanalyzer apk file-size app-release.apk
+apkanalyzer dex list app-release.apk
+apkanalyzer files list app-release.apk
+```
+
+Record compressed APK size, DEX and resources, certificate and SHA-256. Compare signed release builds with identical settings.
+
+## Remaining measurements
+
+Device startup, frame timing, peak memory, SQLite, HTML and backup benchmarks require further fixtures or Android device access. Record device/API, refresh rate, thermal state and repeated samples; do not claim device results from JVM timings. Preserve Android 8+, Material UI, existing data formats and security. No release without approval.
