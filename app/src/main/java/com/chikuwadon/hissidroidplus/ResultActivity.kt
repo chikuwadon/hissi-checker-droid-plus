@@ -405,6 +405,9 @@ class ResultActivity : CheckerActivity() {
             } catch (_: Exception) {
                 runOnUiThread {
                     if (isFinishing || isDestroyed || result !== owner || incrementalIndex !== index) return@runOnUiThread
+                    pageAppender = null
+                    incrementalIndex = PostIndex.IncrementalDisplayIndex()
+                    incrementalIndex.snapshot(result)
                     paging = false
                     noMorePages = true
                     if (!isFinishing && !isDestroyed) {
