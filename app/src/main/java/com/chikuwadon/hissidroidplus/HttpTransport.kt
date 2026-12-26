@@ -17,6 +17,13 @@ object HttpTransport {
     @Volatile private var userAgent = ""
     private val CHARSET = Pattern.compile("(?i)charset\\s*=\\s*[\"' ]*([A-Za-z0-9_-]+)")
 
+    private val TRANSPORT_PATTERN_1 = Regex("^/sdemo/b/[A-Za-z0-9_]{1,60}/(?:[0-9]+)?$")
+    private val TRANSPORT_PATTERN_2 = Regex("^/sdemo/b/[A-Za-z0-9_]{1,60}$")
+    private val TRANSPORT_PATTERN_3 = Regex("[\r\n]")
+    private val TRANSPORT_PATTERN_4 = Regex("[\\r\\n]")
+    private val TRANSPORT_PATTERN_5 = Regex("[^A-Za-z0-9_/.-]")
+    private val ROUTE_KEYS = setOf("bs","kt","fr","to","k","j","r","rf","o1","o2","o3")
+
     interface CookieJar {
         fun read(url: String): String?
         fun save(url: String, cookie: String)
@@ -70,7 +77,7 @@ object HttpTransport {
     fun getForKyodemoArchive(url: String, charset: Charset, browserUserAgent: String): String {
         val target = URL(url)
         require(target.protocol == "https" && target.host.equals("www.kyodemo.net", true) &&
-            target.path.matches(Regex("^/sdemo/b/[A-Za-z0-9_]{1,60}/(?:[0-9]+)?$")))
+            target.path.matches(TRANSPORT_PATTERN_1))
         return request(url, null, charset, 10_000, 15_000, browserUserAgent, true)
     }
 
@@ -130,7 +137,7 @@ object HttpTransport {
                     } catch (_: RuntimeException) { null }
                     if (!cookie.isNullOrEmpty()) connection.setRequestProperty("Cookie", cookie)
                     val boardPage = target.path.substringBeforeLast('/').takeIf {
-                        it.matches(Regex("^/sdemo/b/[A-Za-z0-9_]{1,60}$"))
+                        it.matches(TRANSPORT_PATTERN_2)
                     }
                     connection.setRequestProperty("Referer", if (boardPage != null)
                         "https://www.kyodemo.net$boardPage/" else "https://www.kyodemo.net/sdemo/")
@@ -154,7 +161,7 @@ object HttpTransport {
                 finalUrl.set(target.toExternalForm())
                 val contentType = connection.contentType
                 diagnostics.set("HTTP=" + status + " / 形式=" +
-                    (contentType?.replace(Regex("[\r\n]"), " ") ?: "未指定") +
+                    (contentType?.replace(TRANSPORT_PATTERN_3, " ") ?: "未指定") +
                     " / リダイレクト=" + redirects + " / Cookie送信=" +
                     (if (hadCookie) "あり" else "なし") +
                     " / UA=" + (if (requestUserAgent.isNotEmpty()) "Android WebView" else "標準HTTP") +
@@ -162,7 +169,7 @@ object HttpTransport {
                         " / 最終経路=" + archiveRoute(target) +
                             (if (redirectTrace.isEmpty()) "" else " / 遷移=" + redirectTrace.joinToString(" → ")) else "") +
                     " / Content-Length=" + connection.contentLengthLong +
-                    " / Content-Encoding=" + (connection.contentEncoding?.replace(Regex("[\\r\\n]"), " ") ?: "未指定"))
+                    " / Content-Encoding=" + (connection.contentEncoding?.replace(TRANSPORT_PATTERN_4, " ") ?: "未指定"))
                 if (isKyodemo) {
                     for ((header, values) in connection.headerFields) {
                         if (!header.equals("Set-Cookie", ignoreCase = true)) continue
@@ -255,9 +262,9 @@ object HttpTransport {
 
     /** Redacted diagnostics: no keyword, cookies, tokens, or raw query values. */
     private fun archiveRoute(target: URL): String {
-        val path = target.path.take(120).replace(Regex("[^A-Za-z0-9_/.-]"), "?")
+        val path = target.path.take(120).replace(TRANSPORT_PATTERN_5, "?")
         val keys = target.query.orEmpty().split('&').map { it.substringBefore('=') }
-            .filter { it in setOf("bs","kt","fr","to","k","j","r","rf","o1","o2","o3") }.distinct()
+            .filter { it in ROUTE_KEYS }.distinct()
         return target.host + path + (if (keys.isEmpty()) " (検索条件なし)" else " (" + keys.joinToString(",") + ")")
     }
 
