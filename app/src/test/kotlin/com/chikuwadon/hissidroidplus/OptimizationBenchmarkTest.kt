@@ -108,4 +108,35 @@ class OptimizationBenchmarkTest {
             }
         }
     }
+
+    @Test fun backupDigest() {
+        for (size in listOf(65536, 1048576, 8388608)) {
+            measure("backupDigest/$size") {
+                val value = "日本語abc".repeat(size / 12)
+                val expected = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(value.toByteArray(Charsets.UTF_8))
+                    .joinToString("") { "%02x".format(it.toInt() and 255) }
+                val action: () -> Unit = { assertEquals(expected, BackupIntegrity.digest(value)) }
+                action
+            }
+        }
+    }
+
+    @Test fun historyMerge() {
+        for (size in listOf(100, 1000, 10000)) {
+            measure("historyMerge/$size") {
+                fun rows(offset: Int) = List(size) { i ->
+                    SearchHistory.Entry("https://example.org/$i", "5ch", "android", "20261227", "abc", (i + offset).toLong(), 1)
+                }
+                val old = rows(0)
+                val incoming = rows(size)
+                val action: () -> Unit = {
+                    val merged = BackupIntegrity.mergeRows(old, incoming)
+                    assertEquals(size, merged.size)
+                    assertEquals(2L * size - 1, merged.first().viewedAt)
+                }
+                action
+            }
+        }
+    }
 }
