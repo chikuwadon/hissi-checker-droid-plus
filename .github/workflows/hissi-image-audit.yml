@@ -14,11 +14,15 @@ jobs:
         with:
           ref: a2143b8fd20fbc96ec9cf0dd1ac57cb1be4bcbb6
           persist-credentials: false
+      - name: Install image audit dependency
+        run: |
+          python3 -m venv "$RUNNER_TEMP/image-audit"
+          "$RUNNER_TEMP/image-audit/bin/python" -m pip install --disable-pip-version-check 'Pillow==12.1.1'
       - name: Optimize and verify PNG pixels
         run: |
           set -euo pipefail
           mkdir transfer
-          python3 - <<'PY'
+          "$RUNNER_TEMP/image-audit/bin/python" - <<'PY'
           from PIL import Image
           from pathlib import Path
           import json
