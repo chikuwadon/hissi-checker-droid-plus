@@ -490,7 +490,7 @@ internal class HistoryContent(
                     rows.clear()
                     rows.addAll(snapshot.rows)
                     totalCount = snapshot.totalCount
-                    chosen.retainAll(rows.mapTo(HashSet()) { it.url })
+                    if (chosen.isNotEmpty()) chosen.retainAll(rows.mapTo(HashSet()) { it.url })
                     favoriteUrls.clear()
                     favoriteUrls.addAll(snapshot.favoriteUrls)
                     recentTab.text = getString(R.string.history_recent_count, snapshot.recentCount)
@@ -533,7 +533,7 @@ internal class HistoryContent(
                 true
             } catch (_: Exception) { false }
             runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (disposed || isFinishing || isDestroyed) return@runOnUiThread
                 pendingFavorites.remove(entry.url)
                 if (screenState.archive != archive) {
                     refresh()
@@ -544,7 +544,7 @@ internal class HistoryContent(
                 } else {
                     Toast.makeText(host, "お気に入りの更新に失敗しました", Toast.LENGTH_SHORT).show()
                 }
-                adapter.notifyDataSetChanged()
+                // refresh() immediately updates selection UI and notifies the adapter.
                 refresh()
             }
         }
