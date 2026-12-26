@@ -96,14 +96,20 @@ jobs:
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose \
             app/build/outputs/apk/release/app-release.apk
       - name: Give signed QA APK the versioned filename
+        id: qa-version
         if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && github.event.before == 'bc1f814dc2ce3535d7831032b43579d3516792df') }}
         shell: bash
         run: |
           set -euo pipefail
+          version=$(sed -nE "s/^[[:space:]]*versionName = '([0-9A-Za-z.-]+)'$/\1/p" app/build.gradle)
+          code=$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+)$/\1/p' app/build.gradle)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-dev\.[0-9]+)?$ && "$code" =~ ^[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
           mv app/build/outputs/apk/release/app-release.apk \
-            app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.4.0.apk
+            app/build/outputs/apk/release/HissiCheckerDroidPlus-v"$version".apk
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose \
-            app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.4.0.apk
+            app/build/outputs/apk/release/HissiCheckerDroidPlus-v"$version".apk
       - name: Verify APK version and signing continuity
         if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && github.event.before == 'bc1f814dc2ce3535d7831032b43579d3516792df') }}
         env:
@@ -111,10 +117,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APK=app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.4.0.apk
+          APK=app/build/outputs/apk/release/HissiCheckerDroidPlus-v${{ steps.qa-version.outputs.version }}.apk
           TOOLS="$ANDROID_HOME/build-tools/37.0.0"
           BADGING="$("$TOOLS/aapt" dump badging "$APK")"
-          grep -F "package: name='com.chikuwadon.hissidroidplus' versionCode='150' versionName='1.4.0'" <<< "$BADGING"
+          grep -F "package: name='com.chikuwadon.hissidroidplus' versionCode='${{ steps.qa-version.outputs.code }}' versionName='${{ steps.qa-version.outputs.version }}'" <<< "$BADGING"
           if grep -q '^application-debuggable' <<< "$BADGING"; then
             echo "Release APK must not be debuggable."
             exit 1
@@ -150,14 +156,21 @@ jobs:
               assert apk.testzip() is None
               assert {'classes.dex', 'AndroidManifest.xml', 'resources.arsc'} <= set(names)
               assert not any(n.lower().endswith(('.keystore','.jks','.p12','.kt','.java','.env')) for n in names)
+              from collections import Counter
+              sizes = Counter()
+              for entry in apk.infolist():
+                  name = entry.filename
+                  group = "DEX" if name.endswith(".dex") else name.split("/")[0] if "/" in name else name
+                  sizes[group] += entry.compress_size
+              print("APK compressed entry bytes by group:", dict(sorted(sizes.items())))
               print("APK entries", len(names), "DEX", [n for n in names if n.endswith('.dex')], "native", [n for n in names if n.endswith('.so')])
           PYAPK
       - name: Upload signed QA APK
         if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && github.event.before == 'bc1f814dc2ce3535d7831032b43579d3516792df') }}
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: hissi-checker-droid-plus-v1.4.0-signed
-          path: app/build/outputs/apk/release/HissiCheckerDroidPlus-v1.4.0.apk
+          name: hissi-checker-droid-plus-v${{ steps.qa-version.outputs.version }}-signed
+          path: app/build/outputs/apk/release/HissiCheckerDroidPlus-v${{ steps.qa-version.outputs.version }}.apk
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
@@ -165,7 +178,7 @@ jobs:
         if: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'chikuwadon/hissi-checker-droid-plus' && github.actor == 'chikuwadon' && github.event.before == 'bc1f814dc2ce3535d7831032b43579d3516792df') }}
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: hissi-checker-droid-plus-v1.4.0-mapping
+          name: hissi-checker-droid-plus-v${{ steps.qa-version.outputs.version }}-mapping
           path: app/build/outputs/mapping/release/mapping.txt
           if-no-files-found: error
           retention-days: 90
