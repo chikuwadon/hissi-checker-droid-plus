@@ -29,6 +29,11 @@ class ArchiveFragment : Fragment() {
         content?.resume()
     }
 
+    override fun onLowMemory() {
+        super.onLowMemory()
+        content?.trimMemory()
+    }
+
     override fun onDestroyView() {
         content?.dispose()
         content = null
