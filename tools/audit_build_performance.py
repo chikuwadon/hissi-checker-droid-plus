@@ -55,40 +55,45 @@ def main():
         "signing": "unsigned for timing",
         "clock": "monotonic wall time including Gradle startup",
     }, "clean_seconds": {"baseline": [], "development": []}}
-    with tempfile.TemporaryDirectory(prefix="hissi-build-audit-") as tmp:
-        tmp = Path(tmp)
-        # Keep logs and the isolated local cache private and out of uploaded artifacts.
-        tmp.chmod(0o700)
-        run = lambda directory, flags, name, **kw: run_gradle(
-            directory, flags, tmp, name, env, **kw
-        )
-        no_cache = ["--no-build-cache", "--no-configuration-cache"]
-        offline = ["--offline", *no_cache]
-        if args.mode in ("performance", "full"):
-            run(project, [*no_cache, ":app:assembleRelease"], "warm-development")
-            run(baseline, [*no_cache, ":app:assembleRelease"], "warm-baseline")
-            report["unchanged_seconds"] = {"baseline": [], "development": []}
-            report["incremental_seconds"] = {"baseline": [], "development": []}
-            for iteration in range(1, args.samples + 1):
-                order = [("baseline", baseline), ("development", project)]
-                if iteration % 2 == 0:
-                    order.reverse()
-                for label, directory in order:
-                    run(directory, [*offline, ":app:clean"], f"clean-{label}-{iteration}")
-                    _, seconds, _ = run(directory, [*offline, ":app:assembleRelease"],
-                                        f"timed-{label}-{iteration}")
-                    report["clean_seconds"][label].append(seconds)
-                    _, unchanged, _ = run(directory, [*offline, ":app:assembleRelease"], f"unchanged-{label}-{iteration}")
-                    report["unchanged_seconds"][label].append(unchanged)
-                    report["incremental_seconds"][label].append(measure_incremental(directory, run, offline, f"{label}-{iteration}"))
+    try:
+        with tempfile.TemporaryDirectory(prefix="hissi-build-audit-") as tmp:
+            tmp = Path(tmp)
+            # Keep logs and the isolated local cache private and out of uploaded artifacts.
+            tmp.chmod(0o700)
+            run = lambda directory, flags, name, **kw: run_gradle(
+                directory, flags, tmp, name, env, **kw
+            )
+            no_cache = ["--no-build-cache", "--no-configuration-cache"]
+            offline = ["--offline", *no_cache]
+            if args.mode in ("performance", "full"):
+                run(project, [*no_cache, ":app:assembleRelease"], "warm-development")
+                run(baseline, [*no_cache, ":app:assembleRelease"], "warm-baseline")
+                report["unchanged_seconds"] = {"baseline": [], "development": []}
+                report["incremental_seconds"] = {"baseline": [], "development": []}
+                for iteration in range(1, args.samples + 1):
+                    order = [("baseline", baseline), ("development", project)]
+                    if iteration % 2 == 0:
+                        order.reverse()
+                    for label, directory in order:
+                        run(directory, [*offline, ":app:clean"], f"clean-{label}-{iteration}")
+                        _, seconds, _ = run(directory, [*offline, ":app:assembleRelease"],
+                                            f"timed-{label}-{iteration}")
+                        report["clean_seconds"][label].append(seconds)
+                        _, unchanged, _ = run(directory, [*offline, ":app:assembleRelease"], f"unchanged-{label}-{iteration}")
+                        report["unchanged_seconds"][label].append(unchanged)
+                        report["incremental_seconds"][label].append(measure_incremental(directory, run, offline, f"{label}-{iteration}"))
 
-            for kind in ("clean", "unchanged", "incremental"):
-                report[f"{kind}_summary"] = summarize_timings(report[f"{kind}_seconds"])
+                for kind in ("clean", "unchanged", "incremental"):
+                    report[f"{kind}_summary"] = summarize_timings(report[f"{kind}_seconds"])
 
-        if args.mode in ("cache", "full"):
-            audit_cache(project, tmp, env, run, no_cache, offline, expected, kotlin_version, report)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+            if args.mode in ("cache", "full"):
+                audit_cache(project, tmp, env, run, no_cache, offline, expected, kotlin_version, report)
+    except Exception:
+        report["status"] = "FAIL"
+        raise
+    finally:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
 
 

@@ -42,17 +42,27 @@ def audit_cache(project, tmp, env, run, no_cache, offline, expected, kotlin_vers
     # Test strict configuration-cache storage and reuse on the normal QA tasks.
     qa = [":app:testDebugUnitTest", ":app:lintDebug", ":app:assembleDebug",
           ":app:assembleRelease"]
+    run(project, [*offline, ":app:clean"], "clean-configuration-reference")
+    run(project, [*offline, *qa], "configuration-reference")
+    cc_reference = apk_fingerprint(project)
+    _, off_reuse_s, _ = run(project, [*offline, *qa], "configuration-off-reuse")
     run(project, [*offline, ":app:clean"], "clean-configuration")
     cc_flags = ["--offline", "--no-build-cache", "--configuration-cache",
                 "--configuration-cache-problems=fail", *qa]
     first, first_s, first_log = run(project, cc_flags, "configuration-store", required=False)
     second, second_s, second_log = (1, None, "")
     if first == 0:
+        if apk_fingerprint(project)[1] != cc_reference[1]:
+            raise RuntimeError("Configuration cache store changed APK contents")
         second, second_s, second_log = run(
             project, cc_flags, "configuration-reuse", required=False
         )
     reused = "Reusing configuration cache" in second_log or "Configuration cache entry reused" in second_log
+    if second == 0 and apk_fingerprint(project)[1] != cc_reference[1]:
+        raise RuntimeError("Configuration cache reuse changed APK contents")
     report["configuration_cache"] = {
+        "status": "PASS" if first == 0 and second == 0 and reused else "INCONCLUSIVE",
+        "off_reuse_seconds": off_reuse_s,
         "compatible": first == 0 and second == 0 and reused,
         "store_exit": first, "reuse_exit": second, "reused": reused,
         "store_seconds": first_s, "reuse_seconds": second_s,
@@ -85,8 +95,7 @@ def audit_cache(project, tmp, env, run, no_cache, offline, expected, kotlin_vers
                 "store_exit": code, "reuse_exit": reuse_code, "reused": hit,
                 "store_seconds": store_s, "reuse_seconds": reuse_s,
             }
-    _, incremental_s, _ = run(project, [*offline, *qa], "configuration-off-incremental")
-    report["configuration_cache"]["off_incremental_seconds"] = incremental_s
+
 
     # Never share this cache, and refuse a remote cache configured by build logic.
     cache = tmp / "local-build-cache"
@@ -115,7 +124,30 @@ throw new GradleException('Remote build cache is forbidden for this audit')
     hits = len(re.findall(r"^> Task .* FROM-CACHE$", restore_log, re.MULTILINE))
     status = verify_cache_restore(reference, (first_hash, first_entries),
                                   (second_hash, second_entries), hits)
+    # Change a packaged asset to verify that a cache hit cannot restore stale APK contents.
+    assets = project / "app/src/main/assets"
+    existed = assets.exists()
+    assets.mkdir(parents=True, exist_ok=True)
+    probe = assets / "hissi-build-audit-probe.txt"
+    if probe.exists():
+        raise RuntimeError("Audit probe already exists")
+    try:
+        probe.write_text("audit-input-v1", encoding="utf-8")
+        run(project, [*offline, ":app:clean"], "clean-changed-reference")
+        run(project, [*offline, ":app:assembleRelease"], "changed-reference")
+        changed_reference = apk_fingerprint(project)
+        if changed_reference[1] == reference[1]:
+            raise RuntimeError("Audit asset did not change APK contents")
+        run(project, [*offline, ":app:clean"], "clean-changed-cache")
+        run(project, [*cache_flags, ":app:assembleRelease"], "changed-cache")
+        if apk_fingerprint(project)[1] != changed_reference[1]:
+            raise RuntimeError("Stale cached APK after input change")
+    finally:
+        probe.unlink(missing_ok=True)
+        if not existed and not any(assets.iterdir()):
+            assets.rmdir()
     report["build_cache"] = {
+        "changed_input_matches_uncached": True,
         "status": status,
         "reference_apk_bytes_identical": reference[0] == second_hash,
         "scope": "private temporary local directory only",
