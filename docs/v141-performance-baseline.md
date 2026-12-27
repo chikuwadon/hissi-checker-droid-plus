@@ -33,3 +33,23 @@ Use the same signed build type, device, Android version and thermal conditions f
 Baseline Profiles: defer adding a profile or benchmark dependency until device traces identify startup hot paths and a signed release A/B comparison demonstrates a worthwhile improvement relative to APK size. The existing profileinstaller constraint alone does not establish profile installation. Keep R8 and resource shrinking enabled; preserve Fragment/ViewModel restoration and the HomeActivity preferences namespace.
 
 Archive sorting: retain Kotlin ordering for post-count sorts because SQLite binary text ordering is not identical to Kotlin UTF-16 ordering for all URLs. SQL date filtering and viewed-time ordering remain enabled.
+
+## Stage 6 audit reuse
+
+On an authorized maintainer PR, normal tests, lint, debug and signed release
+builds, signature verification and the current APK-size comparison still run.
+When build configuration differs from the PR base, the CI may reuse a Stage 6
+measurement from a successful run of the same PR. The configuration digest
+covers tracked build inputs, tools and workflows, excluding application Kotlin
+and Java sources and documentation. The runner image, JDK, Gradle and Android
+SDK identities and the v1.4.0 baseline commit must also match. Missing identity,
+provenance, artifacts or digest, and any mismatch, causes a fresh audit.
+
+The artifact records the original measured checkout and run. Its timings and
+isolated cache experiment apply to that checkout. They do not measure changed
+application source. Measurements expire after seven days. The normal build
+cache remains disabled, and signed builds continue to disable both caches.
+The artifact is downloaded only from a successful maintainer run of this
+workflow on the same repository and PR, with its GitHub SHA-256 checked.
+
+Run the regression tests with `python3 -m unittest discover -s tools/tests -v`.
