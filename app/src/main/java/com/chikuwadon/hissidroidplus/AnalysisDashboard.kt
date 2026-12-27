@@ -387,9 +387,9 @@ internal class AnalysisChart(
             pen.textSize = dp(12); pen.typeface = Typeface.DEFAULT_BOLD; pen.textAlign = Paint.Align.CENTER
             val half = pen.measureText(label)/2 + dp(8)
             val center = x.coerceIn(half, maxOf(half, width-half))
-            pen.color = activity.getColor(R.color.text_primary)
+            pen.color = ThemeColors.color(activity, R.color.button_surface)
             canvas.drawRoundRect(center-half, top, center+half, top+dp(27), dp(8), dp(8), pen)
-            pen.color = ThemeColors.color(activity, R.color.surface)
+            pen.color = activity.getColor(R.color.text_primary)
             canvas.drawText(label, center, top+dp(18), pen)
         }
     }

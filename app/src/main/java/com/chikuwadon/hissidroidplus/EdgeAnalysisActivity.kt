@@ -579,7 +579,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
     private fun numberText(value: String, size: Int) =
         makeText(value, size, getColor(R.color.accent)).apply {
             fontFeatureSettings = "tnum"
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
 
     private fun addDivider(parent: LinearLayout) {

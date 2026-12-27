@@ -15,6 +15,7 @@ internal class AnalysisContent(
     private val summary: PostAnalysis.Summary,
     private val detail: PostAnalysis.Detail,
     private val posts: List<CheckerResult.Post>,
+    private val topics: List<AnalysisTopics.Topic>,
     private val titles: Map<String, String>,
     private val onCategory: (Int) -> Unit,
     private val onFilter: (PostKeywordFilter.Criteria) -> Unit,
@@ -52,30 +53,57 @@ internal class AnalysisContent(
             setOnClickListener { Expressive.selected(this); task() }
         }, LinearLayout.LayoutParams(-1, -2))
     }
+    private fun tinted(color: Int, radius: Int = 16) = GradientDrawable().apply {
+        setColor(androidx.core.graphics.ColorUtils.blendARGB(ThemeColors.color(activity,R.color.panel),color,.13f))
+        cornerRadius = dp(radius).toFloat()
+    }
+    private fun valueText(value: String, color: Int, size: Float = 24f) = text(value,size,color).apply {
+        typeface = Typeface.DEFAULT_BOLD
+        fontFeatureSettings = "tnum"
+        val span = android.text.SpannableString(value)
+        Regex("時間|分|秒|文字|時間帯|件|枚|回|組|投稿|種|%").findAll(value).forEach {
+            span.setSpan(android.text.style.RelativeSizeSpan(.72f),it.range.first,it.range.last+1,0)
+        }
+        this.text = span
+        maxLines = 1
+        setAutoSizeTextTypeUniformWithConfiguration(12, size.toInt(), 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        ellipsize = TextUtils.TruncateAt.END
+    }
+    private fun tile(label: String, value: String, color: Int, icon: String? = null, description: String? = null,
+        task: (() -> Unit)? = null): LinearLayout = column().apply {
+        background = tinted(color)
+        setPadding(dp(10),dp(9),dp(10),dp(9))
+        if(icon != null) addView(AnalysisGlyph(activity,icon,color),LinearLayout.LayoutParams(dp(24),dp(24)))
+        addView(text(label,12f,muted))
+        addView(valueText(value,color),LinearLayout.LayoutParams(-1,-2))
+        if(description != null) addView(text(description,11f,muted))
+        if(task != null) {
+            minimumHeight=dp(48); TouchFeedback.foreground(this,16); isFocusable=true
+            setOnClickListener { Expressive.selected(this); task() }
+        }
+    }
+    private fun LinearLayout.tileRow(views: List<View>) {
+        addView(LinearLayout(activity).apply {
+            views.forEachIndexed { i, v -> addView(v,LinearLayout.LayoutParams(0,-1,1f).apply { if(i>0) marginStart=dp(6) }) }
+        },LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(6) })
+    }
     private fun LinearLayout.metricGrid(items: List<Pair<String, String>>) {
-        for (pair in items.chunked(2)) addView(LinearLayout(activity).apply {
-            pair.forEach { (label, value) ->
-                addView(column().apply {
-                    setPadding(dp(6), dp(6), dp(6), dp(8))
-                    addView(text(label, 12f, muted))
-                    addView(text(value, 24f, accent).apply {
-                        typeface = Typeface.DEFAULT_BOLD
-                        fontFeatureSettings = "tnum"
-                    })
-                }, LinearLayout.LayoutParams(0, -2, 1f))
+        val compact = activity.resources.configuration.screenWidthDp >= 340 && activity.resources.configuration.fontScale <= 1.3f
+        var pending: View? = null
+        for ((index,item) in items.withIndex()) {
+            val (label,value)=item
+            val view=tile(label,value,AnalysisChart.palette(activity,index%5))
+            if(!compact || value.length>9) {
+                pending?.let { tileRow(listOf(it)) };pending=null
+                tileRow(listOf(view))
+            } else if(pending==null) pending=view else {
+                tileRow(listOf(pending!!,view));pending=null
             }
-            if (pair.size == 1) addView(View(activity), LinearLayout.LayoutParams(0, 0, 1f))
-        })
+        }
+        pending?.let { tileRow(listOf(it)) }
     }
     private fun LinearLayout.valueRows(items: List<Pair<String, String>>) {
-        items.forEach { (label, value) ->
-            addView(LinearLayout(activity).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                addView(text(label, 13f, muted), LinearLayout.LayoutParams(0, -2, 1f))
-                addView(text(value).apply { gravity = Gravity.END; fontFeatureSettings = "tnum" },
-                    LinearLayout.LayoutParams(-2, -2))
-            }, LinearLayout.LayoutParams(-1, -2))
-        }
+        metricGrid(items)
     }
     private fun rounded(color: Int) = GradientDrawable().apply {
         setColor(color); cornerRadius = dp(4).toFloat()
@@ -194,11 +222,14 @@ internal class AnalysisContent(
             else ThemedMenu.choose(activity, label, items.map { "${it.first} · ${it.second}" }.toTypedArray(), -1) { select(it) }
         }
         addView(chart, LinearLayout.LayoutParams(dp(164), dp(164)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(8) })
+        val compact = activity.resources.configuration.screenWidthDp >= 340 && activity.resources.configuration.fontScale <= 1.3f
+        var pending: View? = null
         items.forEachIndexed { i, (name, n) ->
             if (n == 0) return@forEachIndexed
             val row = LinearLayout(activity).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(4), dp(6), dp(4), dp(6))
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+                background = tinted(AnalysisChart.palette(activity,i),12)
                 addView(View(activity).apply { background = rounded(AnalysisChart.palette(activity, i)) },
                     LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(8) })
                 addView(column().apply {
@@ -213,8 +244,14 @@ internal class AnalysisContent(
                 isFocusable = true
             }
             legend[i] = row
-            addView(row)
+            if (compact && name.length <= 12) {
+                if(pending == null) pending = row else { tileRow(listOf(pending!!,row)); pending=null }
+            } else {
+                pending?.let { tileRow(listOf(it)) };pending=null
+                tileRow(listOf(row))
+            }
         }
+        pending?.let { tileRow(listOf(it)) }
     }
 
     private fun LinearLayout.threadChart(interactive: Boolean, anonymous: Boolean = false) {
@@ -241,7 +278,7 @@ internal class AnalysisContent(
             }
             setPadding(dp(16), dp(12), dp(16), dp(12))
             addView(text(label, 13f, muted))
-            addView(text(value, 34f, accent).apply { typeface = Typeface.DEFAULT_BOLD; fontFeatureSettings = "tnum" })
+            addView(valueText(value, accent, 34f), LinearLayout.LayoutParams(-1,-2))
             note(subtitle)
         }, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(8) })
     }
@@ -287,11 +324,28 @@ internal class AnalysisContent(
                     action("文章の詳細 ›") { onCategory(2) }
                 }
                 card(parent, "投稿のトピックス") {
-                    metricGrid(listOf("原稿用紙換算" to "${AnalysisFormat.decimal(summary.characters / 400.0)}枚",
-                        "最短の投稿間隔" to AnalysisFormat.duration(summary.shortestIntervalSeconds),
-                        "最長の無投稿間隔" to AnalysisFormat.duration(summary.longestIntervalSeconds)))
-                    detail.wordPosts.firstOrNull()?.let { (word, count) -> note("よく使う語: $word（${count}投稿）") }
-                    note("文字数を400で割った目安。取得済み投稿のみ。")
+                    val body=column()
+                    var expanded=false
+                    fun renderTopics() {
+                        body.removeAllViews()
+                        var pending: View?=null
+                        val compact=activity.resources.configuration.screenWidthDp>=340 && activity.resources.configuration.fontScale<=1.3f
+                        for (topic in if(expanded) topics else topics.take(8)) {
+                            val color=AnalysisChart.palette(activity,topic.color)
+                            val view=tile(topic.label,topic.value,color,topic.icon,topic.description) { onCategory(topic.category) }
+                            if(topic.chart.isNotEmpty()) view.addView(AnalysisInfographic(activity,topic.chart.map { it.toDouble() },AnalysisInfographic.Kind.MINI),LinearLayout.LayoutParams(-1,dp(40)))
+                            if (!compact || topic.wide || topic.value.length>9) {
+                                pending?.let { body.tileRow(listOf(it)) };pending=null;body.tileRow(listOf(view))
+                            } else if(pending==null) pending=view else {body.tileRow(listOf(pending!!,view));pending=null}
+                        }
+                        pending?.let { body.tileRow(listOf(it)) }
+                    }
+                    addView(body);renderTopics()
+                    if(topics.size>8) addView(ThemedMenu.formAction(activity,"すべてのトピックス（${topics.size}） ▾").apply {
+                        minimumHeight=dp(48)
+                        setOnClickListener { expanded=!expanded;renderTopics();text=if(expanded) "折りたたむ ▴" else "すべてのトピックス（${topics.size}） ▾";Expressive.enter(body) }
+                    },LinearLayout.LayoutParams(-1,-2))
+                    note("取得済み投稿からの傾向。人物像を推定するものではありません。")
                 }
                 card(parent, "リンク共有") {
                     ring(listOf("URL付き投稿" to summary.linkPosts, "URLなし" to summary.acquired-summary.linkPosts))
@@ -343,29 +397,47 @@ internal class AnalysisContent(
         card(parent, "投稿ペース") {
             hero("代表的な投稿間隔（中央値）", AnalysisFormat.duration(summary.medianIntervalSeconds),
                 if (summary.medianIntervalSeconds == null) "日時判明の投稿が2件以上必要" else "投稿間隔の中央にあたる値")
-            metricGrid(listOf("最短" to AnalysisFormat.duration(summary.shortestIntervalSeconds),
-                "平均" to AnalysisFormat.duration(summary.averageIntervalSeconds)))
-            if (summary.firstIntervalQuartile != null) note("中央50%の範囲: ${AnalysisFormat.duration(summary.firstIntervalQuartile)} ～ ${AnalysisFormat.duration(summary.thirdIntervalQuartile)}")
+            tileRow(listOf(tile("最短",AnalysisFormat.duration(summary.shortestIntervalSeconds),AnalysisChart.palette(activity,1),"zap"),
+                tile("平均",AnalysisFormat.duration(summary.averageIntervalSeconds),AnalysisChart.palette(activity,2),"clock")))
+            if (summary.firstIntervalQuartile != null && summary.medianIntervalSeconds != null && summary.thirdIntervalQuartile != null) {
+                addView(heading("投稿間隔の傾向"))
+                addView(AnalysisInfographic(activity,listOf(summary.shortestIntervalSeconds?.toDouble() ?: 0.0, summary.firstIntervalQuartile,summary.medianIntervalSeconds,summary.thirdIntervalQuartile),AnalysisInfographic.Kind.QUARTILE),LinearLayout.LayoutParams(-1,dp(92)))
+                note("各区分は25%（時間に比例した幅ではありません）。")
+                note("中央50%の範囲: ${AnalysisFormat.duration(summary.firstIntervalQuartile)} ～ ${AnalysisFormat.duration(summary.thirdIntervalQuartile)}")
+            }
             ring(listOf("30秒未満","30秒～1分未満","1～5分未満","5～30分未満","30分以上")
                 .zip(PostAnalysis.intervalDistribution(detail.timeline)), "間隔数")
-            note("最長の無投稿間隔 ${AnalysisFormat.duration(summary.longestIntervalSeconds)}")
+            tileRow(listOf(tile("最長の無投稿間隔",AnalysisFormat.duration(summary.longestIntervalSeconds),AnalysisChart.palette(activity,2),"moon")))
         }
         card(parent, "活動時間") {
             val span = if (summary.first != null && summary.last != null) java.time.Duration.between(summary.first, summary.last).seconds else null
             hero("初回から最終投稿まで", AnalysisFormat.duration(span), "連続して活動した時間ではありません")
-            valueRows(listOf("最初" to (summary.first?.toString()?.replace('T',' ') ?: "不明"),
-                "最後" to (summary.last?.toString()?.replace('T',' ') ?: "不明")))
+            val first=summary.first; val last=summary.last
+            if(first!=null && last!=null) {
+                val dayCount=java.time.temporal.ChronoUnit.DAYS.between(first.toLocalDate(),last.toLocalDate())+1
+                addView(AnalysisInfographic(activity,listOf(first.toLocalTime().toSecondOfDay()/86400.0/dayCount,
+                    ((dayCount-1)+last.toLocalTime().toSecondOfDay()/86400.0)/dayCount,dayCount.toDouble()),AnalysisInfographic.Kind.SPAN),LinearLayout.LayoutParams(-1,dp(60)))
+                addView(AnalysisInfographic(activity,summary.hourly.map { it.toDouble() },AnalysisInfographic.Kind.MINI),LinearLayout.LayoutParams(-1,dp(42)))
+                note("下の棒は24時間帯別の投稿数（複数日の場合は合算）")
+                tileRow(listOf(tile("初回投稿",first.toLocalTime().toString(),AnalysisChart.palette(activity,1),"clock",first.toLocalDate().toString()),
+                    tile("最終投稿",last.toLocalTime().toString(),accent,"flag",last.toLocalDate().toString())))
+            }
         }
         card(parent, "投稿タイムライン") {
             note("日時判明 ${detail.timeline.size}件 / 30分以上の間隔または日付変更で区切り")
             paged(detail.sessions, 8) { session ->
                 column().apply {
-                    setPadding(0,dp(6),0,dp(6))
+                    background=tinted(accent,16)
+                    setPadding(dp(10),dp(6),dp(10),dp(6))
                     val start = session.first().time
                     val end = session.last().time
-                    val groupLabel = "${start.toLocalDate()}  ${start.toLocalTime()} ～ ${end.toLocalTime()}"
+                    val groupLabel = "${start.toLocalTime()} ～ ${end.toLocalTime()}  ·  ${session.size}件"
+                    val groupIndex=detail.sessions.indexOf(session)
+                    if(groupIndex==0 || detail.sessions[groupIndex-1].last().time.toLocalDate()!=start.toLocalDate()) note(start.toLocalDate().toString())
+                    if(groupIndex>0) note("無投稿間隔 ${AnalysisFormat.duration(java.time.Duration.between(detail.sessions[groupIndex-1].last().time,start).seconds)}")
+                    note("${AnalysisFormat.duration(java.time.Duration.between(start,end).seconds)}の間に${session.size}件")
                     val rows = column().apply { visibility = View.GONE }
-                    addView(ThemedMenu.formAction(activity, "$groupLabel  ·  ${session.size}件  ▾").apply {
+                    addView(ThemedMenu.formAction(activity, "$groupLabel  ▾").apply {
                         minimumHeight = dp(48)
                         setOnClickListener {
                             if (rows.visibility == View.VISIBLE) rows.visibility = View.GONE else {
@@ -373,15 +445,19 @@ internal class AnalysisContent(
                                     val post = posts[entry.sourceIndex]
                                     val pos = session.indexOf(entry)
                                     val gap = if (pos > 0) java.time.Duration.between(session[pos-1].time, entry.time).seconds else null
-                                    column().apply {
-                                        minimumHeight = dp(48)
-                                        setPadding(dp(12), dp(4), 0, dp(6))
-                                        addView(text("●  ${entry.time.toLocalTime()}" + (gap?.let { "  ·  ${AnalysisFormat.duration(it)}後" } ?: ""), 14f, accent))
-                                        if (pos == 0 || posts[session[pos-1].sourceIndex].link != post.link)
-                                            note(post.title.ifBlank { "タイトル未取得" })
-                                        addView(text(post.body.replace('\n',' ').take(180)).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
-                                        TouchFeedback.foreground(this); isFocusable = true
-                                        setOnClickListener { onPost(entry.sourceIndex) }
+                                    val key=PostIndex.threadKey(post.link)
+                                    val color=AnalysisChart.palette(activity,(key.hashCode() and Int.MAX_VALUE)%5)
+                                    LinearLayout(activity).apply {
+                                        minimumHeight=dp(48)
+                                        addView(AnalysisInfographic(activity,listOf(if(pos==0) 0.0 else 1.0,if(pos==session.lastIndex) 0.0 else 1.0,color.toDouble()),AnalysisInfographic.Kind.NODE),LinearLayout.LayoutParams(dp(24),-1))
+                                        addView(column().apply {
+                                            setPadding(dp(4),dp(5),0,dp(9))
+                                            addView(text(entry.time.toLocalTime().toString()+(gap?.let { "  ·  ${AnalysisFormat.duration(it)}後" } ?: ""),14f,color).apply { typeface=Typeface.DEFAULT_BOLD })
+                                            if (pos==0 || PostIndex.threadKey(posts[session[pos-1].sourceIndex].link)!=key || key.isBlank())
+                                                addView(text(post.title.ifBlank { "タイトル未取得" },12f,color).apply { maxLines=2;ellipsize=TextUtils.TruncateAt.END })
+                                            addView(text(post.body.replace('\n',' ').take(180)).apply { maxLines=2;ellipsize=TextUtils.TruncateAt.END })
+                                        },LinearLayout.LayoutParams(0,-2,1f))
+                                        TouchFeedback.foreground(this);isFocusable=true;setOnClickListener { onPost(entry.sourceIndex) }
                                     }
                                 }
                                 rows.visibility = View.VISIBLE; Expressive.enter(rows)
@@ -586,52 +662,79 @@ internal class AnalysisContent(
                 val visible = groups.mapValues { (_, urls) -> urls.filter { kind < 0 || PostAnalysis.linkKind(it.first) == kind } }.filterValues { it.isNotEmpty() }
                 body.paged(visible.entries.toList().sortedByDescending { it.value.sumOf { pair -> pair.second } }, 10) { entry ->
                     column().apply {
-                        val nested = column().apply { visibility = View.GONE }
-                        val domainCount = entry.value.sumOf { it.second }
-                        bars(listOf(entry.key to domainCount), summary.linkCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) {
-                            nested.visibility = if (nested.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-                            if (nested.visibility == View.VISIBLE && nested.childCount == 0) nested.paged(entry.value, 8) { (url, count) -> linkRow(url, count) }
-                        }
-                        action("リンク ${entry.value.size}種類を表示 ▾") {
-                            if (nested.visibility == View.VISIBLE) nested.visibility = View.GONE else {
-                                if (nested.childCount == 0) nested.paged(entry.value, 8) { (url,count) ->
-                                    linkRow(url, count)
+                        val nested=column().apply { visibility=View.GONE }
+                        val domainCount=entry.value.sumOf { it.second }
+                        val total=summary.linkCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                        val color=AnalysisChart.palette(activity,PostAnalysis.linkKind(entry.value.first().first)%5)
+                        background=tinted(color,18)
+                        setPadding(dp(10),dp(8),dp(10),dp(8))
+                        val header=LinearLayout(activity).apply {
+                            gravity=Gravity.CENTER_VERTICAL
+                            addView(AnalysisGlyph(activity,"link",color),LinearLayout.LayoutParams(dp(36),dp(36)).apply { marginEnd=dp(8) })
+                            addView(column().apply {
+                                addView(text(entry.key,16f).apply { typeface=Typeface.DEFAULT_BOLD;maxLines=1;ellipsize=TextUtils.TruncateAt.END })
+                                note("${domainCount}回 / ${entry.value.size}種類")
+                            },LinearLayout.LayoutParams(0,-2,1f))
+                            addView(text(AnalysisFormat.percent(domainCount,total),16f,color).apply { typeface=Typeface.DEFAULT_BOLD })
+                            addView(text("  ▾",16f,muted))
+                            minimumHeight=dp(48);TouchFeedback.foreground(this);isFocusable=true
+                            setOnClickListener {
+                                if(nested.visibility==View.VISIBLE) nested.visibility=View.GONE else {
+                                    if(nested.childCount==0) nested.paged(entry.value,4) { (url,count)->linkRow(url,count) }
+                                    nested.visibility=View.VISIBLE;Expressive.enter(nested)
                                 }
-                                nested.visibility = View.VISIBLE; Expressive.enter(nested)
                             }
                         }
+                        addView(header)
+                        addView(AnalysisInfographic(activity,listOf(domainCount.toDouble()/total.coerceAtLeast(1)),AnalysisInfographic.Kind.PROGRESS),LinearLayout.LayoutParams(-1,dp(10)))
                         addView(nested)
                     }
                 }
             }
-            action("リンク種別で絞り込み ▾") {
-                ThemedMenu.choose(activity, "リンク種別", (listOf("すべて")+PostAnalysis.linkKindLabels).toTypedArray(),kind+1) { kind = it-1; redraw() }
+            val chips=android.widget.HorizontalScrollView(activity).apply { isHorizontalScrollBarEnabled=false }
+            val chipRow=LinearLayout(activity)
+            val choices=listOf(-1 to "すべて",1 to "画像",2 to "動画",0 to "Web",3 to "ファイル",4 to "不明")
+            fun updateChips() {
+                for(i in choices.indices) (chipRow.getChildAt(i) as TextView).apply {
+                    isSelected=choices[i].first==kind
+                    background=tinted(if(isSelected) accent else muted,20)
+                    setTextColor(if(isSelected) accent else muted)
+                }
             }
+            choices.forEach { (key,label) ->
+                chipRow.addView(ThemedMenu.formAction(activity,label).apply {
+                    setPadding(dp(12),0,dp(12),0);minHeight=dp(48)
+                    setOnClickListener { kind=key;updateChips();redraw() }
+                },LinearLayout.LayoutParams(-2,dp(48)).apply { marginEnd=dp(4) })
+            }
+            chips.addView(chipRow);addView(chips);updateChips()
             addView(body); redraw()
         }
     }
-    private fun linkRow(url: String, count: Int): View = column().apply {
-        setPadding(dp(8), dp(8), dp(8), dp(8))
-        val kind = PostAnalysis.linkKindLabels[PostAnalysis.linkKind(url)]
-        val uri = runCatching { java.net.URI(url) }.getOrNull()
-        val path = uri?.rawPath?.takeIf { it.isNotBlank() && it != "/" } ?: "/"
-        addView(text("↗  $kind · ${count}回", 12f, accent).apply { typeface = Typeface.DEFAULT_BOLD })
-        addView(text(path).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.MIDDLE })
-        addView(text(url, 11f, muted).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.MIDDLE })
-        addView(LinearLayout(activity).apply {
-            listOf("投稿", "コピー", "開く").forEachIndexed { i, label ->
-                addView(ThemedMenu.formAction(activity, label).apply {
-                    gravity = Gravity.CENTER
-                    setOnClickListener {
-                        when (i) {
-                            0 -> onFilter(base.copy(text = url, mode = PostKeywordFilter.Mode.EXACT, field = PostKeywordFilter.Field.BODY, linksOnly = true))
-                            1 -> activity.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("URL",url))
-                            2 -> BrowserLauncher.open(activity, url)
-                        }
-                    }
-                }, LinearLayout.LayoutParams(0, dp(48), 1f))
-            }
-        })
+    private fun linkRow(url: String, count: Int): View = LinearLayout(activity).apply {
+        gravity=Gravity.CENTER_VERTICAL
+        minimumHeight=dp(56)
+        val kind=PostAnalysis.linkKind(url)
+        val color=AnalysisChart.palette(activity,kind%5)
+        val uri=runCatching { java.net.URI(url) }.getOrNull()
+        val path=uri?.rawPath?.takeIf { it.isNotBlank() && it!="/" } ?: url
+        val label=if(kind==0) path else path.substringAfterLast('/').ifBlank { path }
+        addView(AnalysisGlyph(activity,when(kind){1->"image";2->"video";else->"link"},color).apply { background=tinted(color,12) },LinearLayout.LayoutParams(dp(36),dp(36)).apply { marginEnd=dp(8) })
+        addView(column().apply {
+            addView(text(label,14f).apply { typeface=Typeface.DEFAULT_BOLD;maxLines=2;ellipsize=TextUtils.TruncateAt.MIDDLE })
+            addView(text("${PostAnalysis.linkKindLabels[kind]} · ${count}回出現",12f,muted))
+            contentDescription="$url、${count}回出現、投稿一覧"
+            minimumHeight=dp(48);TouchFeedback.foreground(this);isFocusable=true
+            setOnClickListener { onFilter(base.copy(text=url,mode=PostKeywordFilter.Mode.EXACT,field=PostKeywordFilter.Field.BODY,linksOnly=true)) }
+        },LinearLayout.LayoutParams(0,-2,1f))
+        fun icon(name:String,description:String,action:()->Unit) {
+            addView(AnalysisGlyph(activity,name,primary).apply {
+                contentDescription=description;isFocusable=true;TouchFeedback.foreground(this)
+                setOnClickListener { action() }
+            },LinearLayout.LayoutParams(dp(48),dp(48)))
+        }
+        icon("copy","URLをコピー") { activity.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("URL",url)) }
+        icon("open","ブラウザで開く") { BrowserLauncher.open(activity,url) }
     }
 
     private fun <T> LinearLayout.paged(items: List<T>, batch: Int, row: (T) -> View) {

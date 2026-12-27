@@ -149,7 +149,10 @@ class ResultActivity : CheckerActivity() {
         saved.dashboard.restoreHeader(header)
         activeDashboard = saved.dashboard
         analysisExport = saved.export
-        findViewById<View>(R.id.result_status_row).visibility = View.GONE
+        // The status row belongs to the relocated header, not the Activity while detached.
+        header.findViewById<View>(R.id.result_status_row).visibility = View.GONE
+        (saved.dashboard.root.parent as? ViewGroup)?.removeView(saved.dashboard.root)
+        analysisPanel.removeAllViews()
         analysisPanel.addView(saved.dashboard.root, LinearLayout.LayoutParams(-1, -1))
         saved.dashboard.restoreViewport()
         updateFilteredCount()
@@ -786,6 +789,7 @@ class ResultActivity : CheckerActivity() {
             try {
                 val summary = PostAnalysis.analyze(snapshot)
                 val detail = PostAnalysis.details(snapshot)
+                val topics = AnalysisTopics.build(summary, detail, snapshot)
                 runOnUiThread {
                     if (!live()) return@runOnUiThread
                     progress.show(false)
@@ -817,7 +821,7 @@ class ResultActivity : CheckerActivity() {
                             }
                             list.setSelectionFromTop(position, 0)
                         }
-                        val renderer = AnalysisContent(this, summary, detail, snapshot, buildMap {
+                        val renderer = AnalysisContent(this, summary, detail, snapshot, topics, buildMap {
                             putAll(threadRows.associate { PostIndex.threadKey(it.key) to it.value }.filterValues { it.isNotBlank() })
                             for (post in snapshot) if (post.title.isNotBlank() && post.link.isNotBlank()) {
                                 val key = PostIndex.threadKey(post.link)
