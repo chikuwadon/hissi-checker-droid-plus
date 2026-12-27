@@ -99,7 +99,7 @@ internal class AnalysisContent(
                     gravity = Gravity.CENTER_VERTICAL
                     addView(text(label).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END },
                         LinearLayout.LayoutParams(0, -2, 1f))
-                    addView(text(if (total == null) "$count" else "$count件  ${AnalysisFormat.percent(count, total)}",
+                    addView(text(if (total == null) "$count" else "${count}件  ${AnalysisFormat.percent(count, total)}",
                         13f, muted).apply { fontFeatureSettings = "tnum" })
                 })
                 addView(LinearLayout(activity).apply {
@@ -176,7 +176,7 @@ internal class AnalysisContent(
                     LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(8) })
                 addView(text(label).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END },
                     LinearLayout.LayoutParams(0, -2, 1f))
-                addView(text("$count件\n${AnalysisFormat.percent(count, summary.acquired)}", 12f, muted).apply {
+                addView(text("${count}件\n${AnalysisFormat.percent(count, summary.acquired)}", 12f, muted).apply {
                     gravity = Gravity.END; fontFeatureSettings = "tnum"
                 })
                 if (interactive) {
