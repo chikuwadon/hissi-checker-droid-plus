@@ -222,6 +222,9 @@ class HomeActivity : CheckerActivity() {
                 cancelHomeWork()
                 if (hissiAnyDate.isChecked) {
                     searchHissiRecent(query.board, query.id)
+                } else if (AppSettings.fiveChKyodemo(this)) {
+                    val code = requireNotNull(KyodemoId.fiveBoard(query.board)) { "板コードが不正です" }
+                    openEdgeDirect(code, query.date, query.id, false)
                 } else {
                     startActivity(Intent(this, ResultActivity::class.java)
                         .putExtra("board", query.board)
@@ -394,6 +397,12 @@ class HomeActivity : CheckerActivity() {
                     searchHissiRecent(request.board, request.id)
                 } else {
                     hissiAnyDate.isChecked = false
+                    if (AppSettings.fiveChKyodemo(this)) {
+                        val code = requireNotNull(KyodemoId.fiveBoard(request.board)) { "板コードが不正です" }
+                        finishAfterDeepLink = true
+                        openEdgeDirect(code, request.date, request.id, false)
+                        return
+                    }
                     startActivity(Intent(this, ResultActivity::class.java)
                         .putExtra(ResultActivity.EXTRA_CONNECTED_ORIGIN, !AppSettings.standalone(this))
                         .putExtra("board", request.board)
