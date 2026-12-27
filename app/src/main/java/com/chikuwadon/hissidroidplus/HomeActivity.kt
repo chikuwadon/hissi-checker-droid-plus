@@ -451,6 +451,9 @@ class HomeActivity : CheckerActivity() {
     /** Seven one-day lookups at most. Never traverse the whole archive. */
     private fun searchHissiRecent(code: String, user: String) {
         if (busy) return
+        val useKyodemo = AppSettings.fiveChKyodemo(this)
+        val kyodemoBoard = if (useKyodemo) requireNotNull(KyodemoId.fiveBoard(code)) { "板コードが不正です" } else null
+        val revision = KyodemoCookieControl.revision()
         val request = homeRequests.begin()
         searchMotion?.show(true)
         toast("5chの直近7日を検索中…")
@@ -459,6 +462,17 @@ class HomeActivity : CheckerActivity() {
                 HissiRecentSearch.find(
                 code, user, LocalDate.now(ZoneId.of("Asia/Tokyo"))
             ) { boardName, day, idValue ->
+                if (kyodemoBoard != null) {
+                    KyodemoCookieControl.requireCurrent(revision)
+                    val query = KyodemoId.search(kyodemoBoard, idValue, day)
+                    val check = EdgeAdapter().loadForVerification(query)
+                    KyodemoCookieControl.requireCurrent(revision)
+                    check.edgeRetryNotice?.let { throw IOException(it) }
+                    if (check.posts.isEmpty() && check.reportedPostCount != 0) {
+                        throw IOException("取得ページの形式を確認できませんでした")
+                    }
+                    return@find check.posts.any { EdgeSearchValidation.matches(it, day, idValue) }
+                }
                 val url = HissiAdapter.resultUrl(boardName, day, idValue)
                 val html = HttpTransport.getForVerification(url, Charset.forName("Shift_JIS"))
                 val check = HissiAdapter.parse(html, url)
@@ -473,6 +487,14 @@ class HomeActivity : CheckerActivity() {
             runOnUiThread {
                 if (!completeHomeWork(request)) return@runOnUiThread
                 if (found.day != null) {
+                    if (kyodemoBoard != null) {
+                        if (revision != KyodemoCookieControl.revision()) {
+                            toast("セッションが変更されました。再検索してください")
+                            return@runOnUiThread
+                        }
+                        openEdgeDirect(kyodemoBoard, found.day, user, false)
+                        return@runOnUiThread
+                    }
                     startActivity(Intent(this, ResultActivity::class.java)
                         .putExtra(ResultActivity.EXTRA_CONNECTED_ORIGIN, finishAfterDeepLink && !AppSettings.standalone(this))
                         .putExtra("board", code)
