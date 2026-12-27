@@ -48,9 +48,35 @@ def selected_versions(snapshot, module):
     return sorted(key.removeprefix(prefix) for key in resolved if key.startswith(prefix))
 
 
-def validate_snapshot_structure(snapshot):
+def declared_version(path, module, configuration):
+    pattern = re.compile(
+        r"^\s*" + re.escape(configuration) + r"\s*\(?\s*['\"]"
+        + re.escape(module) + r":([0-9]+(?:\.[0-9]+){2})['\"]",
+        re.MULTILINE,
+    )
+    versions = pattern.findall(path.read_text(encoding="utf-8"))
+    if len(versions) != 1:
+        raise RuntimeError(f"Expected one literal declaration for {module} in {path}")
+    return versions[0]
+
+
+def audit_versions(project):
+    root = project / "build.gradle"
+    versions = {
+        "com.android.tools.build:gradle": declared_version(root, "com.android.tools.build:gradle", "classpath"),
+        "org.jsoup:jsoup": declared_version(project / "app/build.gradle", "org.jsoup:jsoup", "implementation"),
+        "org.jetbrains.kotlin:kotlin-gradle-plugin": declared_version(root, "org.jetbrains.kotlin:kotlin-gradle-plugin", "classpath"),
+    }
+    # Independent security floor for CVE-2026-53914.
+    if tuple(map(int, versions["org.jetbrains.kotlin:kotlin-gradle-plugin"].split("."))) < (2, 4, 20):
+        raise RuntimeError("Kotlin version is below the cache security floor")
+    return versions
+
+
+def validate_snapshot_structure(snapshot, expected):
     resolved = json.loads(snapshot.read_text(encoding="utf-8"))["manifests"]["settings.gradle"]["resolved"]
-    for required in ("com.android.tools.build:gradle:9.5.3", "org.jsoup:jsoup:1.24.1"):
+    for module in ("com.android.tools.build:gradle", "org.jsoup:jsoup"):
+        required = f"{module}:{expected[module]}"
         if required not in resolved:
             raise RuntimeError(f"Missing selected dependency: {required}")
     for key, node in resolved.items():
@@ -90,6 +116,8 @@ def main():
     for setting in ("org.gradle.caching=false", "systemProp.kotlin.caching.enabled=false"):
         if setting not in {line.strip() for line in properties.splitlines()}:
             parser.error(f"Expected the safe default {setting}")
+    expected = audit_versions(project)
+    kotlin_version = expected["org.jetbrains.kotlin:kotlin-gradle-plugin"]
     env = build_environment()
     report = {"baseline": "v1.4.0", "method": {
         "task": ":app:assembleRelease",
@@ -125,17 +153,18 @@ def main():
             "snapshot-release", daemon=False)
         kotlin = {}
         for variant, graph in (("debug", snapshot), ("release", release_snapshot)):
-            validate_snapshot_structure(graph)
+            validate_snapshot_structure(graph, expected)
             kotlin[variant] = {}
             for module in ("kotlin-gradle-plugin", "kotlin-compiler-embeddable"):
                 versions = selected_versions(graph, module)
-                if "2.4.21" not in versions or (
-                    module == "kotlin-gradle-plugin" and versions != ["2.4.21"]
+                if kotlin_version not in versions or (
+                    module == "kotlin-gradle-plugin" and versions != [kotlin_version]
                 ):
                     raise RuntimeError(f"Unexpected selected {variant} {module} versions: {versions}")
                 kotlin[variant][module] = versions
         report["security"] = {
             "selected_kotlin": kotlin,
+            "declared_versions": expected,
             "snapshot_structure_validated": True,
             "full_dependency_audit": "separate audited dependency submission workflow",
             "cve_2026_53914_fixed_from": "2.4.20",

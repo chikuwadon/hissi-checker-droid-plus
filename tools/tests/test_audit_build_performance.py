@@ -8,10 +8,30 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from audit_build_performance import apk_fingerprint, build_environment, run_gradle
+from audit_build_performance import apk_fingerprint, audit_versions, build_environment, run_gradle
 
 
 class BuildPerformanceAuditTest(unittest.TestCase):
+    def test_versions_follow_gradle_and_keep_security_floor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            (project / "app").mkdir()
+            root = project / "build.gradle"
+            (project / "app/build.gradle").write_text("  implementation 'org.jsoup:jsoup:1.25.0'\n")
+            root.write_text("  classpath('com.android.tools.build:gradle:9.6.0') {\n"
+                            "  classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.22'\n")
+            self.assertEqual(audit_versions(project), {
+                "com.android.tools.build:gradle": "9.6.0",
+                "org.jsoup:jsoup": "1.25.0",
+                "org.jetbrains.kotlin:kotlin-gradle-plugin": "2.4.22",
+            })
+            root.write_text(root.read_text().replace("2.4.22", "2.4.19"))
+            with self.assertRaisesRegex(RuntimeError, "security floor"):
+                audit_versions(project)
+            root.write_text(root.read_text().replace("2.4.19", "2.4.+"))
+            with self.assertRaisesRegex(RuntimeError, "literal declaration"):
+                audit_versions(project)
+
     def test_removes_signing_and_ci_credentials(self):
         with patch.dict(os.environ, {
             "HISSI_KEYSTORE_PASSWORD": "test",
