@@ -8,7 +8,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from audit_build_performance import apk_fingerprint, audit_versions, build_environment, run_gradle, summarize_timings, verify_cache_restore
+from build_audit_common import apk_fingerprint, audit_versions, build_environment, run_gradle, summarize_timings, verify_cache_restore
 
 
 class BuildPerformanceAuditTest(unittest.TestCase):
@@ -74,7 +74,7 @@ class BuildPerformanceAuditTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)
             failure = subprocess.CompletedProcess(["gradle"], 1)
-            with patch("audit_build_performance.subprocess.run", return_value=failure):
+            with patch("build_audit_common.subprocess.run", return_value=failure):
                 code, _, _ = run_gradle(path, ["help"], path, "optional", {}, required=False)
                 self.assertEqual(code, 1)
                 with self.assertRaises(RuntimeError):
