@@ -15,6 +15,9 @@ internal object PostAnalysis {
         "て", "た", "だ", "です", "ます", "する", "いる", "ある")
     private val laughter = Regex("w{2,}")
 
+    internal fun hasLink(body: String): Boolean = url.containsMatchIn(body)
+    internal fun hasAnchor(body: String): Boolean = anchor.containsMatchIn(body)
+
     internal fun normalizeWord(token: String): String? {
         val normalized = Normalizer.normalize(token, Normalizer.Form.NFKC).lowercase(Locale.ROOT)
         if (normalized in stopWords || normalized.codePointCount(0, normalized.length) > 64 ||
@@ -90,7 +93,15 @@ internal object PostAnalysis {
         val linkCount: Long,
         val nonblankBodies: Int,
         val maximumWindowCounts: List<Int>,
-        val quarterHourCounts: List<Int>
+        val quarterHourCounts: List<Int>,
+        val firstIntervalQuartile: Double?,
+        val thirdIntervalQuartile: Double?,
+        val characterHistogram: List<Int>,
+        val totalLines: Long,
+        val normalizedDuplicateBodies: Int,
+        val linkDomains: Map<String, Int>,
+        val linkDomainsTruncated: Boolean,
+        val threadCharacterCounts: Map<String, Long>
     )
 
     internal fun parseTime(meta: String): LocalDateTime? {
@@ -111,6 +122,14 @@ internal object PostAnalysis {
         val lengths = IntArray(posts.size)
         val threads = LinkedHashMap<String, Int>()
         val bodies = HashSet<String>()
+        val normalizedBodies = HashMap<Int, MutableList<String>>()
+        val characterHistogram = IntArray(6)
+        val threadCharacters = HashMap<String, Long>()
+        val domains = HashMap<String, Int>()
+        var domainsTruncated = false
+        var lines = 0L
+        var normalizedDuplicates = 0
+        val whitespace = Regex("[\\s　]+")
         var unknown = 0
         var characters = 0L
         var anchors = 0L
@@ -131,15 +150,41 @@ internal object PostAnalysis {
             val length = post.body.codePointCount(0, post.body.length)
             lengths[index] = length
             characters += length.toLong()
+            characterHistogram[when {
+                length <= 20 -> 0
+                length <= 50 -> 1
+                length <= 100 -> 2
+                length <= 200 -> 3
+                length <= 500 -> 4
+                else -> 5
+            }]++
+            if (key.isNotBlank()) threadCharacters[key] = (threadCharacters[key] ?: 0L) + length
+            if (post.body.isNotEmpty()) lines += 1L + post.body.count { it == '\n' }
+
             val anchorCount = anchor.findAll(post.body).count()
             anchors += anchorCount.toLong()
             if (anchorCount > 0) anchorPosts++
-            val links = url.findAll(post.body).count()
+            var links = 0
+            for (match in url.findAll(post.body)) {
+                HttpResponseReader.checkInterrupted()
+                links++
+                if (match.value.length > 2048) { domainsTruncated = true; continue }
+                val host = runCatching { java.net.URI(match.value).host?.lowercase(Locale.ROOT) }.getOrNull()
+                    ?: continue
+                val old = domains[host]
+                if (old != null) domains[host] = old + 1
+                else if (domains.size < 10000) domains[host] = 1 else domainsTruncated = true
+            }
             linkCount += links.toLong()
             if (links > 0) linkPosts++
             if (post.body.isNotBlank()) {
                 nonblank++
                 if (!bodies.add(post.body)) duplicates++
+                val normalized = whitespace.replace(post.body.trim(), " ")
+                // Keep original references, not a second full copy of the body corpus.
+                val bucket = normalizedBodies.getOrPut(normalized.hashCode()) { ArrayList(1) }
+                if (bucket.any { whitespace.replace(it.trim(), " ") == normalized }) normalizedDuplicates++
+                else bucket.add(post.body)
             }
         }
         times.sort()
@@ -160,6 +205,13 @@ internal object PostAnalysis {
         lengths.sort()
         fun median(size: Int, value: (Int) -> Double): Double? =
             if (size == 0) null else (value((size - 1) / 2) + value(size / 2)) / 2
+        fun quartile(fraction: Double): Double? {
+            if (intervals.isEmpty()) return null
+            val position = (intervals.size - 1) * fraction
+            val lower = position.toInt()
+            val upper = (lower + 1).coerceAtMost(intervals.lastIndex)
+            return intervals[lower].toDouble() + (intervals[upper] - intervals[lower]) * (position - lower)
+        }
         val density = listOf(5L, 15L, 30L, 60L).map { minutes ->
             var start = 0
             var maximum = 0
@@ -174,7 +226,11 @@ internal object PostAnalysis {
             characters, anchors, duplicates, times.firstOrNull(), times.lastOrNull(),
             shortest, longest, average, median(intervals.size) { intervals[it].toDouble() },
             lengths.firstOrNull(), lengths.lastOrNull(), median(lengths.size) { lengths[it].toDouble() },
-            anchorPosts, linkPosts, linkCount, nonblank, density, quarters.toList())
+            anchorPosts, linkPosts, linkCount, nonblank, density, quarters.toList(),
+            quartile(0.25), quartile(0.75), characterHistogram.toList(), lines, normalizedDuplicates,
+            domains.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+                .take(100).associate { it.key to it.value }, domainsTruncated, threadCharacters.toMap())
     }
 }
+
 

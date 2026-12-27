@@ -96,8 +96,9 @@ class ResultActivity : CheckerActivity() {
     private val keywordWorker = Executors.newSingleThreadExecutor()
     private var keywordTask: java.util.concurrent.Future<*>? = null
     private var keywordGeneration = 0
-    private var keyword = ""
-    private var displayedKeyword = ""
+    private var criteria = PostKeywordFilter.Criteria()
+    private var displayedCriteria = PostKeywordFilter.Criteria()
+    private var restoreCriteria: PostKeywordFilter.Criteria? = null
     private var keywordHits: List<PostKeywordFilter.Hit>? = null
     private var keywordPosition = 0
     private var keywordOffset = 0
@@ -385,7 +386,7 @@ class ResultActivity : CheckerActivity() {
 
     private fun loadNextPage() {
         val current = query ?: return
-        if (keyword.isNotEmpty() || current.site != CheckerQuery.Site.HISSI || loading || paging || noMorePages ||
+        if (criteria.active || restoreCriteria?.active == true || current.site != CheckerQuery.Site.HISSI || loading || paging || noMorePages ||
             result.sourceUrl.isEmpty() || result.posts.isEmpty() || nextPage > 20 ||
             result.reportedPostCount < 0 ||
             result.posts.size >= result.reportedPostCount
@@ -416,7 +417,7 @@ class ResultActivity : CheckerActivity() {
                     if (display != null) {
                         result.posts.addAll(newPosts)
                         applyDisplayIndex(display)
-                        if (keyword.isNotEmpty()) searchKeyword(keyword)
+                        if (criteria.active) applyPostFilter(criteria)
                         adapter.notifyDataSetChanged()
                         updateHeader()
                     }
@@ -520,14 +521,18 @@ class ResultActivity : CheckerActivity() {
             else getString(R.string.result_reported_count, result.reportedPostCount)
         status.text = getString(R.string.result_summary_status, source,
             request.id.ifEmpty { request.board }, result.posts.size, reported)
-        findViewById<TextView>(R.id.tab_posts).text =
-            getString(R.string.result_post_tab, result.posts.size)
+        updateFilteredCount()
+
         findViewById<TextView>(R.id.tab_threads).text =
             getString(R.string.result_thread_tab, threadRows.size)
         findViewById<TextView>(R.id.tab_names).text =
             getString(R.string.result_name_tab, result.names.size)
         refreshTabLabels()
         updateStats()
+        restoreCriteria?.let {
+            restoreCriteria = null
+            if (it.active) applyPostFilter(it)
+        }
     }
 
     private fun alternateQuery(): CheckerQuery? {
@@ -565,7 +570,7 @@ class ResultActivity : CheckerActivity() {
     private fun openLocalAnalysis() {
         if (loading || paging) return
         val hits = keywordHits
-        if (hits != null && displayedKeyword == keyword) {
+        if (hits != null && displayedCriteria == criteria) {
             AlertDialog.Builder(this).setTitle("分析範囲")
                 .setItems(arrayOf("取得済み全投稿", "絞り込み中の投稿")) { _, which ->
                     if (!loading && !paging && keywordHits === hits) showLocalAnalysis(which == 1)
@@ -619,6 +624,27 @@ class ResultActivity : CheckerActivity() {
                 runOnUiThread {
                     if (!dialog.isShowing || isDestroyed || isFinishing) return@runOnUiThread
                     content.removeAllViews()
+                    fun validAnalysis(): Boolean = result === analysisResult &&
+                        keywordGeneration == analysisGeneration && keywordHits === analysisHits &&
+                        result.posts.size == acquired && !paging && !loading
+                    val baseFilter = if (filtered) displayedCriteria else PostKeywordFilter.Criteria()
+                    fun applyFromAnalysis(next: PostKeywordFilter.Criteria) {
+                        if (!validAnalysis()) { toast("検索結果が変更されました"); return }
+                        dialog.dismiss()
+                        applyPostFilter(next)
+                    }
+                    fun pickHour(quarterHours: Boolean) {
+                        val counts = if (quarterHours) summary.quarterHourCounts else summary.hourly
+                        val labels = counts.mapIndexed { index, count ->
+                            if (quarterHours) "%02d:%02d / %d件".format(java.util.Locale.ROOT, index / 4, index % 4 * 15, count)
+                            else "%02d時 / %d件".format(java.util.Locale.ROOT, index, count)
+                        }
+                        AlertDialog.Builder(this).setTitle("投稿を絞り込む時間帯")
+                            .setItems(labels.toTypedArray()) { _, which ->
+                                if (quarterHours) applyFromAnalysis(baseFilter.copy(hour = null, quarter = which))
+                                else applyFromAnalysis(baseFilter.copy(hour = which, quarter = null))
+                            }.setNegativeButton("キャンセル", null).show()
+                    }
                     val imageButton = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
                     val report = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
@@ -639,7 +665,7 @@ class ResultActivity : CheckerActivity() {
                             report.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
                             report.layout(0, 0, width, report.measuredHeight)
-                            analysisImages.start(report, { dialog.isShowing })
+                            analysisImages.start(report, { dialog.isShowing && validAnalysis() })
                         }
                     }
                     imageButton.isEnabled = true
@@ -694,9 +720,16 @@ class ResultActivity : CheckerActivity() {
                     val averageChars = if (summary.acquired == 0) "不明" else
                         "%.1f".format(java.util.Locale.ROOT, summary.characters.toDouble() / summary.acquired)
                     val composition = "平均文字数: $averageChars\n中央値: ${summary.medianCharacters ?: "不明"}\n最小: ${summary.minimumCharacters ?: "不明"} / 最大: ${summary.maximumCharacters ?: "不明"}\nアンカー付き: ${summary.anchorPosts}/${summary.acquired}件\nURL付き: ${summary.linkPosts}/${summary.acquired}件 / 総URL数: ${summary.linkCount}\n完全一致重複超過: ${summary.duplicateBodies}/${summary.nonblankBodies}件（空白本文除外）"
-                    section("文章・リンク・重複", composition)
+                    val compositionDetail = composition + "\n空白・改行正規化後の重複超過: ${summary.normalizedDuplicateBodies}/${summary.nonblankBodies}件\n総行数: ${summary.totalLines}"
+                    section("文章・リンク・重複", compositionDetail)
                     reportLine("文章・リンク・重複", 18f)
-                    reportLine(composition)
+                    reportLine(compositionDetail)
+                    val lengthLabels = listOf("0～20", "21～50", "51～100", "101～200", "201～500", "501以上")
+                    val lengthDistribution = lengthLabels.zip(summary.characterHistogram)
+                        .joinToString("\n") { (label, count) -> "$label 文字: $count 件" }
+                    section("文字数分布", lengthDistribution)
+                    reportLine("文字数分布", 18f)
+                    reportLine(lengthDistribution)
                     val windowCounts = listOf(5, 15, 30, 60).zip(summary.maximumWindowCounts)
                         .joinToString("\n") { (minutes, count) -> "${minutes}分: ${count}件" }
                     section("最大投稿密度", windowCounts)
@@ -727,10 +760,43 @@ class ResultActivity : CheckerActivity() {
                         layoutParams = LinearLayout.LayoutParams(-1, dp(144))
                         contentDescription = "時間帯別投稿数の棒グラフ"
                     }
-                    val hourlyChart = newHourlyChart()
+                    val hourlyChart = newHourlyChart().apply {
+                        contentDescription = "時間帯別投稿数。タップして絞り込み"
+                        setOnClickListener { pickHour(false) }
+                    }
                     reportLine("時間帯別投稿数（表示日時基準）", 18f)
                     report.addView(newHourlyChart())
                     reportLine(summary.hourly.mapIndexed { hour, count -> "%02d時: %d件".format(java.util.Locale.ROOT, hour, count) }.chunked(4).joinToString("\n") { it.joinToString("  ") })
+                    fun newCumulativeChart(): View = object : View(this) {
+                        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                        override fun onDraw(canvas: Canvas) {
+                            super.onDraw(canvas)
+                            if (summary.dated == 0) return
+                            val step = (width - 1).coerceAtLeast(0) / 25f
+                            val bottom = height - dp(16).toFloat()
+                            paint.color = chartColor()
+                            paint.strokeWidth = dp(2).toFloat()
+                            var previousX = step
+                            var previousY = bottom
+                            var total = 0
+                            summary.hourly.forEachIndexed { hour, count ->
+                                total += count
+                                val x = (hour + 2) * step
+                                val y = bottom - (bottom - dp(8)) * total / summary.dated
+                                canvas.drawLine(previousX, previousY, x, y, paint)
+                                previousX = x
+                                previousY = y
+                            }
+                        }
+                    }.apply {
+                        layoutParams = LinearLayout.LayoutParams(-1, dp(100))
+                        contentDescription = "累積投稿数。表示時刻の0時から24時まで"
+                    }
+                    val cumulative = summary.hourly.runningFold(0) { total, count -> total + count }.drop(1)
+                        .mapIndexed { hour, count -> "%02d時: %d件".format(java.util.Locale.ROOT, hour, count) }.joinToString("\n")
+                    section("累積投稿数", cumulative, newCumulativeChart())
+                    reportLine("累積投稿数（時刻別）", 18f)
+                    report.addView(newCumulativeChart())
                     val quarterLabel = summary.quarterHourCounts.chunked(4).mapIndexed { hour, counts ->
                         "%02d時: %s".format(java.util.Locale.ROOT, hour, counts.joinToString(" / "))
                     }.joinToString("\n")
@@ -753,11 +819,15 @@ class ResultActivity : CheckerActivity() {
                         layoutParams = LinearLayout.LayoutParams(-1, dp(72))
                         contentDescription = "15分単位の投稿分布。横軸0～23時、縦軸0、15、30、45分"
                     }
-                    section("15分別分布", quarterLabel, newHeatmap())
+                    section("15分別分布", quarterLabel, newHeatmap().apply {
+                        contentDescription = "15分単位の投稿分布。タップして絞り込み"
+                        setOnClickListener { pickHour(true) }
+                    })
                     reportLine("15分別分布（各時00 / 15 / 30 / 45分）", 18f)
                     report.addView(newHeatmap())
                     reportLine(quarterLabel)
-                    val threadGroups = summary.threadCounts.values.sortedDescending()
+                    val rankedThreads = summary.threadCounts.entries.sortedByDescending { it.value }
+                    val threadGroups = rankedThreads.map { it.value }
                     val segments = threadGroups.take(5) + listOf(threadGroups.drop(5).sum() + summary.unknownThread)
                     fun newDonut(): View = object : View(this) {
                         private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
@@ -786,18 +856,37 @@ class ResultActivity : CheckerActivity() {
                         contentDescription = "スレッド別投稿割合"
                     }
                     val threadLegend = segments.mapIndexed { i, count ->
-                        if (i < segments.lastIndex) "上位${i+1}: ${count}件" else "その他・不明: ${count}件"
+                        val ratio = if (summary.acquired == 0) 0.0 else count * 100.0 / summary.acquired
+                        val average = rankedThreads.getOrNull(i)?.let { entry ->
+                            if (i < segments.lastIndex && entry.value > 0)
+                                " / 平均 ${"%.1f".format(java.util.Locale.ROOT, (summary.threadCharacterCounts[entry.key] ?: 0L).toDouble() / entry.value)}文字" else ""
+                        }.orEmpty()
+                        val percent = "%.1f".format(java.util.Locale.ROOT, ratio)
+                        if (i < segments.lastIndex) "上位${i+1}: ${count}件 ($percent%)$average" else "その他・不明: ${count}件 ($percent%)"
                     }.joinToString("\n")
-                    section("スレッド別", threadLegend, newDonut())
+                    section("スレッド別", threadLegend, newDonut().apply {
+                        contentDescription = "スレッド別投稿割合。タップして絞り込み"
+                        setOnClickListener {
+                            val choices = rankedThreads.take(20)
+                            val labels = choices.mapIndexed { i, item -> "上位${i + 1}: ${item.value}件" } +
+                                if (summary.unknownThread > 0) listOf("スレッド不明: ${summary.unknownThread}件") else emptyList()
+                            if (labels.isNotEmpty()) AlertDialog.Builder(this@ResultActivity)
+                                .setTitle("投稿を絞り込むスレッド")
+                                .setItems(labels.toTypedArray()) { _, index ->
+                                    applyFromAnalysis(baseFilter.copy(thread = choices.getOrNull(index)?.key ?: ""))
+                                }.setNegativeButton("キャンセル", null).show()
+                        }
+                    })
                     reportLine("スレッド別投稿割合", 18f)
                     report.addView(newDonut())
                     reportLine(threadLegend)
-                    section("時間帯別", summary.hourly.mapIndexed { hour, count ->
+                    section("時間帯別（グラフをタップして絞り込み）", summary.hourly.mapIndexed { hour, count ->
                         "%02d時: %d件".format(java.util.Locale.ROOT, hour, count)
                     }.joinToString("\n"), hourlyChart)
-                    section("投稿間隔", "中央値: ${summary.medianIntervalSeconds ?: "不明"}秒\n最短: ${summary.shortestIntervalSeconds ?: "不明"}秒\n最長: ${summary.longestIntervalSeconds ?: "不明"}秒\n平均: ${summary.averageIntervalSeconds?.let { "%.1f".format(java.util.Locale.ROOT, it) } ?: "不明"}秒")
+                    val quartiles = "第1四分位: ${summary.firstIntervalQuartile ?: "不明"}秒 / 第3四分位: ${summary.thirdIntervalQuartile ?: "不明"}秒"
+                    section("投稿間隔", "$quartiles\n中央値: ${summary.medianIntervalSeconds ?: "不明"}秒\n最短: ${summary.shortestIntervalSeconds ?: "不明"}秒\n最長: ${summary.longestIntervalSeconds ?: "不明"}秒\n平均: ${summary.averageIntervalSeconds?.let { "%.1f".format(java.util.Locale.ROOT, it) } ?: "不明"}秒")
                     reportLine("投稿間隔", 18f)
-                    reportLine("中央値: ${summary.medianIntervalSeconds ?: "不明"}秒\n最短: ${summary.shortestIntervalSeconds ?: "不明"}秒 / 最長: ${summary.longestIntervalSeconds ?: "不明"}秒\n平均: ${summary.averageIntervalSeconds?.let { "%.1f".format(java.util.Locale.ROOT, it) } ?: "不明"}秒")
+                    reportLine("$quartiles\n中央値: ${summary.medianIntervalSeconds ?: "不明"}秒\n最短: ${summary.shortestIntervalSeconds ?: "不明"}秒 / 最長: ${summary.longestIntervalSeconds ?: "不明"}秒\n平均: ${summary.averageIntervalSeconds?.let { "%.1f".format(java.util.Locale.ROOT, it) } ?: "不明"}秒")
                     reportLine("最初: ${summary.first ?: "不明"}\n最後: ${summary.last ?: "不明"}")
                     reportLine("本文・ID・個別URL・頻出語は非掲載")
                     val cloud = com.google.android.material.chip.ChipGroup(this).apply {
@@ -829,11 +918,11 @@ class ResultActivity : CheckerActivity() {
                                     minHeight = dp(48)
                                     gravity = Gravity.CENTER_VERTICAL
                                     setOnClickListener {
-                                        if (result !== analysisResult || keywordGeneration != analysisGeneration || keywordHits !== analysisHits || result.posts.size != acquired) {
+                                        if (!validAnalysis()) {
                                             Toast.makeText(this@ResultActivity, "検索結果が変更されました", Toast.LENGTH_SHORT).show()
                                         } else {
                                             dialog.dismiss()
-                                            if (!filtered && keywordHits != null) clearKeywordSearch()
+                                            if (!filtered && criteria.active) clearKeywordSearch()
                                             clearTabPreview(previewCompletion)
                                             if (tab != 0) {
                                                 rememberTabPosition()
@@ -853,6 +942,8 @@ class ResultActivity : CheckerActivity() {
                     }
                     section("タイムライン", "日時判明: ${detail.timeline.size}件", timelineRows)
                     section("頻出単語", detail.expressions.joinToString("\n") { (word, count) -> "$word: $count" }.ifEmpty { "該当なし" }, cloud)
+                    section("リンク先ドメイン", summary.linkDomains.entries.joinToString("\n") { (host, count) -> "$host: $count" }.ifEmpty { "該当なし" } +
+                        if (summary.linkDomainsTruncated) "\n集計上限により省略あり" else "")
                     section("URL", detail.links.joinToString("\n") { (url, count) -> "$url: $count" }.ifEmpty { "該当なし" })
                     if (detail.vocabularyTruncated) section("集計上限", "一部の単語またはURLは集計上限により省略されました")
                 }
@@ -924,34 +1015,76 @@ class ResultActivity : CheckerActivity() {
         } else summary.text
     }
 
+    private fun updateFilteredCount() {
+        val hits = keywordHits
+        findViewById<TextView>(R.id.tab_posts).text = if (hits == null)
+            getString(R.string.result_post_tab, result.posts.size)
+        else "投稿 ${hits.size}/${result.posts.size}"
+    }
+
     private fun showKeywordSearch() {
-        if (loading || query == null) return
+        if (loading || paging || query == null) return
+        val previous = criteria
         val input = android.widget.EditText(this).apply {
             setSingleLine(true)
             hint = "キーワード"
-            setText(keyword)
-            selectAll()
+            setText(previous.text)
+            filters = arrayOf(android.text.InputFilter.LengthFilter(256))
+        }
+        val exclude = android.widget.EditText(this).apply {
+            setSingleLine(true)
+            hint = "除外語（空白区切り）"
+            setText(previous.exclude)
+            filters = arrayOf(android.text.InputFilter.LengthFilter(256))
         }
         val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             setPadding(dp(24), dp(8), dp(24), dp(8))
             addView(input, LinearLayout.LayoutParams(-1, -2))
         }
-        AlertDialog.Builder(this).setTitle("投稿内検索").setView(panel)
+        fun spinner(label: String, options: List<String>, selected: Int): android.widget.Spinner {
+            panel.addView(TextView(this).apply { text = label; setPadding(0, dp(8), 0, 0) })
+            return android.widget.Spinner(this).apply {
+                adapter = android.widget.ArrayAdapter(this@ResultActivity, android.R.layout.simple_spinner_dropdown_item, options)
+                setSelection(selected)
+                panel.addView(this, LinearLayout.LayoutParams(-1, dp(48)))
+            }
+        }
+        val mode = spinner("一致条件", listOf("文字列全体", "すべての語 (AND)", "いずれかの語 (OR)"), previous.mode.ordinal)
+        val field = spinner("対象", listOf("全項目", "本文", "スレッド名", "名前欄"), previous.field.ordinal)
+        panel.addView(exclude)
+        fun toggle(label: String, enabled: Boolean) = com.google.android.material.checkbox.MaterialCheckBox(this).apply {
+            text = label
+            isChecked = enabled
+            panel.addView(this)
+        }
+        val case = toggle("英字の大小を区別しない", previous.ignoreCase)
+        val links = toggle("URL付きのみ", previous.linksOnly)
+        val anchors = toggle("アンカー付きのみ", previous.anchorsOnly)
+        if (previous.hour != null || previous.quarter != null || previous.thread != null) {
+            panel.addView(TextView(this).apply { text = "グラフからの絞り込みも適用中（解除で全条件をクリア）" })
+        }
+        val container = android.widget.ScrollView(this).apply { addView(panel) }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("投稿内検索").setView(container)
             .setNegativeButton("キャンセル", null)
             .setNeutralButton("解除") { _, _ -> clearKeywordSearch() }
             .setPositiveButton("検索") { _, _ ->
-                val value = input.text.toString()
-                if (value.isBlank()) clearKeywordSearch() else searchKeyword(value)
+                val next = previous.copy(text = input.text.toString(), exclude = exclude.text.toString(),
+                    mode = PostKeywordFilter.Mode.entries[mode.selectedItemPosition],
+                    field = PostKeywordFilter.Field.entries[field.selectedItemPosition],
+                    ignoreCase = case.isChecked, linksOnly = links.isChecked, anchorsOnly = anchors.isChecked)
+                applyPostFilter(next)
             }.show()
     }
 
-    private fun searchKeyword(value: String) {
-        if (keyword.isEmpty()) {
+    private fun applyPostFilter(value: PostKeywordFilter.Criteria) {
+        if (!value.active) { clearKeywordSearch(); return }
+        if (!criteria.active) {
             if (tab == 0) rememberTabPosition()
             keywordPosition = positions[0]
             keywordOffset = offsets[0]
         }
-        keyword = value
+        criteria = value
         val generation = ++keywordGeneration
         keywordTask?.cancel(true)
         val owner = result
@@ -960,45 +1093,57 @@ class ResultActivity : CheckerActivity() {
             val hits = PostKeywordFilter.search(snapshot, value)
             runOnUiThread {
                 if (isDestroyed || isFinishing || generation != keywordGeneration || result !== owner) return@runOnUiThread
-                displayedKeyword = value
+                displayedCriteria = value
                 keywordHits = hits
                 positions[0] = 0
                 offsets[0] = 0
-                if (tab != 0) selectTab(0) else showTabContents(0)
+                clearTabPreview(previewCompletion)
+                if (tab != 0) rememberTabPosition()
+                showTabContents(0)
+                updateFilteredCount()
+                refreshTabLabels()
                 toast("${hits.size}件の投稿 / ${hits.sumOf { it.count }}箇所一致")
             }
         }
     }
 
     private fun clearKeywordSearch() {
-        if (keyword.isEmpty()) return
+        if (!criteria.active && keywordHits == null) return
         keywordGeneration++
         keywordTask?.cancel(true)
-        keyword = ""
-        displayedKeyword = ""
+        criteria = PostKeywordFilter.Criteria()
+        displayedCriteria = PostKeywordFilter.Criteria()
         keywordHits = null
         positions[0] = keywordPosition
         offsets[0] = keywordOffset
         if (tab == 0) showTabContents(0)
+        updateFilteredCount()
+        refreshTabLabels()
     }
 
     private fun moveKeywordHit(delta: Int) {
         val hits = keywordHits ?: return
-        if (hits.isEmpty()) return
-        if (tab != 0) selectTab(0)
+        if (hits.isEmpty() || criteria != displayedCriteria) return
+        clearTabPreview(previewCompletion)
+        if (tab != 0) {
+            rememberTabPosition()
+            showTabContents(0)
+        }
         val target = (list.firstVisiblePosition + delta + hits.size) % hits.size
         list.setSelection(target)
         toast("${target + 1} / ${hits.size}")
     }
 
-    private fun highlightKeyword(value: CharSequence): CharSequence {
-        if (keywordHits == null || displayedKeyword.isBlank()) return value
+    private fun highlightKeyword(value: CharSequence, field: PostKeywordFilter.Field): CharSequence {
+        if (keywordHits == null || displayedCriteria.text.isBlank() ||
+            (displayedCriteria.field != PostKeywordFilter.Field.ALL && displayedCriteria.field != field)) return value
+        val matches = PostKeywordFilter.highlight(value.toString(), displayedCriteria)
+        if (matches.isEmpty()) return value
         val spans = SpannableString(value)
-        for (match in PostKeywordFilter.ranges(value.toString(), displayedKeyword)) {
+        for (match in matches) {
             spans.setSpan(android.text.style.BackgroundColorSpan(getColor(R.color.accent)),
                 match.start, match.endExclusive, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            spans.setSpan(ForegroundColorSpan(Color.BLACK), match.start, match.endExclusive,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            spans.setSpan(ForegroundColorSpan(Color.BLACK), match.start, match.endExclusive, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         return spans
     }
@@ -1785,6 +1930,17 @@ class ResultActivity : CheckerActivity() {
         state.getIntArray("result_offsets")?.takeIf { it.size == offsets.size }?.copyInto(offsets)
         backDestination = MainNavigation.hostDestination(state.getString("result_back_destination"))
         enteredViaNavigation = state.getBoolean("result_entered_via_navigation")
+        restoreCriteria = PostKeywordFilter.Criteria(
+            text = state.getString("filter_text").orEmpty(),
+            mode = PostKeywordFilter.Mode.entries.getOrElse(state.getInt("filter_mode")) { PostKeywordFilter.Mode.EXACT },
+            ignoreCase = state.getBoolean("filter_case"),
+            exclude = state.getString("filter_exclude").orEmpty(),
+            field = PostKeywordFilter.Field.entries.getOrElse(state.getInt("filter_field")) { PostKeywordFilter.Field.ALL },
+            hour = state.getInt("filter_hour", -1).takeIf { it in 0..23 },
+            quarter = state.getInt("filter_quarter", -1).takeIf { it in 0..95 },
+            thread = state.getString("filter_thread"),
+            linksOnly = state.getBoolean("filter_links"),
+            anchorsOnly = state.getBoolean("filter_anchors"))
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -1796,6 +1952,17 @@ class ResultActivity : CheckerActivity() {
             outState.putIntArray("result_offsets", offsets.copyOf())
             outState.putString("result_back_destination", backDestination.name)
             outState.putBoolean("result_entered_via_navigation", enteredViaNavigation)
+            val filter = restoreCriteria ?: criteria
+            outState.putString("filter_text", filter.text)
+            outState.putInt("filter_mode", filter.mode.ordinal)
+            outState.putBoolean("filter_case", filter.ignoreCase)
+            outState.putString("filter_exclude", filter.exclude)
+            outState.putInt("filter_field", filter.field.ordinal)
+            outState.putInt("filter_hour", filter.hour ?: -1)
+            outState.putInt("filter_quarter", filter.quarter ?: -1)
+            outState.putString("filter_thread", filter.thread)
+            outState.putBoolean("filter_links", filter.linksOnly)
+            outState.putBoolean("filter_anchors", filter.anchorsOnly)
         }
         super.onSaveInstanceState(outState)
     }
@@ -1910,10 +2077,10 @@ class ResultActivity : CheckerActivity() {
                     val post = result.posts[source]
                     val sameThread = keywordHits == null && index > 0 && postKeys[index] == postKeys[index - 1]
                     title.visibility = if (sameThread) View.GONE else View.VISIBLE
-                    bindResultText(title, highlightKeyword(post.title), reused || keywordHits != null || title.text is Spanned)
+                    bindResultText(title, highlightKeyword(post.title, PostKeywordFilter.Field.TITLE), reused || keywordHits != null || title.text is Spanned)
                     subtitle.visibility = View.VISIBLE
-                    bindResultText(subtitle, highlightKeyword(displayHeader(post)), reused || keywordHits != null || subtitle.text is Spanned)
-                    bindResultText(body, highlightKeyword(post.body), reused || keywordHits != null || body.text is Spanned)
+                    bindResultText(subtitle, highlightKeyword(displayHeader(post), PostKeywordFilter.Field.AUTHOR), reused || keywordHits != null || subtitle.text is Spanned)
+                    bindResultText(body, highlightKeyword(post.body, PostKeywordFilter.Field.BODY), reused || keywordHits != null || body.text is Spanned)
                     body.visibility = View.VISIBLE
                 }
                 1 -> {
@@ -1937,4 +2104,5 @@ class ResultActivity : CheckerActivity() {
         }
     }
 }
+
 

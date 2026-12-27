@@ -58,5 +58,20 @@ class PostAnalysisTest {
         assertNull(summary.shortestIntervalSeconds)
         assertTrue(summary.threadCounts.isEmpty())
     }
+
+    @Test fun normalizedDuplicateCountsAndDomainAggregationRemainSeparate() {
+        val data = listOf(post("2026/12/27 00:00:00", "a b"),
+            post("2026/12/27 00:00:10", "a\nb"),
+            post("2026/12/27 00:00:40", "https://example.org/a https://example.org/b"))
+        val summary = PostAnalysis.analyze(data)
+        assertEquals(0, summary.duplicateBodies)
+        assertEquals(1, summary.normalizedDuplicateBodies)
+        assertEquals(4L, summary.totalLines)
+        assertEquals(3, summary.characterHistogram.sum())
+        assertEquals(2, summary.linkDomains["example.org"])
+        assertEquals(15.0, summary.firstIntervalQuartile)
+        assertEquals(25.0, summary.thirdIntervalQuartile)
+    }
 }
+
 

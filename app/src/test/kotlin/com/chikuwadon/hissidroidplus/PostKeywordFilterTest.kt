@@ -23,4 +23,30 @@ class PostKeywordFilterTest {
         val p = CheckerResult.Post("x", "x", "x", "x x", "")
         assertEquals(5, PostKeywordFilter.search(listOf(p), "x").single().count)
     }
+
+    @Test fun advancedCriteriaCombinesFieldsAndExclusions() {
+        val posts = listOf(
+            CheckerResult.Post("alpha", "name", "2026/12/27 12:10:00", "BETA https://example.org >>1", ""),
+            CheckerResult.Post("alpha", "name", "2026/12/27 12:45:00", "beta forbidden", ""),
+            CheckerResult.Post("alpha", "name", "2026/12/27 13:10:00", "beta https://example.org", ""))
+        val filter = PostKeywordFilter.Criteria(text = "alpha beta", mode = PostKeywordFilter.Mode.ALL,
+            ignoreCase = true, exclude = "forbidden", hour = 12, linksOnly = true, anchorsOnly = true)
+        assertEquals(listOf(0), PostKeywordFilter.search(posts, filter).map { it.sourceIndex })
+        assertTrue(PostKeywordFilter.search(posts, filter.copy(field = PostKeywordFilter.Field.BODY)).isEmpty())
+        assertEquals(listOf(0), PostKeywordFilter.search(posts,
+            PostKeywordFilter.Criteria(quarter = 48)).map { it.sourceIndex })
+        assertEquals(listOf(0, 1, 2), PostKeywordFilter.search(posts,
+            PostKeywordFilter.Criteria(text = "missing alpha", mode = PostKeywordFilter.Mode.ANY)).map { it.sourceIndex })
+    }
+
+    @Test fun nonTextFilterRetainsNoHighlightRangesAndMergesOverlaps() {
+        val hits = PostKeywordFilter.search(listOf(post("https://example.org"), post("other")),
+            PostKeywordFilter.Criteria(linksOnly = true))
+        assertEquals(1, hits.size)
+        assertEquals(0, hits.single().count)
+        assertEquals(listOf(PostKeywordFilter.Match(2, 5)),
+            PostKeywordFilter.highlight("😀ABC", PostKeywordFilter.Criteria(
+                text = "ab bc", mode = PostKeywordFilter.Mode.ANY, ignoreCase = true)))
+    }
 }
+
