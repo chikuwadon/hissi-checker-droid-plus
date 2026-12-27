@@ -590,6 +590,7 @@ class HomeActivity : CheckerActivity() {
             val query = KyodemoId.search(code, user, date.takeUnless { anyDate })
             startActivity(Intent(this, ResultActivity::class.java)
                 .setData(query.url.toUri())
+                .putExtra(ResultActivity.EXTRA_VERIFY_EDGE_SEARCH_DATE, !anyDate && code.startsWith("5_"))
                 .putExtra(ResultActivity.EXTRA_CONNECTED_ORIGIN, finishAfterDeepLink && !AppSettings.standalone(this)))
             if (finishAfterDeepLink && !retainHostForDeepLink) finish()
             return
