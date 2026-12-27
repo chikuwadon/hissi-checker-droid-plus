@@ -76,6 +76,7 @@ class EdgeAdapter {
                 }
                 return CheckerResult().apply {
                     edgeRetryNotice = notice
+                    noMatchingId = notice == "該当するIDの投稿が見つかりませんでした"
                     diagnostic = describeDocument(doc, html.length)
                 }
             }
