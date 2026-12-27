@@ -69,8 +69,10 @@ jobs:
             git archive "$baseline_sha" | tar -x -C "$baseline"
             args+=(--baseline-dir "$baseline" --baseline-label "$tag")
           fi
+          unset GH_TOKEN
+          audit_exit=0
           python3 tools/audit_build_performance.py "${args[@]}" \
-            --output "$RUNNER_TEMP/hissi-build-audit/build-audit.json"
+            --output "$RUNNER_TEMP/hissi-build-audit/build-audit.json" || audit_exit=$?
           BASELINE_SHA="$baseline_sha" python3 - <<'PY'
           import json
           import os
@@ -87,7 +89,9 @@ jobs:
               json.dumps(metadata, indent=2) + "\n", encoding="utf-8"
           )
           PY
+          exit "$audit_exit"
       - name: Upload build audit results
+        if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
           name: hissi-build-audit

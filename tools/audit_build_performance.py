@@ -88,6 +88,7 @@ def main():
 
             if args.mode in ("cache", "full"):
                 audit_cache(project, tmp, env, run, no_cache, offline, expected, kotlin_version, report)
+        report["status"] = "COMPLETED"
     except Exception:
         report["status"] = "FAIL"
         raise

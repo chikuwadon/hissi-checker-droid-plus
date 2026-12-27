@@ -67,6 +67,19 @@ def audit_cache(project, tmp, env, run, no_cache, offline, expected, kotlin_vers
         "store_exit": first, "reuse_exit": second, "reused": reused,
         "store_seconds": first_s, "reuse_seconds": second_s,
     }
+    if first == 0 and second == 0 and reused:
+        properties = project / "gradle.properties"
+        original = properties.read_bytes()
+        try:
+            properties.write_bytes(original + b"\norg.gradle.parallel=false\n")
+            code, _, output = run(project, cc_flags, "configuration-input-change")
+            if code != 0 or "Reusing configuration cache" in output or "Configuration cache entry reused" in output:
+                raise RuntimeError("Configuration cache did not invalidate after property change")
+            if apk_fingerprint(project)[1] != cc_reference[1]:
+                raise RuntimeError("Configuration input change altered APK contents")
+            report["configuration_cache"]["input_invalidated"] = True
+        finally:
+            properties.write_bytes(original)
     if first or second or not reused:
         relevant = first_log if first else second_log
         report["configuration_cache"]["diagnostics"] = [
