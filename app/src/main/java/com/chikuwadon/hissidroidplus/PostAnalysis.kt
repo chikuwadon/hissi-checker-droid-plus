@@ -7,6 +7,43 @@ import java.time.Duration
 internal object PostAnalysis {
     private val timestamp = Regex("""(?<!\d)(20\d{2})[/-](\d{1,2})[/-](\d{1,2})(?:\s*\([^)]{0,12}\))?\s+(\d{1,2}):(\d{2}):(\d{2})(?!\d)""")
     private val anchor = Regex("""(?:>>|＞＞)([0-9]{1,10})(?![0-9])""")
+    private val expression = Regex("""[\p{L}\p{N}]{2,64}""")
+    private val url = Regex("""https?://[^\s<>　]+""", RegexOption.IGNORE_CASE)
+    data class TimelineEntry(val sourceIndex: Int, val time: LocalDateTime)
+    data class Detail(val timeline: List<TimelineEntry>, val expressions: List<Pair<String, Int>>,
+        val links: List<Pair<String, Int>>, val vocabularyTruncated: Boolean)
+
+    /** Compute expensive details on demand, bounding distinct-key storage. */
+    fun details(posts: List<CheckerResult.Post>): Detail {
+        val timeline = ArrayList<TimelineEntry>()
+        val words = HashMap<String, Int>()
+        val links = HashMap<String, Int>()
+        var truncated = false
+        fun count(map: MutableMap<String, Int>, key: String) {
+            val old = map[key]
+            if (old != null) map[key] = old + 1
+            else if (map.size < 10000) map[key] = 1
+            else truncated = true
+        }
+        for ((index, post) in posts.withIndex()) {
+            HttpResponseReader.checkInterrupted()
+            parseTime(post.meta)?.let { timeline.add(TimelineEntry(index, it)) }
+            for (match in url.findAll(post.body)) {
+                HttpResponseReader.checkInterrupted()
+                if (match.value.length <= 2048) count(links, match.value) else truncated = true
+            }
+            for (match in expression.findAll(url.replace(post.body, " "))) {
+                HttpResponseReader.checkInterrupted()
+                count(words, match.value)
+            }
+        }
+        fun ranked(map: Map<String, Int>) = map.entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .take(100).map { it.key to it.value }
+        return Detail(timeline.sortedWith(compareBy<TimelineEntry> { it.time }.thenBy { it.sourceIndex }),
+            ranked(words), ranked(links), truncated)
+    }
+
     data class Summary(
         val acquired: Int,
         val dated: Int,
