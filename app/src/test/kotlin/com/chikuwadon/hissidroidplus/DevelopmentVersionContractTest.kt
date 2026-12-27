@@ -39,7 +39,7 @@ class DevelopmentVersionContractTest {
         assertTrue(workflow.contains("/certificate SHA-256 digest:/"))
         assertFalse(workflow.contains("(Signer #1|V2 Signer): certificate SHA-256 digest:"))
         assertTrue(workflow.contains("baseline_version=v1.4.0"))
-        assertTrue(workflow.contains("baseline_version=v1.3.2"))
+        assertFalse(workflow.contains("baseline_version=v1.3.2"))
         assertTrue(workflow.contains("gh release download \"\$baseline_version\""))
         assertTrue(workflow.contains("sha256sum -c SHA256SUMS.txt"))
         assertTrue(workflow.contains("tools/audit_apk_size.py"))
