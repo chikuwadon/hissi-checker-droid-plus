@@ -78,9 +78,13 @@ internal class AnalysisInfographic(private val activity: ResultActivity,private 
                 label(w/2,dp(80),"中央50%の範囲",dp(12),accent,w-dp(8))
             }
             Kind.NODE -> {
-                val cx=w/2;val y=dp(15);p.color=track;p.strokeWidth=dp(2)
-                if(values[0]>0)c.drawLine(cx,0f,cx,y,p)
-                if(values[1]>0)c.drawLine(cx,y,cx,h,p)
+                val cx=w/2;val y=dp(15)
+                // Divider color nearly disappears on the tinted timeline cards.
+                // The secondary text token provides sufficient contrast in all themes.
+                val from=if(values[0]>0) 0f else y
+                val to=if(values[1]>0) h else y
+                p.color=muted;p.strokeWidth=dp(2);p.strokeCap=Paint.Cap.BUTT
+                if(from<to)c.drawLine(cx,from,cx,to,p)
                 p.color=values[2].toInt();c.drawCircle(cx,y,dp(6),p)
             }
         }

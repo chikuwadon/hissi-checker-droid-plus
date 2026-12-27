@@ -68,7 +68,8 @@ class ResultAndHistoryUiContractTest {
         val dashboard = source("AnalysisDashboard.kt")
         assertTrue(dashboard.contains("SCROLL_FLAG_ENTER_ALWAYS"))
         assertTrue(dashboard.contains("AppBarLayout.ScrollingViewBehavior()"))
-        assertTrue(dashboard.contains("TabLayout.MODE_AUTO"))
+        assertTrue(dashboard.contains("TabLayout.MODE_FIXED"))
+        assertFalse(dashboard.contains("TabLayout.MODE_AUTO"))
         assertFalse(result.contains("val chips = LinearLayout"))
         assertTrue(result.contains("分析画像を出力"))
         for (activity in listOf(result, source("EdgeAnalysisActivity.kt"))) {

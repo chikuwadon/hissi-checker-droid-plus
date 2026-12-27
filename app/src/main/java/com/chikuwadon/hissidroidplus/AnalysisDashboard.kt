@@ -27,8 +27,8 @@ internal class AnalysisDashboard(private val activity: ResultActivity, header: V
         setBackgroundColor(ThemeColors.color(activity, R.color.surface))
         elevation = 0f
     }
-    private val tabs = TabLayout(themed).apply {
-        tabMode = TabLayout.MODE_AUTO
+    private val tabs = (android.view.LayoutInflater.from(themed).inflate(R.layout.analysis_category_tabs, bar, false) as TabLayout).apply {
+        tabMode = TabLayout.MODE_FIXED
         tabGravity = TabLayout.GRAVITY_FILL
         setTabTextColors(activity.getColor(R.color.text_secondary), activity.getColor(R.color.accent))
         setSelectedTabIndicatorColor(activity.getColor(R.color.accent))
@@ -141,7 +141,29 @@ internal class AnalysisDashboard(private val activity: ResultActivity, header: V
         root.addView(scroll, CoordinatorLayout.LayoutParams(-1, -1).apply {
             behavior = AppBarLayout.ScrollingViewBehavior()
         })
-        CATEGORIES.forEach { tabs.addTab(tabs.newTab().setText(it)) }
+        val labelColors = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()),
+            intArrayOf(activity.getColor(R.color.accent), activity.getColor(R.color.text_secondary)))
+        CATEGORIES.forEach { title ->
+            val label = TextView(themed).apply {
+                text = title
+                gravity = Gravity.CENTER
+                maxLines = 1
+                setHorizontallyScrolling(false)
+                setPadding(dp(1), 0, dp(1), 0)
+                setTextColor(labelColors)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                isDuplicateParentStateEnabled = true
+                // Keep long labels in their assigned cell even at large system font scales.
+                val minPx = dp(9).coerceAtLeast(1)
+                val maxPx = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
+                    14f, resources.displayMetrics).toInt().coerceAtLeast(minPx + 1)
+                setAutoSizeTextTypeUniformWithConfiguration(minPx, maxPx, 1, android.util.TypedValue.COMPLEX_UNIT_PX)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                layoutParams = LinearLayout.LayoutParams(-1, dp(48))
+            }
+            tabs.addTab(tabs.newTab().setText(title).setContentDescription(title).setCustomView(label))
+        }
         tabs.setOnTouchListener { _, event ->
             if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) history.clear()
             false

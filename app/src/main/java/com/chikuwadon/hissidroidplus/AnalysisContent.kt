@@ -73,8 +73,17 @@ internal class AnalysisContent(
         task: (() -> Unit)? = null): LinearLayout = column().apply {
         background = tinted(color)
         setPadding(dp(12),dp(12),dp(12),dp(12))
-        if(icon != null) addView(AnalysisGlyph(activity,icon,color),LinearLayout.LayoutParams(dp(24),dp(24)))
-        addView(text(label,12f,muted))
+        if (icon == null) addView(text(label,12f,muted)) else {
+            addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(AnalysisGlyph(activity,icon,color).apply {
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                },LinearLayout.LayoutParams(dp(24),dp(24)).apply { marginEnd=dp(4) })
+                addView(text(label,12f,muted).apply { setPadding(0,0,0,0) },
+                    LinearLayout.LayoutParams(0,-2,1f))
+            }, LinearLayout.LayoutParams(-1,-2))
+        }
         addView(valueText(value,color),LinearLayout.LayoutParams(-1,-2))
         if(description != null) addView(text(description,11f,muted))
         if(task != null) {
@@ -462,13 +471,14 @@ internal class AnalysisContent(
             fun timeLabel(e: PostAnalysis.TimelineEntry) = e.time.toLocalTime().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss",Locale.ROOT))
             fun compactTime(e: PostAnalysis.TimelineEntry) = timeLabel(e).take(5)
             fun LinearLayout.entries(session: List<PostAnalysis.TimelineEntry>) {
-                paged(session.withIndex().toList(),12) { indexed ->
+                paged(session.withIndex().toList(),12,gap=0) { indexed ->
                     val pos=indexed.index
                     val entry=indexed.value
                     val post=posts[entry.sourceIndex]
                     val key=PostIndex.threadKey(post.link)
                     val color=AnalysisChart.palette(activity,if(key.isBlank()) 5 else (key.hashCode() and Int.MAX_VALUE)%5)
                     LinearLayout(activity).apply {
+                        gravity=Gravity.TOP
                         minimumHeight=dp(48)
                         addView(AnalysisInfographic(activity,listOf(if(pos==0) 0.0 else 1.0,if(pos==session.lastIndex) 0.0 else 1.0,color.toDouble()),AnalysisInfographic.Kind.NODE),LinearLayout.LayoutParams(dp(24),-1))
                         addView(column().apply {
