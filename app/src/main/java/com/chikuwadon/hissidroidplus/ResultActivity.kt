@@ -530,8 +530,10 @@ class ResultActivity : CheckerActivity() {
 
     private fun openLocalAnalysis() {
         if (loading) return
-        val snapshot = keywordHits?.mapNotNull { result.posts.getOrNull(it.sourceIndex) }
-            ?: result.posts.toList()
+        val sourceIndexes = keywordHits?.map { it.sourceIndex } ?: result.posts.indices.toList()
+        val snapshot = sourceIndexes.map { result.posts[it] }
+        val analysisResult = result
+        val analysisGeneration = keywordGeneration
         val scroll = android.widget.ScrollView(this)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -676,9 +678,42 @@ class ResultActivity : CheckerActivity() {
                             })
                         }
                     }
-                    section("タイムライン", detail.timeline.take(200).joinToString("\n") {
-                        "${it.time.toString().replace('T', ' ')}  投稿 ${it.sourceIndex + 1}"
-                    }.ifEmpty { "日時判明の投稿なし" } + if (detail.timeline.size > 200) "\n先頭200件を表示" else "")
+                    val timelineRows = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        val entries = detail.timeline
+                        var shown = 0
+                        val more = com.google.android.material.button.MaterialButton(this@ResultActivity).apply {
+                            text = "さらに表示"
+                        }
+                        fun appendRows() {
+                            removeView(more)
+                            val end = minOf(shown + 50, entries.size)
+                            for (i in shown until end) {
+                                val entry = entries[i]
+                                val source = sourceIndexes[entry.sourceIndex]
+                                addView(TextView(this@ResultActivity).apply {
+                                    text = "${entry.time.toString().replace('T', ' ')}  投稿 ${source + 1}"
+                                    minHeight = dp(48)
+                                    gravity = Gravity.CENTER_VERTICAL
+                                    setOnClickListener {
+                                        if (result !== analysisResult || keywordGeneration != analysisGeneration) {
+                                            Toast.makeText(this@ResultActivity, "検索結果が変更されました", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            dialog.dismiss()
+                                            selectTab(0)
+                                            list.setSelection(entry.sourceIndex)
+                                        }
+                                    }
+                                    TouchFeedback.foreground(this)
+                                })
+                            }
+                            shown = end
+                            if (shown < entries.size) addView(more)
+                        }
+                        more.setOnClickListener { appendRows() }
+                        appendRows()
+                    }
+                    section("タイムライン", "日時判明: ${detail.timeline.size}件", timelineRows)
                     section("頻出単語", detail.expressions.joinToString("\n") { (word, count) -> "$word: $count" }.ifEmpty { "該当なし" }, cloud)
                     section("URL", detail.links.joinToString("\n") { (url, count) -> "$url: $count" }.ifEmpty { "該当なし" })
                     if (detail.vocabularyTruncated) section("集計上限", "一部の単語またはURLは集計上限により省略されました")
