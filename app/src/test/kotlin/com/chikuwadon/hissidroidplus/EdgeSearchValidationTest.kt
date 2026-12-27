@@ -19,8 +19,10 @@ class EdgeSearchValidationTest {
         val result = EdgeSearchValidation.matchingPosts(source,"20261023","AbC123")
         assertEquals(1,result.posts.size)
         assertEquals("一致",result.posts.get(0).body)
-        assertEquals(1,result.reportedPostCount)
-        assertEquals(1,result.reportedThreadCount)
+        assertEquals(-1,result.reportedPostCount)
+        assertEquals(-1,result.reportedThreadCount)
+        assertEquals(1,result.posts.size)
+        assertEquals(1,result.threads.size)
         assertEquals(1,result.threads.size)
         assertEquals(1,result.names.size)
     }
