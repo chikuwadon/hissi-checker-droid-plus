@@ -66,6 +66,25 @@ class ResultRepositoryTest {
         assertTrue(ResultRepository(f).load(EDGE, true) is ResultRepository.Load.WrongDay)
         assertTrue(ResultRepository(f).load(EDGE, false) is ResultRepository.Load.Ready)
     }
+    @Test fun datedFiveChKyodemoFiltersDateAndIdOnlyWhenRequested() {
+        val query = KyodemoId.search("5_news4vip", "example", "20261126")
+        val f = Fake()
+        val correct = post("26", "example", "link1")
+        f.data = result(correct, post("25", "example", "link2"), post("26", "other", "link3"))
+        val verified = ResultRepository(f).load(query, true) as ResultRepository.Load.Ready
+        assertEquals(listOf(correct), verified.result.posts)
+        val direct = ResultRepository(f).load(query, false) as ResultRepository.Load.Ready
+        assertSame(f.data, direct.result)
+        f.data = result(post("25", "example", "link2"))
+        assertTrue(ResultRepository(f).load(query, true) is ResultRepository.Load.WrongDay)
+    }
+    @Test fun undatedFiveChKyodemoDoesNotApplyDateFilter() {
+        val query = KyodemoId.search("5_news4vip", "example", null)
+        val f = Fake()
+        f.data = result(post("25", "example", "link1"))
+        val ready = ResultRepository(f).load(query, true) as ResultRepository.Load.Ready
+        assertSame(f.data, ready.result)
+    }
     @Test fun unresolvedEdgeDoesNotFetchOrFallback() {
         val f =  Fake()
         f.resolved = null
