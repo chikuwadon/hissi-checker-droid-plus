@@ -6,9 +6,9 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-class Stage6WorkflowTest(unittest.TestCase):
+class BuildAuditWorkflowTest(unittest.TestCase):
     def test_audit_is_manual_and_has_no_signing_secrets(self):
-        workflow = (ROOT / ".github/workflows/stage6-performance-audit.yml").read_text()
+        workflow = (ROOT / ".github/workflows/build-performance-cache-audit.yml").read_text()
         events = re.search(r"(?ms)^on:\n(.*?)(?=^permissions:)", workflow)
         self.assertIsNotNone(events)
         self.assertRegex(events.group(1), r"^  workflow_dispatch:\n    inputs:")
