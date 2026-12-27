@@ -9,6 +9,24 @@ from build_audit_common import audit_versions, build_environment, run_gradle, su
 from audit_build_cache import audit_cache
 
 
+def measure_incremental(directory, run, offline, label):
+    # Add a private synthetic source, never modify existing application sources.
+    source_root = directory / "app/src/main/java"
+    source = source_root / "HissiBuildAuditProbe.kt"
+    if not source_root.is_dir() or source.exists():
+        raise RuntimeError("No safe incremental audit source location")
+    try:
+        source.write_text("package hissi.audit\ninternal fun auditProbe(): Int = 1\n", encoding="utf-8")
+        run(directory, [*offline, ":app:assembleRelease"], f"incremental-prepare-{label}")
+        source.write_text("package hissi.audit\ninternal fun auditProbe(): Int = 2\n", encoding="utf-8")
+        _, seconds, output = run(directory, [*offline, ":app:assembleRelease"], f"incremental-{label}")
+        if not any(line.strip() == "> Task :app:compileReleaseKotlin" for line in output.splitlines()):
+            raise RuntimeError("Incremental measurement did not execute Kotlin compilation")
+        return seconds
+    finally:
+        source.unlink(missing_ok=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline-dir", type=Path)
@@ -49,6 +67,8 @@ def main():
         if args.mode in ("performance", "full"):
             run(project, [*no_cache, ":app:assembleRelease"], "warm-development")
             run(baseline, [*no_cache, ":app:assembleRelease"], "warm-baseline")
+            report["unchanged_seconds"] = {"baseline": [], "development": []}
+            report["incremental_seconds"] = {"baseline": [], "development": []}
             for iteration in range(1, args.samples + 1):
                 order = [("baseline", baseline), ("development", project)]
                 if iteration % 2 == 0:
@@ -58,8 +78,12 @@ def main():
                     _, seconds, _ = run(directory, [*offline, ":app:assembleRelease"],
                                         f"timed-{label}-{iteration}")
                     report["clean_seconds"][label].append(seconds)
+                    _, unchanged, _ = run(directory, [*offline, ":app:assembleRelease"], f"unchanged-{label}-{iteration}")
+                    report["unchanged_seconds"][label].append(unchanged)
+                    report["incremental_seconds"][label].append(measure_incremental(directory, run, offline, f"{label}-{iteration}"))
 
-            report["clean_summary"] = summarize_timings(report["clean_seconds"])
+            for kind in ("clean", "unchanged", "incremental"):
+                report[f"{kind}_summary"] = summarize_timings(report[f"{kind}_seconds"])
 
         if args.mode in ("cache", "full"):
             audit_cache(project, tmp, env, run, no_cache, offline, expected, kotlin_version, report)

@@ -8,6 +8,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from audit_build_performance import measure_incremental
 from build_audit_common import apk_fingerprint, audit_versions, build_environment, run_gradle, summarize_timings, verify_cache_restore
 
 
@@ -69,6 +70,17 @@ class BuildPerformanceAuditTest(unittest.TestCase):
     def test_summary_uses_medians(self):
         result = summarize_timings({"baseline": [10, 20, 100], "development": [8, 10, 12]})
         self.assertEqual(result["improvement_percent"], 50.0)
+
+    def test_incremental_probe_removed_on_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "app/src/main/java"
+            source.mkdir(parents=True)
+            def fail(*args, **kwargs):
+                raise RuntimeError("build failed")
+            with self.assertRaisesRegex(RuntimeError, "build failed"):
+                measure_incremental(root, fail, [], "test")
+            self.assertFalse((source / "HissiBuildAuditProbe.kt").exists())
 
     def test_failed_gradle_is_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
