@@ -92,7 +92,7 @@ class ResultActivity : CheckerActivity() {
     private val headerCache = android.util.LruCache<CheckerResult.Post, String>(128)
     private val countLabelCache = BoundedLruMap<Pair<String, Int>, CharSequence>(128)
     private val leadingPostNumber = Pattern.compile("^\\d+")
-    private val analysisImages = AnalysisImageExport(this)
+    private lateinit var analysisImages: AnalysisImageExport
     private val keywordWorker = Executors.newSingleThreadExecutor()
     private var keywordTask: java.util.concurrent.Future<*>? = null
     private var keywordGeneration = 0
@@ -157,6 +157,7 @@ class ResultActivity : CheckerActivity() {
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        analysisImages = AnalysisImageExport(this)
         if (redirectNonCheckerWebLink()) return
         if (state == null && routeStandaloneLinkToOwnTask()) return
         setContentView(R.layout.activity_results)
@@ -1983,7 +1984,7 @@ class ResultActivity : CheckerActivity() {
         clearTabPreview(previewCompletion)
         keywordGeneration++
         keywordTask?.cancel(true)
-        analysisImages.close()
+        if (::analysisImages.isInitialized) analysisImages.close()
         keywordWorker.shutdownNow()
         worker.shutdownNow()
         cleanupWebView(fallbackView)

@@ -56,7 +56,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
     private var started = false
     private var refreshNeeded = false
     private var refreshInProgress = false
-    private val analysisImages = AnalysisImageExport(this)
+    private lateinit var analysisImages: AnalysisImageExport
     private val parserWorker = Executors.newSingleThreadExecutor()
     private val analysisHandler = Handler(Looper.getMainLooper())
     private var parsingPage = false
@@ -82,6 +82,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        analysisImages = AnalysisImageExport(this)
         themeAtCreation = AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)
         AppSettings.configureBars(this)
         url = try {
@@ -834,7 +835,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
     }
 
     override fun onDestroy() {
-        analysisImages.close()
+        if (::analysisImages.isInitialized) analysisImages.close()
         resultAnimator?.end()
         cycle++
         analysisHandler.removeCallbacksAndMessages(null)
