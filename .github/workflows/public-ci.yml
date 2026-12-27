@@ -12,7 +12,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
-  actions: read
 jobs:
   verify:
     runs-on: ubuntu-24.04
@@ -156,10 +155,10 @@ jobs:
           test "$current_signer" = "$prior_signer"
           sha256sum "$APK"
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            mkdir -p "$RUNNER_TEMP/hissi-stage6"
+            mkdir -p "$RUNNER_TEMP/hissi-apk-size"
             python3 tools/audit_apk_size.py "$RUNNER_TEMP/prior-release/HissiCheckerDroidPlus-$baseline_version.apk" "$APK" \
-              > "$RUNNER_TEMP/hissi-stage6/apk-size.json"
-            cat "$RUNNER_TEMP/hissi-stage6/apk-size.json"
+              > "$RUNNER_TEMP/hissi-apk-size/apk-size.json"
+            cat "$RUNNER_TEMP/hissi-apk-size/apk-size.json"
           fi
           echo "Signer certificate SHA-256 digest: $current_signer"
           echo "$BADGING" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|uses-permission:)"
@@ -199,31 +198,12 @@ jobs:
           path: app/build/outputs/mapping/release/mapping.txt
           if-no-files-found: error
           retention-days: 90
-      - name: Audit build configuration and measure clean builds
+      - name: Archive APK size comparison
         if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon' }}
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HISSI_PR_NUMBER: ${{ github.event.pull_request.number }}
-          HISSI_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          git fetch --no-tags --depth=1 origin "$BASE_SHA"
-          git fetch --no-tags --depth=1 origin refs/tags/v1.4.0
-          baseline_sha="$(git rev-parse 'FETCH_HEAD^{commit}')"
-          baseline="$(mktemp -d "$RUNNER_TEMP/hissi-baseline.XXXXXX")"
-          trap 'rm -rf "$baseline"' EXIT
-          git archive "$baseline_sha" | tar -x -C "$baseline"
-          python3 tools/stage6_audit.py --base "$BASE_SHA" \
-            --baseline-sha "$baseline_sha" --baseline-dir "$baseline" \
-            --output-dir "$RUNNER_TEMP/hissi-stage6"
-      - name: Archive stage 6 audit
-        if: ${{ success() && github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon' }}
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: hissi-stage6-build-and-size-audit
-          path: ${{ runner.temp }}/hissi-stage6/
+          name: hissi-apk-size-comparison
+          path: ${{ runner.temp }}/hissi-apk-size/apk-size.json
           if-no-files-found: error
           retention-days: 14
 

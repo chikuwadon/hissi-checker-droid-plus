@@ -34,22 +34,21 @@ Baseline Profiles: defer adding a profile or benchmark dependency until device t
 
 Archive sorting: retain Kotlin ordering for post-count sorts because SQLite binary text ordering is not identical to Kotlin UTF-16 ordering for all URLs. SQL date filtering and viewed-time ordering remain enabled.
 
-## Stage 6 audit reuse
 
-On an authorized maintainer PR, normal tests, lint, debug and signed release
-builds, signature verification and the current APK-size comparison still run.
-When build configuration differs from the PR base, the CI may reuse a Stage 6
-measurement from a successful run of the same PR. The configuration digest
-covers tracked build inputs, tools and workflows, excluding application Kotlin
-and Java sources and documentation. The runner image, JDK, Gradle and Android
-SDK identities and the v1.4.0 baseline commit must also match. Missing identity,
-provenance, artifacts or digest, and any mismatch, causes a fresh audit.
+## Manual Stage 6 build audit
 
-The artifact records the original measured checkout and run. Its timings and
-isolated cache experiment apply to that checkout. They do not measure changed
-application source. Measurements expire after seven days. The normal build
-cache remains disabled, and signed builds continue to disable both caches.
-The artifact is downloaded only from a successful maintainer run of this
-workflow on the same repository and PR, with its GitHub SHA-256 checked.
+Run **Stage 6 performance audit** from GitHub Actions with the desired ref.
+The workflow compares unsigned clean release builds against the v1.4.0 tag,
+checks the selected dependency graphs, and tests Configuration Cache and a
+private temporary local build cache. It uploads the measurement and checkout
+metadata for 14 days. The normal CI does not run this audit or reuse its
+artifacts. Neither workflow enables the build cache for normal or signed builds.
 
-Run the regression tests with `python3 -m unittest discover -s tools/tests -v`.
+Normal CI continues to run tests, Lint, signed QA builds, signature continuity
+checks, APK-size comparisons and R8 mapping uploads. CodeQL and dependency
+auditing remain separate required checks. Device measurements still require
+the ADB procedure above.
+
+The manual workflow requires only read access to repository contents. It uses
+no signing secrets. GitHub requires the workflow to exist on the default
+branch before it can be manually dispatched.

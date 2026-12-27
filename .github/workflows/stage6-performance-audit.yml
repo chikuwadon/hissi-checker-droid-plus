@@ -1,0 +1,65 @@
+name: Stage 6 performance audit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: ''
+      - uses: gradle/actions/setup-gradle@v6.5.0
+        with:
+          gradle-version: '9.9.4'
+          cache-disabled: true
+      - name: Ensure Android SDK is installed
+        shell: bash
+        run: bash tools/ci-android-sdk.sh
+      - name: Measure clean builds and verify isolated caches
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin refs/tags/v1.4.0
+          baseline_sha="$(git rev-parse 'FETCH_HEAD^{commit}')"
+          baseline="$(mktemp -d "$RUNNER_TEMP/hissi-baseline.XXXXXX")"
+          trap 'rm -rf "$baseline"' EXIT
+          git archive "$baseline_sha" | tar -x -C "$baseline"
+          mkdir -p "$RUNNER_TEMP/hissi-stage6"
+          python3 tools/audit_build_performance.py --baseline-dir "$baseline" \
+            --output "$RUNNER_TEMP/hissi-stage6/build-audit.json"
+          BASELINE_SHA="$baseline_sha" python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          metadata = {
+              "checkout_sha": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+              "baseline_sha": os.environ["BASELINE_SHA"],
+              "run_id": os.environ["GITHUB_RUN_ID"],
+              "runner_os": os.environ.get("RUNNER_OS"),
+              "image_version": os.environ.get("ImageVersion"),
+          }
+          (Path(os.environ["RUNNER_TEMP"]) / "hissi-stage6" / "metadata.json").write_text(
+              json.dumps(metadata, indent=2) + "\n", encoding="utf-8"
+          )
+          PY
+      - name: Upload Stage 6 measurement
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: hissi-stage6-build-audit
+          path: ${{ runner.temp }}/hissi-stage6/
+          if-no-files-found: error
+          retention-days: 14
