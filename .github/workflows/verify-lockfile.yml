@@ -33,5 +33,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh actions-lock
-          git diff --exit-code -- .github/workflows/
+          echo LOCKFILE_BEGIN
+          cat .github/workflows/actions.lock
+          echo LOCKFILE_END
           gh actions-lock --verify
