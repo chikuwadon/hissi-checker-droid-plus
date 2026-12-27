@@ -53,7 +53,9 @@ class KyodemoIdTest {
             section("m_tokyo", 4, "Wrong", "06") + section("m_tokyo", 5, q.id, "07") +
             section("o_livejupiter", 6, q.id, "06"), q)
         assertEquals(3, r.posts.size)
-        assertEquals(3, r.reportedPostCount)
+        assertEquals(-1, r.reportedPostCount)
+        assertEquals(-1, r.reportedThreadCount)
+        assertEquals(-1, r.referencedCount)
         assertEquals(1, r.threads.size)
         assertEquals("https://machi.to/bbs/read.cgi/tokyo/1796527931/",
             ArchiveOriginalLink.kyodemoOther(r.threads.keys.single()))
