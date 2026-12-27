@@ -607,7 +607,7 @@ class ResultActivity : CheckerActivity() {
                     section("基本集計", "取得投稿: ${summary.acquired}件\n日時判明: ${summary.dated}件\nスレッド: ${summary.threadCounts.size}件\n文字数: ${summary.characters}\nアンカー: ${summary.anchors}\n重複本文: ${summary.duplicateBodies}件")
                     fun chartColor(): Int {
                         val value = android.util.TypedValue()
-                        theme.resolveAttribute(com.google.android.material.R.attr.colorPrimary, value, true)
+                        theme.resolveAttribute(androidx.appcompat.R.attr.colorPrimary, value, true)
                         return if (value.resourceId != 0) androidx.core.content.ContextCompat.getColor(this, value.resourceId) else value.data
                     }
                     val hourlyChart = object : View(this) {
