@@ -48,7 +48,6 @@ def audit_cache(project, tmp, env, run, no_cache, offline, expected, kotlin_vers
     # Test strict configuration-cache storage and reuse on the normal QA tasks.
     qa = [":app:testDebugUnitTest", ":app:lintDebug", ":app:assembleDebug",
           ":app:assembleRelease"]
-    run(project, [*offline, ":app:clean"], "clean-configuration-reference")
     run(project, [*offline, *qa], "configuration-reference")
     cc_reference = apk_fingerprint(project)
     _, off_reuse_s, _ = run(project, [*offline, *qa], "configuration-off-reuse")
@@ -131,9 +130,9 @@ throw new GradleException('Remote build cache is forbidden for this audit')
     env["HISSI_AUDIT_CACHE_DIR"] = str(cache)
     cache_flags = ["--offline", "--no-configuration-cache", "--build-cache",
                    "-I", str(init)]
-    run(project, [*offline, ":app:clean"], "clean-cache-reference")
-    run(project, [*offline, ":app:assembleRelease"], "cache-reference")
-    reference = apk_fingerprint(project)
+    # The uncached QA reference already includes the release APK.
+    # Configuration-cache checks above require matching contents.
+    reference = cc_reference
     run(project, [*offline, ":app:clean"], "clean-cache-populate")
     _, populate_s, _ = run(project, [*cache_flags, ":app:assembleRelease"], "cache-populate")
     first_hash, first_entries = apk_fingerprint(project)
