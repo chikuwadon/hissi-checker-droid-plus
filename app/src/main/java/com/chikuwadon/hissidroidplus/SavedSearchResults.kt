@@ -82,7 +82,9 @@ object SavedSearchResults {
         } ?: return null
         // Parsing can be costly for a large result; never hold the file lock during it.
         return runCatching {
-            JSONObject(String(bytes, Charsets.UTF_8)).takeIf { it.getInt("version") == 1 }
+            val json = String(bytes, Charsets.UTF_8)
+            BackupIntegrity.checkDepth(json)
+            JSONObject(json).takeIf { it.getInt("version") == 1 }
         }.getOrNull()
     }
     fun saveId(context: Context, snapshot: ResultScreenState.Snapshot) {
