@@ -17,8 +17,8 @@ class DevelopmentVersionContractTest {
         assertTrue(gradle.contains("debuggable = false"))
         assertTrue(gradle.contains("minifyEnabled = true"))
         assertTrue(gradle.contains("shrinkResources = true"))
-        assertTrue(gradle.contains("versionCode = 154"))
-        assertTrue(gradle.contains("versionName = '1.5.0-dev.3'"))
+        assertTrue(gradle.contains("versionCode = 155"))
+        assertTrue(gradle.contains("versionName = '1.5.0-dev.4'"))
         assertTrue(gradle.contains("testImplementation 'org.json:json:20261213'"))
         assertFalse(gradle.contains("implementation 'org.json:json:20261213'"))
         assertTrue(projectFile("settings.gradle").contains("includeGroup('org.json')"))
@@ -48,4 +48,5 @@ class DevelopmentVersionContractTest {
         assertFalse(workflow.contains("gh release create v1.3.2"))
     }
 }
+
 

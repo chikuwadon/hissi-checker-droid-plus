@@ -551,7 +551,7 @@ class ResultActivity : CheckerActivity() {
         updateStats()
         restoreCriteria?.let {
             restoreCriteria = null
-            if (it.active) applyPostFilter(it)
+            if (it.active) applyPostFilter(it, restoring = true)
         }
     }
 
@@ -676,9 +676,16 @@ class ResultActivity : CheckerActivity() {
         navigation.addView(chips)
         dashboard.addView(navigation)
         dashboard.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        val progress = WorkIndicator(this, large = true)
+        val progress = WorkIndicator(this, morph = true)
         content.addView(progress, LinearLayout.LayoutParams(-1, -2))
-        progress.show(true, "取得済み投稿を分析中…")
+        content.addView(TextView(this).apply {
+            text = "取得済み投稿を端末内で分析中…"
+            setTextColor(getColor(R.color.text_secondary))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(12))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }, LinearLayout.LayoutParams(-1, -2))
+        progress.show(true)
         analysisTask = keywordWorker.submit {
             try {
                 val summary = PostAnalysis.analyze(snapshot)
@@ -995,6 +1002,10 @@ class ResultActivity : CheckerActivity() {
                                                 rememberTabPosition()
                                                 showTabContents(0)
                                             }
+                                            if (filtered) {
+                                                currentHit = entry.sourceIndex
+                                                updateKeywordPanel()
+                                            }
                                             list.setSelectionFromTop(entry.sourceIndex, 0)
                                         }
                                     }
@@ -1156,7 +1167,7 @@ class ResultActivity : CheckerActivity() {
                 keywordInput.requestFocus()
                 keywordInput.post {
                     (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
-                        .showSoftInput(keywordInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                        .showSoftInput(keywordInput, 0)
                 }
             } else hideKeywordKeyboard()
         }
@@ -1254,15 +1265,15 @@ class ResultActivity : CheckerActivity() {
             }.show()
     }
 
-    private fun applyPostFilter(value: PostKeywordFilter.Criteria) {
+    private fun applyPostFilter(value: PostKeywordFilter.Criteria, restoring: Boolean = false) {
         if (!value.active) { clearKeywordSearch(); return }
-        if (!criteria.active) {
+        if (!restoring && !criteria.active) {
             if (tab == 0) rememberTabPosition()
             keywordPosition = positions[0]
             keywordOffset = offsets[0]
         }
         criteria = value
-        keywordExpanded = true
+        if (!restoring) keywordExpanded = true
         if (keywordInput.text.toString() != value.text) keywordInput.setText(value.text)
         updateKeywordPanel()
         val generation = ++keywordGeneration
@@ -1286,12 +1297,14 @@ class ResultActivity : CheckerActivity() {
                 if (isDestroyed || isFinishing || generation != keywordGeneration || result !== owner) return@runOnUiThread
                 displayedCriteria = value
                 keywordHits = hits
-                currentHit = 0
-                positions[0] = 0
-                offsets[0] = 0
+                currentHit = if (restoring) currentHit.coerceIn(0, (hits.size - 1).coerceAtLeast(0)) else 0
+                if (!restoring) {
+                    positions[0] = 0
+                    offsets[0] = 0
+                }
                 clearTabPreview(previewCompletion)
-                if (tab != 0 && tab != 3) rememberTabPosition()
-                showTabContents(if (tab == 3) 3 else 0)
+                if (!restoring && tab != 0 && tab != 3) rememberTabPosition()
+                showTabContents(if (restoring || tab == 3) tab else 0)
                 updateFilteredCount()
                 refreshTabLabels()
                 updateKeywordPanel()
@@ -2141,6 +2154,9 @@ class ResultActivity : CheckerActivity() {
         tab = state.getInt("result_tab", 0).coerceIn(0, 3)
         previousListTab = state.getInt("previous_list_tab", 0).coerceIn(0, 2)
         keywordExpanded = state.getBoolean("keyword_expanded")
+        currentHit = state.getInt("keyword_current_hit", 0)
+        keywordPosition = state.getInt("keyword_position", 0)
+        keywordOffset = state.getInt("keyword_offset", 0)
         state.getIntArray("result_positions")?.takeIf { it.size == positions.size }?.copyInto(positions)
         state.getIntArray("result_offsets")?.takeIf { it.size == offsets.size }?.copyInto(offsets)
         backDestination = MainNavigation.hostDestination(state.getString("result_back_destination"))
@@ -2165,6 +2181,9 @@ class ResultActivity : CheckerActivity() {
             outState.putInt("result_tab", tab)
             outState.putInt("previous_list_tab", previousListTab)
             outState.putBoolean("keyword_expanded", keywordExpanded)
+            outState.putInt("keyword_current_hit", currentHit)
+            outState.putInt("keyword_position", keywordPosition)
+            outState.putInt("keyword_offset", keywordOffset)
             outState.putIntArray("result_positions", positions.copyOf())
             outState.putIntArray("result_offsets", offsets.copyOf())
             outState.putString("result_back_destination", backDestination.name)

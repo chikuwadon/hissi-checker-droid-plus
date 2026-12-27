@@ -133,7 +133,12 @@ class SecurityAndPerformanceContractTest {
         val start = a.substring(a.indexOf("private fun startSiteAnalysis()"), a.indexOf("private fun showRefreshAvailable("))
         assertTrue(start.indexOf("cycle++") in 0 until start.indexOf("currentWeb.evaluateJavascript(script)"))
         assertTrue(start.contains("mark != cycle) return@evaluateJavascript"))
-        assertTrue(a.contains("requestedCycle == cycle && !started && !refreshInProgress"))
+        val parserFailure = a.substringAfter("private fun inspectPage()").substringAfter("} catch (_: Exception) {").substringBefore("} catch (_: RejectedExecutionException)")
+        val staleGuard = parserFailure.indexOf("if (requestedCycle != cycle) return@runOnUiThread")
+        val activeGuard = parserFailure.indexOf("!started && !refreshInProgress")
+        assertTrue(staleGuard >= 0 && activeGuard > staleGuard)
+        assertTrue(a.contains("mark == cycle && checkingSite"))
+        assertTrue(a.contains("showInitialRetry("))
         assertTrue(a.contains("web === view && !isFinishing && !isDestroyed && request.isForMainFrame"))
     }
 
@@ -148,3 +153,4 @@ class SecurityAndPerformanceContractTest {
     }
 
 }
+

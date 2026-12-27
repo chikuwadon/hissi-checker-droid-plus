@@ -78,10 +78,12 @@ class ResultMenuContractTest {
                 .contains(action.label))
         }
         val code =  activity()
-        assertTrue(code.contains("ResultMenuAction.forSite(edge)"))
-        assertTrue(code.contains("ThemedMenu.showOverflow(this, anchor, actions.map"))
+        assertTrue(code.contains("ResultMenuAction.forSite(edge).filter { it != ResultMenuAction.ANALYSIS }"))
+        assertTrue(code.contains("ThemedMenu.showOverflow(this, anchor, labels.toTypedArray())"))
+        assertTrue(code.contains("val labels = actions.map { it.label }"))
         assertFalse(code.contains("ThemedMenu.showOverflowToggle(this, anchor"))
-        assertTrue(code.contains("ResultMenuAction.ANALYSIS -> openEdgeAnalysis()"))
+        assertTrue(code.contains("ThemedMenu.formButton(this, \"ビュアデモ分析\")"))
+        assertTrue(code.contains("setOnClickListener { openEdgeAnalysis() }"))
         assertTrue(code.contains("ResultMenuAction.BROWSER -> openExternalBrowser(resultUrl())"))
         assertTrue(code.contains("ResultMenuAction.COPY_URL -> copyResultUrl()"))
         assertTrue(code.contains("ResultMenuAction.COPY_ID -> copySearchedId()"))
@@ -103,3 +105,4 @@ class ResultMenuContractTest {
         assertTrue(code.contains("ResultMenuAction.COPY_URL -> copyResultUrl()"))
     }
 }
+

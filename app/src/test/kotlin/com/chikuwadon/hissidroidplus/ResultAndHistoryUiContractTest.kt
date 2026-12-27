@@ -54,6 +54,10 @@ class ResultAndHistoryUiContractTest {
         assertFalse(xml.contains("@+id/edge_analysis_link"))
         assertTrue(result.contains("analysisPanel.isVisible = index == 3"))
         assertTrue(result.contains("analysisTask?.cancel(true)"))
+        assertTrue(result.contains("取得済み投稿を端末内で分析中"))
+        assertTrue(result.contains("applyPostFilter(it, restoring = true)"))
+        assertTrue(result.contains("showTabContents(if (restoring || tab == 3) tab else 0)"))
+        assertTrue(result.contains("keyword_current_hit"))
         assertFalse(result.contains("MaterialAlertDialogBuilder(this)"))
         assertFalse(result.contains("MaterialCheckBox(this)"))
         assertFalse(result.contains("ChipGroup(this)"))
@@ -64,3 +68,4 @@ class ResultAndHistoryUiContractTest {
         }
     }
 }
+
