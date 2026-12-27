@@ -4,12 +4,24 @@ import java.time.LocalDateTime
 import java.time.Duration
 import android.icu.text.BreakIterator
 import java.util.Locale
+import java.text.Normalizer
 
 /** Local statistics over acquired posts, independent of site-reported totals. */
 internal object PostAnalysis {
     private val timestamp = Regex("""(?<!\d)(20\d{2})[/-](\d{1,2})[/-](\d{1,2})(?:\s*\([^)]{0,12}\))?\s+(\d{1,2}):(\d{2}):(\d{2})(?!\d)""")
     private val anchor = Regex("""(?:>>|＞＞)([0-9]{1,10})(?![0-9])""")
     private val url = Regex("""https?://[^\s<>　]+""", RegexOption.IGNORE_CASE)
+    private val stopWords = setOf("は", "が", "を", "に", "へ", "で", "と", "の", "も", "や",
+        "て", "た", "だ", "です", "ます", "する", "いる", "ある")
+    private val laughter = Regex("w{2,}")
+
+    internal fun normalizeWord(token: String): String? {
+        val normalized = Normalizer.normalize(token, Normalizer.Form.NFKC).lowercase(Locale.ROOT)
+        if (normalized in stopWords || normalized.codePointCount(0, normalized.length) > 64 ||
+            !normalized.codePoints().anyMatch { Character.isLetter(it) }) return null
+        return if (laughter.matches(normalized)) "www" else normalized
+    }
+
     data class TimelineEntry(val sourceIndex: Int, val time: LocalDateTime)
     data class Detail(val timeline: List<TimelineEntry>, val expressions: List<Pair<String, Int>>,
         val links: List<Pair<String, Int>>, val vocabularyTruncated: Boolean)
@@ -42,10 +54,7 @@ internal object PostAnalysis {
                 HttpResponseReader.checkInterrupted()
                 if (end - start <= 128 && boundaries.ruleStatus >= BreakIterator.WORD_NUMBER) {
                     val token = body.substring(start, end)
-                    if (token.codePointCount(0, token.length) <= 64 &&
-                        token.codePoints().anyMatch { Character.isLetter(it) }) {
-                        count(words, token)
-                    }
+                    normalizeWord(token)?.let { count(words, it) }
                 }
                 start = end
                 end = boundaries.next()
