@@ -233,12 +233,13 @@ class ResultActivity : CheckerActivity() {
         findViewById<View>(R.id.toolbar_more).setOnClickListener { anchor ->
             val edge = query?.site == CheckerQuery.Site.EDGE
             val actions = ResultMenuAction.forSite(edge)
-            ThemedMenu.showOverflow(this, anchor, actions.map { it.label }.plus(listOf("投稿内検索", "検索解除", "前の一致投稿", "次の一致投稿")).toTypedArray()) { which ->
+            ThemedMenu.showOverflow(this, anchor, actions.map { it.label }.plus(listOf("投稿内検索", "検索解除", "前の一致投稿", "次の一致投稿", "独自分析")).toTypedArray()) { which ->
                 when (which - actions.size) {
                     0 -> { showKeywordSearch(); return@showOverflow }
                     1 -> { clearKeywordSearch(); return@showOverflow }
                     2 -> { moveKeywordHit(-1); return@showOverflow }
                     3 -> { moveKeywordHit(1); return@showOverflow }
+                    4 -> { openLocalAnalysis(); return@showOverflow }
                 }
                 when (actions.getOrNull(which)) {
                     ResultMenuAction.ANALYSIS -> openEdgeAnalysis()
@@ -525,6 +526,68 @@ class ResultActivity : CheckerActivity() {
             getString(R.string.result_name_tab, result.names.size)
         refreshTabLabels()
         updateStats()
+    }
+
+    private fun openLocalAnalysis() {
+        if (loading) return
+        val snapshot = keywordHits?.mapNotNull { result.posts.getOrNull(it.sourceIndex) }
+            ?: result.posts.toList()
+        val scroll = android.widget.ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(20))
+        }
+        scroll.addView(content)
+        val progress = android.widget.ProgressBar(this)
+        content.addView(progress)
+        val dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("独自分析")
+            .setView(scroll)
+            .setPositiveButton("閉じる", null)
+            .create()
+        val task = keywordWorker.submit {
+            try {
+                val summary = PostAnalysis.analyze(snapshot)
+                val detail = PostAnalysis.details(snapshot)
+                runOnUiThread {
+                    if (!dialog.isShowing || isDestroyed || isFinishing) return@runOnUiThread
+                    content.removeAllViews()
+                    fun section(title: String, value: String) {
+                        val header = TextView(this).apply {
+                            text = title
+                            textSize = 18f
+                            setPadding(0, dp(12), 0, dp(8))
+                        }
+                        val body = TextView(this).apply {
+                            text = value
+                            textSize = 14f
+                            setPadding(0, 0, 0, dp(12))
+                        }
+                        header.contentDescription = title + "、折りたたみ切替"
+                        header.setOnClickListener { body.isVisible = !body.isVisible }
+                        content.addView(header)
+                        content.addView(body)
+                    }
+                    section("基本集計", "取得投稿: ${summary.acquired}件\n日時判明: ${summary.dated}件\nスレッド: ${summary.threadCounts.size}件\n文字数: ${summary.characters}\nアンカー: ${summary.anchors}\n重複本文: ${summary.duplicateBodies}件")
+                    section("時間帯別", summary.hourly.mapIndexed { hour, count ->
+                        "%02d時: %d件".format(java.util.Locale.ROOT, hour, count)
+                    }.joinToString("\n"))
+                    section("投稿間隔", "最短: ${summary.shortestIntervalSeconds ?: "不明"}秒\n最長: ${summary.longestIntervalSeconds ?: "不明"}秒\n平均: ${summary.averageIntervalSeconds?.let { "%.1f".format(java.util.Locale.ROOT, it) } ?: "不明"}秒")
+                    section("頻出単語", detail.expressions.joinToString("\n") { (word, count) -> "$word: $count" }.ifEmpty { "該当なし" })
+                    section("URL", detail.links.joinToString("\n") { (url, count) -> "$url: $count" }.ifEmpty { "該当なし" })
+                    if (detail.vocabularyTruncated) section("集計上限", "一部の単語またはURLは集計上限により省略されました")
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    if (dialog.isShowing && !isDestroyed && !isFinishing) {
+                        content.removeAllViews()
+                        content.addView(TextView(this).apply { text = "分析を完了できませんでした" })
+                    }
+                }
+            }
+        }
+        dialog.setOnDismissListener { task.cancel(true) }
+        dialog.show()
     }
 
     private fun openEdgeAnalysis() {
