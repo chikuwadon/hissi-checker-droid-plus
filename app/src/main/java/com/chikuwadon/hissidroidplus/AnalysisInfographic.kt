@@ -8,7 +8,7 @@ import kotlin.math.min
 
 /** Lightweight native illustrations; no image assets or dependencies. */
 internal class AnalysisInfographic(private val activity: ResultActivity,private val values: List<Double>,private val kind: Kind): View(activity) {
-    enum class Kind { MINI, QUARTILE, SPAN, NODE, PROGRESS }
+    enum class Kind { MINI, QUARTILE, SPAN, NODE, PROGRESS, OCCUPANCY }
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private fun dp(v:Int)=MainNavigation.dp(activity,v).toFloat()
     private val accent=activity.getColor(R.color.accent)
@@ -18,7 +18,7 @@ internal class AnalysisInfographic(private val activity: ResultActivity,private 
         contentDescription=when(kind) {
             Kind.QUARTILE->"最短、下位25%境界、中央値、上位25%境界"
             Kind.SPAN->"初回から最終投稿までの観測範囲"
-            Kind.MINI->"時間帯別投稿数 "+values.joinToString(",") { it.toInt().toString() }
+            Kind.MINI, Kind.OCCUPANCY->"時間帯別投稿数 "+values.joinToString(",") { it.toInt().toString() }
             else->null
         }
         if(kind==Kind.NODE || kind==Kind.PROGRESS) importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -44,6 +44,11 @@ internal class AnalysisInfographic(private val activity: ResultActivity,private 
                     val bar=(h-dp(4))*(n/max).toFloat()
                     box(i*step+1,h-maxOf(dp(3),bar), (i+1)*step-1,h,if(n>0) accent else track)
                 }
+            }
+            Kind.OCCUPANCY -> {
+                val step=w/24f
+                for(i in 0 until minOf(24,values.size)) box(i*step+dp(1),0f,(i+1)*step-dp(1),h-dp(17),if(values[i]>0) accent else track,dp(3))
+                for(i in listOf(0,6,12,18,23)) label(((i+.5f)*step).coerceIn(minOf(dp(13),w/2),maxOf(w-dp(13),w/2)),h-dp(3),"${i}時",dp(10),muted,dp(25))
             }
             Kind.PROGRESS -> {
                 box(0f,h*.25f,w,h*.75f,track)
@@ -76,7 +81,7 @@ internal class AnalysisInfographic(private val activity: ResultActivity,private 
                 val cx=w/2;val y=dp(15);p.color=track;p.strokeWidth=dp(2)
                 if(values[0]>0)c.drawLine(cx,0f,cx,y,p)
                 if(values[1]>0)c.drawLine(cx,y,cx,h,p)
-                p.color=values[2].toInt();c.drawCircle(cx,y,dp(5),p)
+                p.color=values[2].toInt();c.drawCircle(cx,y,dp(6),p)
             }
         }
     }

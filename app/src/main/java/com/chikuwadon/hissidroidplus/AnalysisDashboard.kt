@@ -71,7 +71,7 @@ internal class AnalysisDashboard(private val activity: ResultActivity, header: V
                 if (ev.actionMasked == android.view.MotionEvent.ACTION_UP ||
                     ev.actionMasked == android.view.MotionEvent.ACTION_CANCEL) {
                     val dx = ev.x - downX
-                    val next = selected + if (dx < 0) 1 else -1
+                    val next = CATEGORY_ORDER.indexOf(selected) + if (dx < 0) 1 else -1
                     if (direction == 1 && ev.actionMasked == android.view.MotionEvent.ACTION_UP &&
                         kotlin.math.abs(dx) >= dp(42)) {
                         history.clear()
@@ -108,7 +108,7 @@ internal class AnalysisDashboard(private val activity: ResultActivity, header: V
     fun back(): Boolean {
         val previous = history.removeLastOrNull() ?: return false
         detailNavigation = true
-        try { tabs.getTabAt(previous)?.select() } finally { detailNavigation = false }
+        try { tabs.getTabAt(CATEGORY_ORDER.indexOf(previous))?.select() } finally { detailNavigation = false }
         return true
     }
     private var selected = initialCategory.coerceIn(CATEGORIES.indices)
@@ -146,13 +146,13 @@ internal class AnalysisDashboard(private val activity: ResultActivity, header: V
             if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) history.clear()
             false
         }
-        tabs.getTabAt(selected)?.select()
+        tabs.getTabAt(CATEGORY_ORDER.indexOf(selected))?.select()
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
                 if (!detailNavigation) history.clear()
                 positions[selected] = scroll.scrollY
                 if (render != null) pages[selected] = (0 until content.childCount).map { content.getChildAt(it) }
-                selected = tab.position
+                selected = CATEGORY_ORDER[tab.position]
                 onCategory(selected)
                 show()
             }
@@ -173,7 +173,7 @@ internal class AnalysisDashboard(private val activity: ResultActivity, header: V
         if (category in CATEGORIES.indices && category != selected) {
             history.addLast(selected)
             detailNavigation = true
-            try { tabs.getTabAt(category)?.select() } finally { detailNavigation = false }
+            try { tabs.getTabAt(CATEGORY_ORDER.indexOf(category))?.select() } finally { detailNavigation = false }
         }
     }
 
@@ -195,7 +195,9 @@ internal class AnalysisDashboard(private val activity: ResultActivity, header: V
     }
 
     companion object {
-        val CATEGORIES = listOf("概要", "投稿活動", "文章", "スレッド", "リンク")
+        val CATEGORIES = listOf("概要", "トピックス", "投稿活動", "文章", "スレッド", "リンク")
+        // Stable category IDs keep saved state and detail links compatible.
+        val CATEGORY_ORDER = listOf(0, 5, 1, 2, 3, 4)
     }
 }
 
