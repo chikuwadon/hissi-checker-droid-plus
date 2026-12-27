@@ -8,7 +8,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from audit_build_performance import apk_fingerprint, audit_versions, build_environment, run_gradle
+from audit_build_performance import apk_fingerprint, audit_versions, build_environment, run_gradle, summarize_timings, verify_cache_restore
 
 
 class BuildPerformanceAuditTest(unittest.TestCase):
@@ -58,6 +58,17 @@ class BuildPerformanceAuditTest(unittest.TestCase):
             (output / "two.apk").touch()
             with self.assertRaises(RuntimeError):
                 apk_fingerprint(project)
+
+    def test_cache_restore_requires_hits_and_uncached_reference(self):
+        reference = ("hash", {"classes.dex": "contents"})
+        self.assertEqual(verify_cache_restore(reference, reference, reference, 0), "INCONCLUSIVE")
+        self.assertEqual(verify_cache_restore(reference, reference, reference, 1), "PASS")
+        with self.assertRaisesRegex(RuntimeError, "uncached build"):
+            verify_cache_restore(reference, ("other", {}), ("other", {}), 1)
+
+    def test_summary_uses_medians(self):
+        result = summarize_timings({"baseline": [10, 20, 100], "development": [8, 10, 12]})
+        self.assertEqual(result["improvement_percent"], 50.0)
 
     def test_failed_gradle_is_reported(self):
         with tempfile.TemporaryDirectory() as tmp:

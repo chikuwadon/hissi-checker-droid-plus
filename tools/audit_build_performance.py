@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import statistics
 import subprocess
 import tempfile
 import time
@@ -35,11 +36,32 @@ def apk_fingerprint(directory):
     path = files[0]
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     with ZipFile(path) as archive:
+        names = archive.namelist()
+        if len(names) != len(set(names)):
+            raise RuntimeError("Duplicate APK ZIP entries")
         entries = {
-            entry.filename: hashlib.sha256(archive.read(entry)).hexdigest()
+            entry.filename: (hashlib.sha256(archive.read(entry)).hexdigest(),
+                             entry.compress_type, entry.external_attr)
             for entry in archive.infolist() if not entry.is_dir()
         }
     return digest, entries
+
+
+def verify_cache_restore(reference, populated, restored, hits):
+    if reference[1] != populated[1] or reference[1] != restored[1]:
+        raise RuntimeError("Cached APK contents differ from the uncached build")
+    return "PASS" if hits > 0 else "INCONCLUSIVE"
+
+
+def summarize_timings(samples):
+    baseline = statistics.median(samples["baseline"])
+    development = statistics.median(samples["development"])
+    return {
+        "baseline_median": baseline,
+        "development_median": development,
+        "improvement_percent": round((baseline - development) / baseline * 100, 2),
+        "ranges": {key: [min(values), max(values)] for key, values in samples.items()},
+    }
 
 
 def selected_versions(snapshot, module):
@@ -106,6 +128,7 @@ def run_gradle(directory, args, log_dir, name, env, required=True, daemon=True):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline-dir", type=Path, required=True)
+    parser.add_argument("--samples", type=int, choices=range(1, 6), default=3)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     project = Path.cwd().resolve()
@@ -121,7 +144,7 @@ def main():
     env = build_environment()
     report = {"baseline": "v1.4.0", "method": {
         "task": ":app:assembleRelease",
-        "clean_builds": 2,
+        "clean_builds": args.samples,
         "dependency_cache": "warmed before timing",
         "build_cache": "disabled for timing",
         "configuration_cache": "disabled for timing",
@@ -172,12 +195,17 @@ def main():
             "remote_build_cache_used": False,
         }
         run(baseline, [*no_cache, ":app:assembleRelease"], "warm-baseline")
-        for iteration in range(1, 3):
-            for label, directory in (("baseline", baseline), ("development", project)):
+        for iteration in range(1, args.samples + 1):
+            order = [("baseline", baseline), ("development", project)]
+            if iteration % 2 == 0:
+                order.reverse()
+            for label, directory in order:
                 run(directory, [*offline, ":app:clean"], f"clean-{label}-{iteration}")
                 _, seconds, _ = run(directory, [*offline, ":app:assembleRelease"],
                                     f"timed-{label}-{iteration}")
                 report["clean_seconds"][label].append(seconds)
+
+        report["clean_summary"] = summarize_timings(report["clean_seconds"])
 
         # Test strict configuration-cache storage and reuse on the normal QA tasks.
         qa = [":app:testDebugUnitTest", ":app:lintDebug", ":app:assembleDebug",
@@ -243,6 +271,9 @@ def main():
         env["HISSI_AUDIT_CACHE_DIR"] = str(cache)
         cache_flags = ["--offline", "--no-configuration-cache", "--build-cache",
                        "-I", str(init)]
+        run(project, [*offline, ":app:clean"], "clean-cache-reference")
+        run(project, [*offline, ":app:assembleRelease"], "cache-reference")
+        reference = apk_fingerprint(project)
         run(project, [*offline, ":app:clean"], "clean-cache-populate")
         _, populate_s, _ = run(project, [*cache_flags, ":app:assembleRelease"], "cache-populate")
         first_hash, first_entries = apk_fingerprint(project)
@@ -250,9 +281,11 @@ def main():
         _, restore_s, restore_log = run(project, [*cache_flags, ":app:assembleRelease"], "cache-restore")
         second_hash, second_entries = apk_fingerprint(project)
         hits = len(re.findall(r"^> Task .* FROM-CACHE$", restore_log, re.MULTILINE))
-        if first_entries != second_entries:
-            raise RuntimeError("Cached APK contents differ from the populated build")
+        status = verify_cache_restore(reference, (first_hash, first_entries),
+                                      (second_hash, second_entries), hits)
         report["build_cache"] = {
+            "status": status,
+            "reference_apk_bytes_identical": reference[0] == second_hash,
             "scope": "private temporary local directory only",
             "restored_tasks": hits, "populate_seconds": populate_s,
             "restore_seconds": restore_s, "apk_entries_identical": True,
