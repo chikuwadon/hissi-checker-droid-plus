@@ -29,7 +29,7 @@ internal class AnalysisContent(
     private val histogramLabels = listOf("0～20", "21～50", "51～100", "101～200", "201～500", "501以上")
     private val cumulative = summary.hourly.runningFold(0) { total, count -> total + count }.drop(1)
     private val average = AnalysisFormat.decimal(if (summary.acquired == 0) null else summary.characters.toDouble() / summary.acquired)
-    private val threadSegments = threads.take(5).map { it.value }.let { it + List(5 - it.size) { 0 } } + listOf(threads.drop(5).sumOf { it.value }, summary.unknownThread)
+    private val threadSegments = PostAnalysis.threadSegments(threads.map { it.value }, summary.unknownThread)
     private fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private fun text(value: String, size: Float = 14f, color: Int = primary) = TextView(activity).apply {
         text = value

@@ -51,6 +51,12 @@ class PostAnalysisTest {
         assertEquals(4, summary.nonblankBodies)
     }
 
+    @Test fun threadChartSeparatesKnownRemainderFromMissingAssociation() {
+        assertEquals(listOf(2, 1, 1, 1, 1, 178, 0), PostAnalysis.threadSegments(listOf(2) + List(182) { 1 }, 0))
+        assertEquals(listOf(3, 0, 0, 0, 0, 0, 2), PostAnalysis.threadSegments(listOf(3), 2))
+        assertEquals(5, PostAnalysis.threadSegments(listOf(3), 2).sum())
+    }
+
     @Test fun emptyInputHasNoInventedStatistics() {
         val summary = PostAnalysis.analyze(emptyList())
         assertEquals(0, summary.acquired)

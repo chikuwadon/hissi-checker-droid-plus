@@ -17,6 +17,9 @@ internal object PostAnalysis {
         "から", "まで", "ので", "けど", "だけ", "って", "という", "とか", "なっ", "なり", "んだ", "でも", "だから", "やつ", "やら", "じゃ", "すぎ", "ちゃん", "ちょっと", "なが", "たん", "てる", "ちゃう", "やん")
     private val laughter = Regex("w{2,}")
 
+    internal fun threadSegments(rankedCounts: List<Int>, unknown: Int): List<Int> =
+        rankedCounts.take(5).let { it + List(5 - it.size) { 0 } } + listOf(rankedCounts.drop(5).sum(), unknown)
+
     internal fun hasLink(body: String): Boolean = url.containsMatchIn(body)
     internal fun hasAnchor(body: String): Boolean = anchor.containsMatchIn(body)
 

@@ -15,7 +15,7 @@ class AnalysisDashboardTest {
     }
 
     @Test fun wordNormalizationDropsParticlesAndNoiseWithoutNewDependencies() {
-        for (token in listOf("は", "が", "ん", "a", "1", "です", "ない", "こと", "。", "でも", "だから", "やつ", "やら", "じゃ", "すぎ", "ちゃん", "ちょっと", "なが"))
+        for (token in listOf("は", "が", "ん", "a", "1", "です", "ない", "こと", "。", "でも", "だから", "やつ", "やら", "じゃ", "すぎ", "ちゃん", "ちょっと", "なが", "たん", "てる", "ちゃう", "やん"))
             assertNull(PostAnalysis.normalizeWord(token), token)
         assertEquals("www", PostAnalysis.normalizeWord("ＷＷＷＷ"))
         assertEquals("android", PostAnalysis.normalizeWord("Ａｎｄｒｏｉｄ"))
