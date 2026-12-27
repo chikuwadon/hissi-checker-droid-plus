@@ -63,9 +63,18 @@ object EdgeSearchValidation {
                 )
             }
         }
-        verified.reportedPostCount = verified.posts.size
-        verified.reportedThreadCount = verified.threads.size
-        verified.referencedCount = -1
+        // Site aggregates are valid only when no acquired post was rejected.
+        if (verified.posts.size == source.posts.size) {
+            verified.reportedPostCount = source.reportedPostCount
+            verified.reportedThreadCount = source.reportedThreadCount
+            verified.referencedCount = source.referencedCount
+            verified.hourlyCounts = source.hourlyCounts?.clone()
+            verified.sourceThreadSummary = source.sourceThreadSummary
+        } else {
+            verified.reportedPostCount = -1
+            verified.reportedThreadCount = -1
+            verified.referencedCount = -1
+        }
         PostIndex.collectNames(verified)
         return verified
     }
