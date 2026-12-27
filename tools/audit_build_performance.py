@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measure unsigned builds and test caches on a trusted, isolated runner.
 
-The baseline directory must contain an extracted v1.4.0 source tree. No signing
+Performance mode requires an extracted trusted baseline source tree. No signing
 credentials are passed to Gradle. Results are written to the requested path.
 """
 
@@ -127,14 +127,16 @@ def run_gradle(directory, args, log_dir, name, env, required=True, daemon=True):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--baseline-dir", type=Path, required=True)
+    parser.add_argument("--baseline-dir", type=Path)
+    parser.add_argument("--baseline-label", default="v1.4.0")
+    parser.add_argument("--mode", choices=("performance", "cache", "full"), default="full")
     parser.add_argument("--samples", type=int, choices=range(1, 6), default=3)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     project = Path.cwd().resolve()
-    baseline = args.baseline_dir.resolve()
-    if project == baseline or not (baseline / "app/build.gradle").is_file():
-        parser.error("baseline must be a separate v1.4.0 source tree")
+    baseline = args.baseline_dir.resolve() if args.baseline_dir else None
+    if args.mode != "cache" and (baseline is None or project == baseline or not (baseline / "app/build.gradle").is_file()):
+        parser.error("performance measurement requires a separate baseline source tree")
     properties = (project / "gradle.properties").read_text(encoding="utf-8")
     for setting in ("org.gradle.caching=false", "systemProp.kotlin.caching.enabled=false"):
         if setting not in {line.strip() for line in properties.splitlines()}:
@@ -142,7 +144,7 @@ def main():
     expected = audit_versions(project)
     kotlin_version = expected["org.jetbrains.kotlin:kotlin-gradle-plugin"]
     env = build_environment()
-    report = {"baseline": "v1.4.0", "method": {
+    report = {"mode": args.mode, "baseline": args.baseline_label if args.mode != "cache" else None, "method": {
         "task": ":app:assembleRelease",
         "clean_builds": args.samples,
         "dependency_cache": "warmed before timing",
@@ -160,138 +162,141 @@ def main():
         )
         no_cache = ["--no-build-cache", "--no-configuration-cache"]
         offline = ["--offline", *no_cache]
-        # Validate the selected graph before allowing any build-cache trial.
-        run(project, [*no_cache, "-I", "tools/resolved-dependency-snapshot.gradle",
-                      ":app:compileDebugUnitTestKotlin", ":app:lintDebug",
-                      ":app:assembleDebug", "exportResolvedDependencySnapshot"],
-            "snapshot-debug", daemon=False)
-        snapshot = project / "build/reports/dependencies/resolved-snapshot.json"
-        # Detached AGP tool configurations can select their own versions. The
-        # dedicated dependency-submission workflow validates its own graph.
-        # Check the compiler and plugin in both variants for this cache audit.
-        release_snapshot = tmp / "release-snapshot.json"
-        run(project, [*no_cache, "-I", "tools/resolved-dependency-snapshot.gradle",
-                      f"-PresolvedSnapshotOutput={release_snapshot}",
-                      ":app:assembleRelease", "exportResolvedDependencySnapshot"],
-            "snapshot-release", daemon=False)
-        kotlin = {}
-        for variant, graph in (("debug", snapshot), ("release", release_snapshot)):
-            validate_snapshot_structure(graph, expected)
-            kotlin[variant] = {}
-            for module in ("kotlin-gradle-plugin", "kotlin-compiler-embeddable"):
-                versions = selected_versions(graph, module)
-                if kotlin_version not in versions or (
-                    module == "kotlin-gradle-plugin" and versions != [kotlin_version]
-                ):
-                    raise RuntimeError(f"Unexpected selected {variant} {module} versions: {versions}")
-                kotlin[variant][module] = versions
-        report["security"] = {
-            "selected_kotlin": kotlin,
-            "declared_versions": expected,
-            "snapshot_structure_validated": True,
-            "full_dependency_audit": "separate audited dependency submission workflow",
-            "cve_2026_53914_fixed_from": "2.4.20",
-            "kotlin_caching_enabled": False,
-            "remote_build_cache_used": False,
-        }
-        run(baseline, [*no_cache, ":app:assembleRelease"], "warm-baseline")
-        for iteration in range(1, args.samples + 1):
-            order = [("baseline", baseline), ("development", project)]
-            if iteration % 2 == 0:
-                order.reverse()
-            for label, directory in order:
-                run(directory, [*offline, ":app:clean"], f"clean-{label}-{iteration}")
-                _, seconds, _ = run(directory, [*offline, ":app:assembleRelease"],
-                                    f"timed-{label}-{iteration}")
-                report["clean_seconds"][label].append(seconds)
+        if args.mode in ("performance", "full"):
+            run(project, [*no_cache, ":app:assembleRelease"], "warm-development")
+            run(baseline, [*no_cache, ":app:assembleRelease"], "warm-baseline")
+            for iteration in range(1, args.samples + 1):
+                order = [("baseline", baseline), ("development", project)]
+                if iteration % 2 == 0:
+                    order.reverse()
+                for label, directory in order:
+                    run(directory, [*offline, ":app:clean"], f"clean-{label}-{iteration}")
+                    _, seconds, _ = run(directory, [*offline, ":app:assembleRelease"],
+                                        f"timed-{label}-{iteration}")
+                    report["clean_seconds"][label].append(seconds)
 
-        report["clean_summary"] = summarize_timings(report["clean_seconds"])
+            report["clean_summary"] = summarize_timings(report["clean_seconds"])
 
-        # Test strict configuration-cache storage and reuse on the normal QA tasks.
-        qa = [":app:testDebugUnitTest", ":app:lintDebug", ":app:assembleDebug",
-              ":app:assembleRelease"]
-        run(project, [*offline, ":app:clean"], "clean-configuration")
-        cc_flags = ["--offline", "--no-build-cache", "--configuration-cache",
-                    "--configuration-cache-problems=fail", *qa]
-        first, first_s, first_log = run(project, cc_flags, "configuration-store", required=False)
-        second, second_s, second_log = (1, None, "")
-        if first == 0:
-            second, second_s, second_log = run(
-                project, cc_flags, "configuration-reuse", required=False
-            )
-        reused = "Reusing configuration cache" in second_log or "Configuration cache entry reused" in second_log
-        report["configuration_cache"] = {
-            "compatible": first == 0 and second == 0 and reused,
-            "store_exit": first, "reuse_exit": second, "reused": reused,
-            "store_seconds": first_s, "reuse_seconds": second_s,
-        }
-        if first or second or not reused:
-            relevant = first_log if first else second_log
-            report["configuration_cache"]["diagnostics"] = [
-                line.replace(str(project), "<project>").replace(str(tmp), "<temporary>")
-                for line in relevant.splitlines()
-                if re.search(r"configuration cache problem|cannot serialize|not supported|"
-                             r"cannot be reused|discarded|FAILURE:", line, re.IGNORECASE)
-            ][:12]
-            print("\n".join(relevant.splitlines()[-35:]), flush=True)
-            # A combined task graph can fail on one tool while normal app
-            # builds remain compatible. Check the two app variants separately.
-            report["configuration_cache"]["individual"] = {}
-            for name, task in (("debug", ":app:assembleDebug"),
-                               ("release", ":app:assembleRelease")):
-                flags = ["--offline", "--no-build-cache", "--configuration-cache",
-                         "--configuration-cache-problems=fail", task]
-                code, store_s, _ = run(project, flags, f"configuration-{name}-store", required=False)
-                reuse_code, reuse_s, output = (1, None, "")
-                if code == 0:
-                    reuse_code, reuse_s, output = run(
-                        project, flags, f"configuration-{name}-reuse", required=False
-                    )
-                hit = "Reusing configuration cache" in output or "Configuration cache entry reused" in output
-                report["configuration_cache"]["individual"][name] = {
-                    "compatible": code == 0 and reuse_code == 0 and hit,
-                    "store_exit": code, "reuse_exit": reuse_code, "reused": hit,
-                    "store_seconds": store_s, "reuse_seconds": reuse_s,
-                }
-        _, incremental_s, _ = run(project, [*offline, *qa], "configuration-off-incremental")
-        report["configuration_cache"]["off_incremental_seconds"] = incremental_s
+        if args.mode in ("cache", "full"):
+            # Validate the selected graph before allowing any build-cache trial.
+            run(project, [*no_cache, "-I", "tools/resolved-dependency-snapshot.gradle",
+                          ":app:compileDebugUnitTestKotlin", ":app:lintDebug",
+                          ":app:assembleDebug", "exportResolvedDependencySnapshot"],
+                "snapshot-debug", daemon=False)
+            snapshot = project / "build/reports/dependencies/resolved-snapshot.json"
+            # Detached AGP tool configurations can select their own versions. The
+            # dedicated dependency-submission workflow validates its own graph.
+            # Check the compiler and plugin in both variants for this cache audit.
+            release_snapshot = tmp / "release-snapshot.json"
+            run(project, [*no_cache, "-I", "tools/resolved-dependency-snapshot.gradle",
+                          f"-PresolvedSnapshotOutput={release_snapshot}",
+                          ":app:assembleRelease", "exportResolvedDependencySnapshot"],
+                "snapshot-release", daemon=False)
+            kotlin = {}
+            for variant, graph in (("debug", snapshot), ("release", release_snapshot)):
+                validate_snapshot_structure(graph, expected)
+                kotlin[variant] = {}
+                for module in ("kotlin-gradle-plugin", "kotlin-compiler-embeddable"):
+                    versions = selected_versions(graph, module)
+                    if kotlin_version not in versions or (
+                        module == "kotlin-gradle-plugin" and versions != [kotlin_version]
+                    ):
+                        raise RuntimeError(f"Unexpected selected {variant} {module} versions: {versions}")
+                    kotlin[variant][module] = versions
+            report["security"] = {
+                "selected_kotlin": kotlin,
+                "declared_versions": expected,
+                "snapshot_structure_validated": True,
+                "full_dependency_audit": "separate audited dependency submission workflow",
+                "cve_2026_53914_fixed_from": "2.4.20",
+                "kotlin_caching_enabled": False,
+                "remote_build_cache_used": False,
+            }
+            # Test strict configuration-cache storage and reuse on the normal QA tasks.
+            qa = [":app:testDebugUnitTest", ":app:lintDebug", ":app:assembleDebug",
+                  ":app:assembleRelease"]
+            run(project, [*offline, ":app:clean"], "clean-configuration")
+            cc_flags = ["--offline", "--no-build-cache", "--configuration-cache",
+                        "--configuration-cache-problems=fail", *qa]
+            first, first_s, first_log = run(project, cc_flags, "configuration-store", required=False)
+            second, second_s, second_log = (1, None, "")
+            if first == 0:
+                second, second_s, second_log = run(
+                    project, cc_flags, "configuration-reuse", required=False
+                )
+            reused = "Reusing configuration cache" in second_log or "Configuration cache entry reused" in second_log
+            report["configuration_cache"] = {
+                "compatible": first == 0 and second == 0 and reused,
+                "store_exit": first, "reuse_exit": second, "reused": reused,
+                "store_seconds": first_s, "reuse_seconds": second_s,
+            }
+            if first or second or not reused:
+                relevant = first_log if first else second_log
+                report["configuration_cache"]["diagnostics"] = [
+                    line.replace(str(project), "<project>").replace(str(tmp), "<temporary>")
+                    for line in relevant.splitlines()
+                    if re.search(r"configuration cache problem|cannot serialize|not supported|"
+                                 r"cannot be reused|discarded|FAILURE:", line, re.IGNORECASE)
+                ][:12]
+                print("\n".join(relevant.splitlines()[-35:]), flush=True)
+                # A combined task graph can fail on one tool while normal app
+                # builds remain compatible. Check the two app variants separately.
+                report["configuration_cache"]["individual"] = {}
+                for name, task in (("debug", ":app:assembleDebug"),
+                                   ("release", ":app:assembleRelease")):
+                    flags = ["--offline", "--no-build-cache", "--configuration-cache",
+                             "--configuration-cache-problems=fail", task]
+                    code, store_s, _ = run(project, flags, f"configuration-{name}-store", required=False)
+                    reuse_code, reuse_s, output = (1, None, "")
+                    if code == 0:
+                        reuse_code, reuse_s, output = run(
+                            project, flags, f"configuration-{name}-reuse", required=False
+                        )
+                    hit = "Reusing configuration cache" in output or "Configuration cache entry reused" in output
+                    report["configuration_cache"]["individual"][name] = {
+                        "compatible": code == 0 and reuse_code == 0 and hit,
+                        "store_exit": code, "reuse_exit": reuse_code, "reused": hit,
+                        "store_seconds": store_s, "reuse_seconds": reuse_s,
+                    }
+            _, incremental_s, _ = run(project, [*offline, *qa], "configuration-off-incremental")
+            report["configuration_cache"]["off_incremental_seconds"] = incremental_s
 
-        # Never share this cache, and refuse a remote cache configured by build logic.
-        cache = tmp / "local-build-cache"
-        cache.mkdir(mode=0o700)
-        init = tmp / "isolated-cache.gradle"
-        init.write_text("""gradle.settingsEvaluated { settings ->
-  if (settings.buildCache.remote != null) {
-    throw new GradleException('Remote build cache is forbidden for this audit')
-  }
-  settings.buildCache.local.directory = new File(System.getenv('HISSI_AUDIT_CACHE_DIR'))
-  settings.buildCache.local.enabled = true
-}
-""", encoding="utf-8")
-        env["HISSI_AUDIT_CACHE_DIR"] = str(cache)
-        cache_flags = ["--offline", "--no-configuration-cache", "--build-cache",
-                       "-I", str(init)]
-        run(project, [*offline, ":app:clean"], "clean-cache-reference")
-        run(project, [*offline, ":app:assembleRelease"], "cache-reference")
-        reference = apk_fingerprint(project)
-        run(project, [*offline, ":app:clean"], "clean-cache-populate")
-        _, populate_s, _ = run(project, [*cache_flags, ":app:assembleRelease"], "cache-populate")
-        first_hash, first_entries = apk_fingerprint(project)
-        run(project, [*offline, ":app:clean"], "clean-cache-restore")
-        _, restore_s, restore_log = run(project, [*cache_flags, ":app:assembleRelease"], "cache-restore")
-        second_hash, second_entries = apk_fingerprint(project)
-        hits = len(re.findall(r"^> Task .* FROM-CACHE$", restore_log, re.MULTILINE))
-        status = verify_cache_restore(reference, (first_hash, first_entries),
-                                      (second_hash, second_entries), hits)
-        report["build_cache"] = {
-            "status": status,
-            "reference_apk_bytes_identical": reference[0] == second_hash,
-            "scope": "private temporary local directory only",
-            "restored_tasks": hits, "populate_seconds": populate_s,
-            "restore_seconds": restore_s, "apk_entries_identical": True,
-            "apk_bytes_identical": first_hash == second_hash,
-            "default_enabled": False,
-        }
+            # Never share this cache, and refuse a remote cache configured by build logic.
+            cache = tmp / "local-build-cache"
+            cache.mkdir(mode=0o700)
+            init = tmp / "isolated-cache.gradle"
+            init.write_text("""gradle.settingsEvaluated { settings ->
+      if (settings.buildCache.remote != null) {
+        throw new GradleException('Remote build cache is forbidden for this audit')
+      }
+      settings.buildCache.local.directory = new File(System.getenv('HISSI_AUDIT_CACHE_DIR'))
+      settings.buildCache.local.enabled = true
+    }
+    """, encoding="utf-8")
+            env["HISSI_AUDIT_CACHE_DIR"] = str(cache)
+            cache_flags = ["--offline", "--no-configuration-cache", "--build-cache",
+                           "-I", str(init)]
+            run(project, [*offline, ":app:clean"], "clean-cache-reference")
+            run(project, [*offline, ":app:assembleRelease"], "cache-reference")
+            reference = apk_fingerprint(project)
+            run(project, [*offline, ":app:clean"], "clean-cache-populate")
+            _, populate_s, _ = run(project, [*cache_flags, ":app:assembleRelease"], "cache-populate")
+            first_hash, first_entries = apk_fingerprint(project)
+            run(project, [*offline, ":app:clean"], "clean-cache-restore")
+            _, restore_s, restore_log = run(project, [*cache_flags, ":app:assembleRelease"], "cache-restore")
+            second_hash, second_entries = apk_fingerprint(project)
+            hits = len(re.findall(r"^> Task .* FROM-CACHE$", restore_log, re.MULTILINE))
+            status = verify_cache_restore(reference, (first_hash, first_entries),
+                                          (second_hash, second_entries), hits)
+            report["build_cache"] = {
+                "status": status,
+                "reference_apk_bytes_identical": reference[0] == second_hash,
+                "scope": "private temporary local directory only",
+                "restored_tasks": hits, "populate_seconds": populate_s,
+                "restore_seconds": restore_s, "apk_entries_identical": True,
+                "apk_bytes_identical": first_hash == second_hash,
+                "default_enabled": False,
+            }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
