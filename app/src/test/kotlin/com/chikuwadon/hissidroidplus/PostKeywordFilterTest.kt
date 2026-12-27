@@ -1,7 +1,7 @@
 package com.chikuwadon.hissidroidplus
 
-import org.junit.Assert.*
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
 
 class PostKeywordFilterTest {
     private fun post(body: String) = CheckerResult.Post("thread", "author", "header", body, "")
