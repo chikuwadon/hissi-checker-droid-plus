@@ -544,7 +544,7 @@ internal class AnalysisContent(
                         action("${entry.key}  ·  ${entry.value.sumOf { it.second }}件 ▾") {
                             if (nested.visibility == View.VISIBLE) nested.visibility = View.GONE else {
                                 if (nested.childCount == 0) nested.paged(entry.value, 8) { (url,count) ->
-                                    text("${PostAnalysis.linkKindLabels[PostAnalysis.linkKind(url)]} · $count件\n$url").apply {
+                                    text("${PostAnalysis.linkKindLabels[PostAnalysis.linkKind(url)]} · ${count}件\n$url").apply {
                                         minimumHeight = dp(48); maxLines = 3; ellipsize = TextUtils.TruncateAt.MIDDLE
                                         TouchFeedback.foreground(this); isFocusable = true
                                         setOnClickListener {
