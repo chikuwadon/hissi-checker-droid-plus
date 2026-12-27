@@ -19,6 +19,13 @@ class Stage6WorkflowTest(unittest.TestCase):
         self.assertIn("actions/upload-artifact@", workflow)
         self.assertNotIn("secrets.", workflow)
 
+    def test_retired_release_job_cannot_publish(self):
+        workflow = (ROOT / ".github/workflows/public-ci.yml").read_text()
+        for removed in ("publish-v1-4-0", "gh release create", "gh release edit",
+                        "contents: write", "github.event.before", "baseline_version=v1.3.2"):
+            self.assertNotIn(removed, workflow)
+        self.assertIn("sha256sum -c SHA256SUMS.txt", workflow)
+
     def test_normal_ci_keeps_quality_and_signing_checks_without_audit(self):
         workflow = (ROOT / ".github/workflows/public-ci.yml").read_text()
         for required in (
