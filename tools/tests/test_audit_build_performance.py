@@ -9,6 +9,7 @@ from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from audit_build_performance import measure_incremental
+from audit_build_cache import configuration_input_invalidated
 from build_audit_common import apk_fingerprint, audit_versions, build_environment, run_gradle, summarize_timings, verify_cache_restore, relevant_cache_hits
 
 
@@ -74,6 +75,11 @@ class BuildPerformanceAuditTest(unittest.TestCase):
     def test_relevant_cache_hits(self):
         output = "> Task :other:compileReleaseKotlin FROM-CACHE\n> Task :app:compileReleaseKotlin FROM-CACHE\n> Task :app:assembleRelease FROM-CACHE"
         self.assertEqual(relevant_cache_hits(output), [":app:compileReleaseKotlin"])
+
+    def test_configuration_input_requires_new_entry(self):
+        self.assertTrue(configuration_input_invalidated("Configuration cache entry stored."))
+        self.assertFalse(configuration_input_invalidated("Reusing configuration cache."))
+        self.assertFalse(configuration_input_invalidated("BUILD SUCCESSFUL"))
 
     def test_summary_uses_medians(self):
         result = summarize_timings({"baseline": [10, 20, 100], "development": [8, 10, 12]})

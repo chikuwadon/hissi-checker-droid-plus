@@ -4,6 +4,12 @@ import re
 from build_audit_common import apk_fingerprint, selected_versions, validate_snapshot_structure, verify_cache_restore, relevant_cache_hits
 
 
+def configuration_input_invalidated(output):
+    return ("Configuration cache entry stored" in output
+            and "Reusing configuration cache" not in output
+            and "Configuration cache entry reused" not in output)
+
+
 def audit_cache(project, tmp, env, run, no_cache, offline, expected, kotlin_version, report):
     # Validate the selected graph before allowing any build-cache trial.
     run(project, [*no_cache, "-I", "tools/resolved-dependency-snapshot.gradle",
@@ -68,13 +74,13 @@ def audit_cache(project, tmp, env, run, no_cache, offline, expected, kotlin_vers
         "store_seconds": first_s, "reuse_seconds": second_s,
     }
     if first == 0 and second == 0 and reused:
-        properties = project / "gradle.properties"
+        properties = project / "settings.gradle"
         original = properties.read_bytes()
         try:
-            properties.write_bytes(original + b"\norg.gradle.parallel=false\n")
+            properties.write_bytes(original + b"\n// Configuration cache audit input probe\n")
             code, _, output = run(project, cc_flags, "configuration-input-change")
-            if code != 0 or "Reusing configuration cache" in output or "Configuration cache entry reused" in output:
-                raise RuntimeError("Configuration cache did not invalidate after property change")
+            if code != 0 or not configuration_input_invalidated(output):
+                raise RuntimeError("Configuration cache did not invalidate after settings script change")
             if apk_fingerprint(project)[1] != cc_reference[1]:
                 raise RuntimeError("Configuration input change altered APK contents")
             report["configuration_cache"]["input_invalidated"] = True
