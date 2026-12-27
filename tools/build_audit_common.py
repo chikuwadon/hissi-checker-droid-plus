@@ -41,7 +41,11 @@ def apk_fingerprint(directory):
 def verify_cache_restore(reference, populated, restored, hits):
     if reference[1] != populated[1] or reference[1] != restored[1]:
         raise RuntimeError("Cached APK contents differ from the uncached build")
-    return "PASS" if hits > 0 else "INCONCLUSIVE"
+    return "PASS" if hits > 0 and reference[0] == populated[0] == restored[0] else "INCONCLUSIVE"
+
+
+def relevant_cache_hits(output):
+    return re.findall(r"^> Task (:app:(?:compile|merge|process|dex|minify|shrink|package)[\w]*) FROM-CACHE$", output, re.MULTILINE)
 
 
 def summarize_timings(samples):

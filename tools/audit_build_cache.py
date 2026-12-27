@@ -1,7 +1,7 @@
 """Configuration and local build cache safety checks."""
 
 import re
-from build_audit_common import apk_fingerprint, selected_versions, validate_snapshot_structure, verify_cache_restore
+from build_audit_common import apk_fingerprint, selected_versions, validate_snapshot_structure, verify_cache_restore, relevant_cache_hits
 
 
 def audit_cache(project, tmp, env, run, no_cache, offline, expected, kotlin_version, report):
@@ -135,8 +135,9 @@ throw new GradleException('Remote build cache is forbidden for this audit')
     _, restore_s, restore_log = run(project, [*cache_flags, ":app:assembleRelease"], "cache-restore")
     second_hash, second_entries = apk_fingerprint(project)
     hits = len(re.findall(r"^> Task .* FROM-CACHE$", restore_log, re.MULTILINE))
+    relevant_hits = relevant_cache_hits(restore_log)
     status = verify_cache_restore(reference, (first_hash, first_entries),
-                                  (second_hash, second_entries), hits)
+                                  (second_hash, second_entries), len(relevant_hits))
     # Change a packaged asset to verify that a cache hit cannot restore stale APK contents.
     assets = project / "app/src/main/assets"
     existed = assets.exists()
@@ -164,7 +165,7 @@ throw new GradleException('Remote build cache is forbidden for this audit')
         "status": status,
         "reference_apk_bytes_identical": reference[0] == second_hash,
         "scope": "private temporary local directory only",
-        "restored_tasks": hits, "populate_seconds": populate_s,
+        "restored_tasks": hits, "relevant_restored_tasks": relevant_hits, "populate_seconds": populate_s,
         "restore_seconds": restore_s, "apk_entries_identical": True,
         "apk_bytes_identical": first_hash == second_hash,
         "default_enabled": False,
