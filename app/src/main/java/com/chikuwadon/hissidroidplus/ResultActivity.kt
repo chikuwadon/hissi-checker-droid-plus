@@ -538,11 +538,22 @@ class ResultActivity : CheckerActivity() {
             setPadding(dp(20), dp(12), dp(20), dp(20))
         }
         scroll.addView(content)
+        val dashboard = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val navigation = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+        }
+        val chips = com.google.android.material.chip.ChipGroup(this).apply {
+            isSingleLine = true
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        navigation.addView(chips)
+        dashboard.addView(navigation)
+        dashboard.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val progress = android.widget.ProgressBar(this)
         content.addView(progress)
         val dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
             .setTitle("独自分析")
-            .setView(scroll)
+            .setView(dashboard)
             .setPositiveButton("閉じる", null)
             .create()
         val task = keywordWorker.submit {
@@ -565,8 +576,28 @@ class ResultActivity : CheckerActivity() {
                         }
                         header.contentDescription = title + "、折りたたみ切替"
                         header.setOnClickListener { body.isVisible = !body.isVisible }
-                        content.addView(header)
-                        content.addView(body)
+                        val card = com.google.android.material.card.MaterialCardView(this).apply {
+                            radius = dp(20).toFloat()
+                            cardElevation = 0f
+                        }
+                        val group = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(16), dp(4), dp(16), dp(4))
+                            addView(header)
+                            addView(body)
+                        }
+                        card.addView(group)
+                        content.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+                            bottomMargin = dp(12)
+                        })
+                        chips.addView(com.google.android.material.chip.Chip(this).apply {
+                            text = title
+                            isCheckable = false
+                            setOnClickListener {
+                                body.isVisible = true
+                                scroll.post { scroll.smoothScrollTo(0, card.top) }
+                            }
+                        })
                     }
                     section("基本集計", "取得投稿: ${summary.acquired}件\n日時判明: ${summary.dated}件\nスレッド: ${summary.threadCounts.size}件\n文字数: ${summary.characters}\nアンカー: ${summary.anchors}\n重複本文: ${summary.duplicateBodies}件")
                     section("時間帯別", summary.hourly.mapIndexed { hour, count ->
@@ -588,6 +619,7 @@ class ResultActivity : CheckerActivity() {
         }
         dialog.setOnDismissListener { task.cancel(true) }
         dialog.show()
+        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
     }
 
     private fun openEdgeAnalysis() {
