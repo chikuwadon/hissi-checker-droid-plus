@@ -33,6 +33,24 @@ class PostAnalysisTest {
         assertNull(summary.averageIntervalSeconds)
     }
 
+    @Test fun computesBoundedWindowsAndMedianWithoutCountingMissingTime() {
+        val data = listOf(
+            post("2026/12/27 00:00:00", "a"),
+            post("2026/12/27 00:00:00", "abc"),
+            post("2026/12/27 00:05:00", "abc"),
+            post("missing", ">>1 https://example.org")
+        )
+        val summary = PostAnalysis.analyze(data)
+        assertEquals(150.0, summary.medianIntervalSeconds)
+        assertEquals(3.0, summary.medianCharacters)
+        assertEquals(listOf(2, 3, 3, 3), summary.maximumWindowCounts)
+        assertEquals(3, summary.quarterHourCounts[0])
+        assertEquals(1, summary.anchorPosts)
+        assertEquals(1, summary.linkPosts)
+        assertEquals(1L, summary.linkCount)
+        assertEquals(4, summary.nonblankBodies)
+    }
+
     @Test fun emptyInputHasNoInventedStatistics() {
         val summary = PostAnalysis.analyze(emptyList())
         assertEquals(0, summary.acquired)
@@ -41,3 +59,4 @@ class PostAnalysisTest {
         assertTrue(summary.threadCounts.isEmpty())
     }
 }
+

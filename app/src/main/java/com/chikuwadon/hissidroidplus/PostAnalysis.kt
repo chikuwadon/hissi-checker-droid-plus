@@ -80,7 +80,17 @@ internal object PostAnalysis {
         val last: LocalDateTime?,
         val shortestIntervalSeconds: Long?,
         val longestIntervalSeconds: Long?,
-        val averageIntervalSeconds: Double?
+        val averageIntervalSeconds: Double?,
+        val medianIntervalSeconds: Double?,
+        val minimumCharacters: Int?,
+        val maximumCharacters: Int?,
+        val medianCharacters: Double?,
+        val anchorPosts: Int,
+        val linkPosts: Int,
+        val linkCount: Long,
+        val nonblankBodies: Int,
+        val maximumWindowCounts: List<Int>,
+        val quarterHourCounts: List<Int>
     )
 
     internal fun parseTime(meta: String): LocalDateTime? {
@@ -97,35 +107,74 @@ internal object PostAnalysis {
     fun analyze(posts: List<CheckerResult.Post>): Summary {
         val hours = IntArray(24)
         val times = ArrayList<LocalDateTime>()
+        val quarters = IntArray(96)
+        val lengths = IntArray(posts.size)
         val threads = LinkedHashMap<String, Int>()
         val bodies = HashSet<String>()
         var unknown = 0
         var characters = 0L
         var anchors = 0L
         var duplicates = 0
-        for (post in posts) {
+        var anchorPosts = 0
+        var linkPosts = 0
+        var linkCount = 0L
+        var nonblank = 0
+        for ((index, post) in posts.withIndex()) {
             HttpResponseReader.checkInterrupted()
-            parseTime(post.meta)?.let { times.add(it); hours[it.hour]++ }
+            parseTime(post.meta)?.let {
+                times.add(it)
+                hours[it.hour]++
+                quarters[it.hour * 4 + it.minute / 15]++
+            }
             val key = PostIndex.threadKey(post.link)
             if (key.isBlank()) unknown++ else threads[key] = (threads[key] ?: 0) + 1
-            characters += post.body.codePointCount(0, post.body.length).toLong()
-            anchors += anchor.findAll(post.body).count().toLong()
-            if (post.body.isNotBlank() && !bodies.add(post.body)) duplicates++
+            val length = post.body.codePointCount(0, post.body.length)
+            lengths[index] = length
+            characters += length.toLong()
+            val anchorCount = anchor.findAll(post.body).count()
+            anchors += anchorCount.toLong()
+            if (anchorCount > 0) anchorPosts++
+            val links = url.findAll(post.body).count()
+            linkCount += links.toLong()
+            if (links > 0) linkPosts++
+            if (post.body.isNotBlank()) {
+                nonblank++
+                if (!bodies.add(post.body)) duplicates++
+            }
         }
         times.sort()
         var shortest: Long? = null
         var longest: Long? = null
+        val intervals = LongArray((times.size - 1).coerceAtLeast(0))
         for (i in 1 until times.size) {
             HttpResponseReader.checkInterrupted()
             val seconds = Duration.between(times[i - 1], times[i]).seconds
+            intervals[i - 1] = seconds
             shortest = minOf(shortest ?: seconds, seconds)
             longest = maxOf(longest ?: seconds, seconds)
         }
         val average = if (times.size > 1)
             Duration.between(times.first(), times.last()).seconds.toDouble() / (times.size - 1)
         else null
+        intervals.sort()
+        lengths.sort()
+        fun median(size: Int, value: (Int) -> Double): Double? =
+            if (size == 0) null else (value((size - 1) / 2) + value(size / 2)) / 2
+        val density = listOf(5L, 15L, 30L, 60L).map { minutes ->
+            var start = 0
+            var maximum = 0
+            for (end in times.indices) {
+                HttpResponseReader.checkInterrupted()
+                while (Duration.between(times[start], times[end]).seconds >= minutes * 60) start++
+                maximum = maxOf(maximum, end - start + 1)
+            }
+            maximum
+        }
         return Summary(posts.size, times.size, hours.toList(), threads.toMap(), unknown,
             characters, anchors, duplicates, times.firstOrNull(), times.lastOrNull(),
-            shortest, longest, average)
+            shortest, longest, average, median(intervals.size) { intervals[it].toDouble() },
+            lengths.firstOrNull(), lengths.lastOrNull(), median(lengths.size) { lengths[it].toDouble() },
+            anchorPosts, linkPosts, linkCount, nonblank, density, quarters.toList())
     }
 }
+

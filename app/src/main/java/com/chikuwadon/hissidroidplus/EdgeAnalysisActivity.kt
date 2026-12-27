@@ -56,6 +56,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
     private var started = false
     private var refreshNeeded = false
     private var refreshInProgress = false
+    private val analysisImages = AnalysisImageExport(this)
     private val parserWorker = Executors.newSingleThreadExecutor()
     private val analysisHandler = Handler(Looper.getMainLooper())
     private var parsingPage = false
@@ -121,6 +122,25 @@ class EdgeAnalysisActivity : CheckerActivity() {
         TouchFeedback.foreground(open, 14)
         toolbar.addView(open, LinearLayout.LayoutParams(-2, -1))
         open.setOnClickListener { openBrowser() }
+        val export = makeText("画像", 12, getColor(R.color.accent)).apply {
+            gravity = Gravity.CENTER
+            minWidth = dp(48)
+            contentDescription = "分析画像の出力"
+        }
+        TouchFeedback.foreground(export, 14)
+        toolbar.addView(export, LinearLayout.LayoutParams(-2, -1))
+        export.setOnClickListener {
+            if (noticeRow.visibility != View.GONE || resultPage.visibility != View.VISIBLE ||
+                entries.childCount == 0 || started || refreshInProgress || parsingPage) {
+                android.widget.Toast.makeText(this, "分析結果の表示後に出力できます", android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                resultAnimator?.end()
+                for (i in 0 until entries.childCount) entries.getChildAt(i).clearAnimation()
+                val generation = cycle
+                analysisImages.start(entries, { cycle == generation && !started && !refreshInProgress &&
+                    noticeRow.visibility == View.GONE && resultPage.visibility == View.VISIBLE }, sensitive = true)
+            }
+        }
 
         notice = makeText("サイトの分析情報を確認しています…", 13,
             getColor(R.color.text_secondary))
@@ -814,6 +834,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
     }
 
     override fun onDestroy() {
+        analysisImages.close()
         resultAnimator?.end()
         cycle++
         analysisHandler.removeCallbacksAndMessages(null)
@@ -828,3 +849,4 @@ class EdgeAnalysisActivity : CheckerActivity() {
         super.onDestroy()
     }
 }
+

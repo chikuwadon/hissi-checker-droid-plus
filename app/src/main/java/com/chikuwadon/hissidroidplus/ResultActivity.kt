@@ -92,6 +92,7 @@ class ResultActivity : CheckerActivity() {
     private val headerCache = android.util.LruCache<CheckerResult.Post, String>(128)
     private val countLabelCache = BoundedLruMap<Pair<String, Int>, CharSequence>(128)
     private val leadingPostNumber = Pattern.compile("^\\d+")
+    private val analysisImages = AnalysisImageExport(this)
     private val keywordWorker = Executors.newSingleThreadExecutor()
     private var keywordTask: java.util.concurrent.Future<*>? = null
     private var keywordGeneration = 0
@@ -233,13 +234,14 @@ class ResultActivity : CheckerActivity() {
         findViewById<View>(R.id.toolbar_more).setOnClickListener { anchor ->
             val edge = query?.site == CheckerQuery.Site.EDGE
             val actions = ResultMenuAction.forSite(edge)
-            ThemedMenu.showOverflow(this, anchor, actions.map { it.label }.plus(listOf("投稿内検索", "検索解除", "前の一致投稿", "次の一致投稿", "独自分析")).toTypedArray()) { which ->
+            ThemedMenu.showOverflow(this, anchor, actions.map { it.label }.plus(listOf("投稿内検索", "検索解除", "前の一致投稿", "次の一致投稿", "独自分析") + if (alternateQuery() != null) listOf("別サービスで再検索") else emptyList()).toTypedArray()) { which ->
                 when (which - actions.size) {
                     0 -> { showKeywordSearch(); return@showOverflow }
                     1 -> { clearKeywordSearch(); return@showOverflow }
                     2 -> { moveKeywordHit(-1); return@showOverflow }
                     3 -> { moveKeywordHit(1); return@showOverflow }
                     4 -> { openLocalAnalysis(); return@showOverflow }
+                    5 -> { searchAlternateService(); return@showOverflow }
                 }
                 when (actions.getOrNull(which)) {
                     ResultMenuAction.ANALYSIS -> openEdgeAnalysis()
@@ -528,12 +530,63 @@ class ResultActivity : CheckerActivity() {
         updateStats()
     }
 
+    private fun alternateQuery(): CheckerQuery? {
+        val current = query ?: return null
+        if (loading || paging || current.date.isEmpty() || current.id.isEmpty()) return null
+        return runCatching {
+            if (current.site == CheckerQuery.Site.HISSI) {
+                KyodemoId.search(requireNotNull(KyodemoId.fiveBoard(current.board)), current.id, current.date)
+            } else if (current.board.startsWith("5_")) {
+                CheckerQuery.hissi(KyodemoId.path(current.board), current.date, current.id)
+            } else null
+        }.getOrNull()
+    }
+
+    private fun searchAlternateService() {
+        val target = alternateQuery() ?: return
+        val label = if (target.site == CheckerQuery.Site.EDGE) "ビュアデモ" else "hissi.org"
+        AlertDialog.Builder(this).setTitle("別サービスで再検索")
+            .setMessage("$label で同じ板・日付・IDを検索します。取得先設定は変更しません。")
+            .setNegativeButton("キャンセル", null)
+            .setPositiveButton("検索") { _, _ ->
+                val request = Intent(this, ResultActivity::class.java)
+                    .putExtra(EXTRA_CONNECTED_ORIGIN, launchedExternally())
+                if (target.site == CheckerQuery.Site.EDGE) {
+                    request.data = android.net.Uri.parse(target.url)
+                    request.putExtra(EXTRA_VERIFY_EDGE_SEARCH_DATE, true)
+                } else {
+                    request.putExtra("board", target.board)
+                        .putExtra("date", target.date).putExtra("id", target.id)
+                }
+                startActivity(request)
+            }.show()
+    }
+
     private fun openLocalAnalysis() {
-        if (loading) return
-        val sourceIndexes = keywordHits?.map { it.sourceIndex } ?: result.posts.indices.toList()
+        if (loading || paging) return
+        val hits = keywordHits
+        if (hits != null && displayedKeyword == keyword) {
+            AlertDialog.Builder(this).setTitle("分析範囲")
+                .setItems(arrayOf("取得済み全投稿", "絞り込み中の投稿")) { _, which ->
+                    if (!loading && !paging && keywordHits === hits) showLocalAnalysis(which == 1)
+                }.show()
+        } else showLocalAnalysis(false)
+    }
+
+    private fun showLocalAnalysis(filtered: Boolean) {
+        if (loading || paging) return
+        val analysisHits = keywordHits
+        val sourceIndexes = if (filtered) analysisHits.orEmpty().map { it.sourceIndex }
+            else result.posts.indices.toList()
         val snapshot = sourceIndexes.map { result.posts[it] }
         val analysisResult = result
         val analysisGeneration = keywordGeneration
+        val source = if (query?.site == CheckerQuery.Site.EDGE) "ビュアデモ" else "hissi.org"
+        val scope = if (filtered) "絞り込み" else "取得済み全投稿"
+        val acquired = result.posts.size
+        val reported = result.reportedPostCount.takeIf { it >= 0 }?.toString() ?: "不明"
+        val requestedDate = query?.date.orEmpty()
+        val scopeText = "取得元: $source\n対象日: ${requestedDate.ifBlank { "指定なし" }}\n集計範囲: $scope (${snapshot.size}/${acquired}件)\nサイト報告件数: $reported\n取得完全性: 不明（取得済みデータのみ）"
         val scroll = android.widget.ScrollView(this)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -557,6 +610,7 @@ class ResultActivity : CheckerActivity() {
             .setTitle("独自分析")
             .setView(dashboard)
             .setPositiveButton("閉じる", null)
+            .setNeutralButton("画像出力", null)
             .create()
         val task = keywordWorker.submit {
             try {
@@ -565,6 +619,32 @@ class ResultActivity : CheckerActivity() {
                 runOnUiThread {
                     if (!dialog.isShowing || isDestroyed || isFinishing) return@runOnUiThread
                     content.removeAllViews()
+                    val imageButton = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+                    val report = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(20), dp(20), dp(20), dp(20))
+                        setBackgroundColor(ThemeColors.color(this@ResultActivity, R.color.surface))
+                    }
+                    fun reportLine(value: String, size: Float = 14f) {
+                        report.addView(TextView(this).apply {
+                            text = value
+                            textSize = size
+                            setTextColor(getColor(R.color.text_primary))
+                            setPadding(0, dp(4), 0, dp(8))
+                        })
+                    }
+                    imageButton.setOnClickListener {
+                        val width = content.width
+                        if (width > 0) {
+                            report.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                            report.layout(0, 0, width, report.measuredHeight)
+                            analysisImages.start(report, { dialog.isShowing })
+                        }
+                    }
+                    imageButton.isEnabled = true
+                    reportLine("独自分析レポート", 22f)
+                    reportLine(scopeText)
                     fun section(title: String, value: String, visual: View? = null) {
                         val header = TextView(this).apply {
                             text = title
@@ -606,13 +686,28 @@ class ResultActivity : CheckerActivity() {
                             }
                         })
                     }
-                    section("基本集計", "取得投稿: ${summary.acquired}件\n日時判明: ${summary.dated}件\nスレッド: ${summary.threadCounts.size}件\n文字数: ${summary.characters}\nアンカー: ${summary.anchors}\n重複本文: ${summary.duplicateBodies}件")
+                    section("取得範囲", scopeText)
+                    val basics = "分析投稿: ${summary.acquired}件\n日時判明: ${summary.dated}件\n日時不明: ${summary.acquired - summary.dated}件\nスレッド: ${summary.threadCounts.size}件\nスレッド不明: ${summary.unknownThread}件\n文字数（コードポイント）: ${summary.characters}\nアンカー: ${summary.anchors}\n重複本文: ${summary.duplicateBodies}件"
+                    section("基本集計", basics)
+                    reportLine("基本集計", 18f)
+                    reportLine(basics)
+                    val averageChars = if (summary.acquired == 0) "不明" else
+                        "%.1f".format(java.util.Locale.ROOT, summary.characters.toDouble() / summary.acquired)
+                    val composition = "平均文字数: $averageChars\n中央値: ${summary.medianCharacters ?: "不明"}\n最小: ${summary.minimumCharacters ?: "不明"} / 最大: ${summary.maximumCharacters ?: "不明"}\nアンカー付き: ${summary.anchorPosts}/${summary.acquired}件\nURL付き: ${summary.linkPosts}/${summary.acquired}件 / 総URL数: ${summary.linkCount}\n完全一致重複超過: ${summary.duplicateBodies}/${summary.nonblankBodies}件（空白本文除外）"
+                    section("文章・リンク・重複", composition)
+                    reportLine("文章・リンク・重複", 18f)
+                    reportLine(composition)
+                    val windowCounts = listOf(5, 15, 30, 60).zip(summary.maximumWindowCounts)
+                        .joinToString("\n") { (minutes, count) -> "${minutes}分: ${count}件" }
+                    section("最大投稿密度", windowCounts)
+                    reportLine("最大投稿密度（半開区間）", 18f)
+                    reportLine(windowCounts)
                     fun chartColor(): Int {
                         val value = android.util.TypedValue()
                         theme.resolveAttribute(androidx.appcompat.R.attr.colorPrimary, value, true)
                         return if (value.resourceId != 0) androidx.core.content.ContextCompat.getColor(this, value.resourceId) else value.data
                     }
-                    val hourlyChart = object : View(this) {
+                    fun newHourlyChart(): View = object : View(this) {
                         private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
                         override fun onDraw(canvas: Canvas) {
                             super.onDraw(canvas)
@@ -632,9 +727,39 @@ class ResultActivity : CheckerActivity() {
                         layoutParams = LinearLayout.LayoutParams(-1, dp(144))
                         contentDescription = "時間帯別投稿数の棒グラフ"
                     }
+                    val hourlyChart = newHourlyChart()
+                    reportLine("時間帯別投稿数（表示日時基準）", 18f)
+                    report.addView(newHourlyChart())
+                    reportLine(summary.hourly.mapIndexed { hour, count -> "%02d時: %d件".format(java.util.Locale.ROOT, hour, count) }.chunked(4).joinToString("\n") { it.joinToString("  ") })
+                    val quarterLabel = summary.quarterHourCounts.chunked(4).mapIndexed { hour, counts ->
+                        "%02d時: %s".format(java.util.Locale.ROOT, hour, counts.joinToString(" / "))
+                    }.joinToString("\n")
+                    fun newHeatmap(): View = object : View(this) {
+                        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                        override fun onDraw(canvas: Canvas) {
+                            super.onDraw(canvas)
+                            val maximum = (summary.quarterHourCounts.maxOrNull() ?: 0).coerceAtLeast(1)
+                            val cellWidth = width / 24f
+                            val cellHeight = height / 4f
+                            summary.quarterHourCounts.forEachIndexed { index, count ->
+                                val x = index / 4 * cellWidth
+                                val y = index % 4 * cellHeight
+                                paint.color = chartColor()
+                                paint.alpha = if (count == 0) 20 else (50 + 205L * count / maximum).toInt()
+                                canvas.drawRect(x + 1, y + 1, x + cellWidth - 1, y + cellHeight - 1, paint)
+                            }
+                        }
+                    }.apply {
+                        layoutParams = LinearLayout.LayoutParams(-1, dp(72))
+                        contentDescription = "15分単位の投稿分布。横軸0～23時、縦軸0、15、30、45分"
+                    }
+                    section("15分別分布", quarterLabel, newHeatmap())
+                    reportLine("15分別分布（各時00 / 15 / 30 / 45分）", 18f)
+                    report.addView(newHeatmap())
+                    reportLine(quarterLabel)
                     val threadGroups = summary.threadCounts.values.sortedDescending()
                     val segments = threadGroups.take(5) + listOf(threadGroups.drop(5).sum() + summary.unknownThread)
-                    val donut = object : View(this) {
+                    fun newDonut(): View = object : View(this) {
                         private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
                         override fun onDraw(canvas: Canvas) {
                             super.onDraw(canvas)
@@ -660,13 +785,21 @@ class ResultActivity : CheckerActivity() {
                         layoutParams = LinearLayout.LayoutParams(-1, dp(160))
                         contentDescription = "スレッド別投稿割合"
                     }
-                    section("スレッド別", segments.mapIndexed { i, count ->
+                    val threadLegend = segments.mapIndexed { i, count ->
                         if (i < segments.lastIndex) "上位${i+1}: ${count}件" else "その他・不明: ${count}件"
-                    }.joinToString("\n"), donut)
+                    }.joinToString("\n")
+                    section("スレッド別", threadLegend, newDonut())
+                    reportLine("スレッド別投稿割合", 18f)
+                    report.addView(newDonut())
+                    reportLine(threadLegend)
                     section("時間帯別", summary.hourly.mapIndexed { hour, count ->
                         "%02d時: %d件".format(java.util.Locale.ROOT, hour, count)
                     }.joinToString("\n"), hourlyChart)
-                    section("投稿間隔", "最短: ${summary.shortestIntervalSeconds ?: "不明"}秒\n最長: ${summary.longestIntervalSeconds ?: "不明"}秒\n平均: ${summary.averageIntervalSeconds?.let { "%.1f".format(java.util.Locale.ROOT, it) } ?: "不明"}秒")
+                    section("投稿間隔", "中央値: ${summary.medianIntervalSeconds ?: "不明"}秒\n最短: ${summary.shortestIntervalSeconds ?: "不明"}秒\n最長: ${summary.longestIntervalSeconds ?: "不明"}秒\n平均: ${summary.averageIntervalSeconds?.let { "%.1f".format(java.util.Locale.ROOT, it) } ?: "不明"}秒")
+                    reportLine("投稿間隔", 18f)
+                    reportLine("中央値: ${summary.medianIntervalSeconds ?: "不明"}秒\n最短: ${summary.shortestIntervalSeconds ?: "不明"}秒 / 最長: ${summary.longestIntervalSeconds ?: "不明"}秒\n平均: ${summary.averageIntervalSeconds?.let { "%.1f".format(java.util.Locale.ROOT, it) } ?: "不明"}秒")
+                    reportLine("最初: ${summary.first ?: "不明"}\n最後: ${summary.last ?: "不明"}")
+                    reportLine("本文・ID・個別URL・頻出語は非掲載")
                     val cloud = com.google.android.material.chip.ChipGroup(this).apply {
                         val max = detail.expressions.firstOrNull()?.second?.coerceAtLeast(1) ?: 1
                         detail.expressions.take(30).forEach { (word, count) ->
@@ -696,11 +829,16 @@ class ResultActivity : CheckerActivity() {
                                     minHeight = dp(48)
                                     gravity = Gravity.CENTER_VERTICAL
                                     setOnClickListener {
-                                        if (result !== analysisResult || keywordGeneration != analysisGeneration) {
+                                        if (result !== analysisResult || keywordGeneration != analysisGeneration || keywordHits !== analysisHits || result.posts.size != acquired) {
                                             Toast.makeText(this@ResultActivity, "検索結果が変更されました", Toast.LENGTH_SHORT).show()
                                         } else {
                                             dialog.dismiss()
-                                            selectTab(0)
+                                            if (!filtered && keywordHits != null) clearKeywordSearch()
+                                            clearTabPreview(previewCompletion)
+                                            if (tab != 0) {
+                                                rememberTabPosition()
+                                                showTabContents(0)
+                                            }
                                             list.setSelection(entry.sourceIndex)
                                         }
                                     }
@@ -729,6 +867,7 @@ class ResultActivity : CheckerActivity() {
         }
         dialog.setOnDismissListener { task.cancel(true) }
         dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled = false
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
     }
 
@@ -1677,6 +1816,7 @@ class ResultActivity : CheckerActivity() {
         clearTabPreview(previewCompletion)
         keywordGeneration++
         keywordTask?.cancel(true)
+        analysisImages.close()
         keywordWorker.shutdownNow()
         worker.shutdownNow()
         cleanupWebView(fallbackView)
@@ -1772,8 +1912,8 @@ class ResultActivity : CheckerActivity() {
                     title.visibility = if (sameThread) View.GONE else View.VISIBLE
                     bindResultText(title, highlightKeyword(post.title), reused || keywordHits != null || title.text is Spanned)
                     subtitle.visibility = View.VISIBLE
-                    bindResultText(subtitle, highlightKeyword(displayHeader(post)), reused || keywordHits != null)
-                    bindResultText(body, highlightKeyword(post.body), reused || keywordHits != null)
+                    bindResultText(subtitle, highlightKeyword(displayHeader(post)), reused || keywordHits != null || subtitle.text is Spanned)
+                    bindResultText(body, highlightKeyword(post.body), reused || keywordHits != null || body.text is Spanned)
                     body.visibility = View.VISIBLE
                 }
                 1 -> {
@@ -1797,3 +1937,4 @@ class ResultActivity : CheckerActivity() {
         }
     }
 }
+
