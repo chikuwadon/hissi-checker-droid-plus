@@ -96,6 +96,7 @@ class ResultActivity : CheckerActivity() {
     private var keywordTask: java.util.concurrent.Future<*>? = null
     private var keywordGeneration = 0
     private var keyword = ""
+    private var displayedKeyword = ""
     private var keywordHits: List<PostKeywordFilter.Hit>? = null
     private var keywordPosition = 0
     private var keywordOffset = 0
@@ -232,7 +233,7 @@ class ResultActivity : CheckerActivity() {
         findViewById<View>(R.id.toolbar_more).setOnClickListener { anchor ->
             val edge = query?.site == CheckerQuery.Site.EDGE
             val actions = ResultMenuAction.forSite(edge)
-            ThemedMenu.showOverflow(this, anchor, (actions.map { it.label } + listOf("投稿内検索", "検索解除", "前の一致投稿", "次の一致投稿")).toTypedArray()) { which ->
+            ThemedMenu.showOverflow(this, anchor, actions.map { it.label }.plus(listOf("投稿内検索", "検索解除", "前の一致投稿", "次の一致投稿")).toTypedArray()) { which ->
                 when (which - actions.size) {
                     0 -> { showKeywordSearch(); return@showOverflow }
                     1 -> { clearKeywordSearch(); return@showOverflow }
@@ -615,6 +616,7 @@ class ResultActivity : CheckerActivity() {
             val hits = PostKeywordFilter.search(snapshot, value)
             runOnUiThread {
                 if (isDestroyed || isFinishing || generation != keywordGeneration || result !== owner) return@runOnUiThread
+                displayedKeyword = value
                 keywordHits = hits
                 positions[0] = 0
                 offsets[0] = 0
@@ -629,6 +631,7 @@ class ResultActivity : CheckerActivity() {
         keywordGeneration++
         keywordTask?.cancel(true)
         keyword = ""
+        displayedKeyword = ""
         keywordHits = null
         positions[0] = keywordPosition
         offsets[0] = keywordOffset
@@ -645,9 +648,9 @@ class ResultActivity : CheckerActivity() {
     }
 
     private fun highlightKeyword(value: CharSequence): CharSequence {
-        if (keywordHits == null || keyword.isBlank()) return value
+        if (keywordHits == null || displayedKeyword.isBlank()) return value
         val spans = SpannableString(value)
-        for (match in PostKeywordFilter.ranges(value.toString(), keyword)) {
+        for (match in PostKeywordFilter.ranges(value.toString(), displayedKeyword)) {
             spans.setSpan(android.text.style.BackgroundColorSpan(getColor(R.color.accent)),
                 match.start, match.endExclusive, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             spans.setSpan(ForegroundColorSpan(Color.BLACK), match.start, match.endExclusive,
@@ -832,9 +835,12 @@ class ResultActivity : CheckerActivity() {
     private fun showEntryAfterRipple(index: Int) {
         if (rowActionPending) return
         val tappedTab = tab
+        val tappedGeneration = keywordGeneration
+        val tappedHits = keywordHits
         rowActionPending = true
         list.postOnAnimation {
             rowActionPending = false
+            if (tappedGeneration != keywordGeneration || tappedHits !== keywordHits) return@postOnAnimation
             if (!isFinishing && !isDestroyed && hasWindowFocus() && tappedTab == tab) showEntry(index)
         }
     }
@@ -1559,7 +1565,7 @@ class ResultActivity : CheckerActivity() {
                     val post = result.posts[source]
                     val sameThread = keywordHits == null && index > 0 && postKeys[index] == postKeys[index - 1]
                     title.visibility = if (sameThread) View.GONE else View.VISIBLE
-                    bindResultText(title, highlightKeyword(post.title), reused || keywordHits != null)
+                    bindResultText(title, highlightKeyword(post.title), reused || keywordHits != null || title.text is Spanned)
                     subtitle.visibility = View.VISIBLE
                     bindResultText(subtitle, highlightKeyword(displayHeader(post)), reused || keywordHits != null)
                     bindResultText(body, highlightKeyword(post.body), reused || keywordHits != null)
