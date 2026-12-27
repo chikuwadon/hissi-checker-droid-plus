@@ -1,0 +1,43 @@
+package com.chikuwadon.hissidroidplus
+
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
+
+class PostAnalysisTest {
+    private fun post(meta: String, body: String, link: String = "") =
+        CheckerResult.Post("thread", "author", meta, body, link)
+
+    @Test fun validatesDatesAndSortsIntervalsAcrossMidnight() {
+        val summary = PostAnalysis.analyze(listOf(
+            post("2026/12/27(日) 00:00:10 ID:x", "same"),
+            post("2026/12/26(土) 23:59:50 ID:x", "same"),
+            post("2026/02/30 12:00:00 ID:x", "other")
+        ))
+        assertEquals(3, summary.acquired)
+        assertEquals(2, summary.dated)
+        assertEquals(1, summary.hourly[0])
+        assertEquals(1, summary.hourly[23])
+        assertEquals(20L, summary.shortestIntervalSeconds)
+        assertEquals(20L, summary.longestIntervalSeconds)
+        assertEquals(20.0, summary.averageIntervalSeconds)
+        assertEquals(1, summary.duplicateBodies)
+        assertEquals(3, summary.unknownThread)
+    }
+
+    @Test fun countsUnicodeAndAnchorsWithoutInventingMissingTimes() {
+        val summary = PostAnalysis.analyze(listOf(post("unknown", "😀>>12")))
+        assertEquals(5L, summary.characters)
+        assertEquals(1L, summary.anchors)
+        assertEquals(0, summary.dated)
+        assertNull(summary.first)
+        assertNull(summary.averageIntervalSeconds)
+    }
+
+    @Test fun emptyInputHasNoInventedStatistics() {
+        val summary = PostAnalysis.analyze(emptyList())
+        assertEquals(0, summary.acquired)
+        assertEquals(0, summary.hourly.sum())
+        assertNull(summary.shortestIntervalSeconds)
+        assertTrue(summary.threadCounts.isEmpty())
+    }
+}
