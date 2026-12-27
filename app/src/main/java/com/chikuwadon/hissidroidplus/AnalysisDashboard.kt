@@ -193,29 +193,18 @@ internal class AnalysisChart(
             }
             Type.DONUT -> {
                 val total = values.sum()
-                val radius = minOf(width, height) * .34f
                 val cx = width / 2f
                 val cy = height / 2f
-                pen.style = Paint.Style.STROKE
-                pen.strokeWidth = dp(18)
-                var angle = -90f
-                if (total == 0) {
-                    pen.color = grid
-                    canvas.drawCircle(cx, cy, radius, pen)
-                } else values.forEachIndexed { i, n ->
-                    val sweep = 360f * n / total
-                    pen.color = palette(activity, i)
-                    if (n > 0) canvas.drawArc(cx-radius, cy-radius, cx+radius, cy+radius,
-                        angle, sweep, false, pen)
-                    angle += sweep
-                }
+                AnalysisRing.draw(canvas, pen, android.graphics.RectF(), width, height, dp(14),
+                    values.map { if (total == 0) 0f else 360f * it / total },
+                    values.indices.map { palette(activity, it) }, 1f)
                 pen.style = Paint.Style.FILL
                 pen.color = activity.getColor(R.color.text_primary)
                 pen.textSize = dp(24)
-                canvas.drawText(total.toString(), cx, cy + dp(3), pen)
+                canvas.drawText(total.toString(), cx, cy + dp(12), pen)
                 pen.color = muted
                 pen.textSize = dp(11)
-                canvas.drawText("投稿", cx, cy + dp(19), pen)
+                canvas.drawText("総投稿数", cx, cy - dp(10), pen)
             }
         }
     }

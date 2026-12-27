@@ -647,18 +647,35 @@ class ResultActivity : CheckerActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), 0, dp(8), 0)
         }
-        val method = ThemedMenu.formAction(this, if (query?.site == CheckerQuery.Site.EDGE) "独自分析 ▾" else "独自分析").apply {
-            gravity = Gravity.CENTER_VERTICAL
-            if (query?.site == CheckerQuery.Site.EDGE) {
-                setOnClickListener {
-                    ThemedMenu.showOverflow(this@ResultActivity, this,
-                        arrayOf("独自分析（選択中）", "ビュアデモ分析")) { which ->
-                        if (which == 1 && live()) openEdgeAnalysis()
-                    }
+        if (query?.site == CheckerQuery.Site.EDGE) {
+            val theme = Expressive.themed(this)
+            val group = com.google.android.material.button.MaterialButtonToggleGroup(theme).apply {
+                isSingleSelection = true
+                isSelectionRequired = true
+            }
+            val buttons = listOf("独自分析", "ビュアデモ").map { label ->
+                com.google.android.material.button.MaterialButton(theme, null,
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                    id = View.generateViewId()
+                    text = label
+                    textSize = 12f
+                    isAllCaps = false
+                    minWidth = 0
+                    minimumWidth = 0
+                    setPadding(dp(4), 0, dp(4), 0)
+                    group.addView(this, LinearLayout.LayoutParams(0, dp(48), 1f))
                 }
-            } else isClickable = false
-        }
-        controls.addView(method, LinearLayout.LayoutParams(-2, dp(48)))
+            }
+            group.check(buttons[0].id)
+            group.addOnButtonCheckedListener { _, id, checked ->
+                if (checked && id == buttons[1].id && live()) {
+                    group.post { group.check(buttons[0].id); if (live()) openEdgeAnalysis() }
+                }
+            }
+            controls.addView(group, LinearLayout.LayoutParams(0, dp(48), 1f))
+        } else controls.addView(ThemedMenu.formAction(this, "独自分析").apply {
+            isClickable = false
+        }, LinearLayout.LayoutParams(0, dp(48), 1f))
         controls.addView(TextView(this).apply {
             text = "${snapshot.size}/${acquired}件"
             maxLines = 1
@@ -671,7 +688,7 @@ class ResultActivity : CheckerActivity() {
             setOnClickListener { AlertDialog.Builder(this@ResultActivity).setTitle("取得範囲")
                 .setMessage(status.text.toString() + "\n" + scopeText).setPositiveButton("閉じる", null).show() }
             TouchFeedback.foreground(this)
-        }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        }, LinearLayout.LayoutParams(-2, dp(48)))
         controls.addView(AppBar.action(this, AppBar.Icon.FILTER, "分析範囲: $scope").apply {
             setOnClickListener {
                 if (!live()) return@setOnClickListener
@@ -750,7 +767,7 @@ class ResultActivity : CheckerActivity() {
                             }
                             list.setSelectionFromTop(position, 0)
                         }
-                        val renderer = AnalysisContent(this, summary, detail, snapshot, threadRows.associate { it.key to it.value }, dashboard::navigate,
+                        val renderer = AnalysisContent(this, summary, detail, snapshot, threadRows.associate { PostIndex.threadKey(it.key) to it.value }, dashboard::navigate,
                             ::applyFromAnalysis, baseFilter, ::jumpToPost)
                         dashboard.ready { category ->
                             if (validAnalysis()) {

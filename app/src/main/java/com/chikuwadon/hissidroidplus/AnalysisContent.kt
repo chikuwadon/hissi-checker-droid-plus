@@ -37,7 +37,7 @@ internal class AnalysisContent(
         setTextColor(color)
         setPadding(0, dp(3), 0, dp(3))
     }
-    private fun heading(value: String) = text(value, 17f).apply {
+    private fun heading(value: String) = text(value, 16f, accent).apply {
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
     }
@@ -46,8 +46,9 @@ internal class AnalysisContent(
             background = GradientDrawable().apply {
                 setColor(ThemeColors.color(activity, R.color.panel))
                 cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), ThemeColors.color(activity, R.color.divider))
             }
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             if (title.isNotEmpty()) addView(heading(title))
             body()
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
@@ -91,7 +92,7 @@ internal class AnalysisContent(
     private fun LinearLayout.bars(items: List<Pair<String, Int>>, total: Int? = null,
         onClick: ((Int) -> Unit)? = null) {
         if (items.isEmpty()) { note("該当なし"); return }
-        val maximum = (items.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
+        val maximum = (total ?: items.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
         items.forEachIndexed { index, (label, count) ->
             addView(column().apply {
                 setPadding(0, dp(5), 0, dp(5))
@@ -161,22 +162,34 @@ internal class AnalysisContent(
         })
     }
     private fun LinearLayout.threadChart(interactive: Boolean, anonymous: Boolean = false) {
-        addView(AnalysisChart(activity, threadSegments, AnalysisChart.Type.DONUT).apply {
-            contentDescription = "スレッド別投稿割合"
+        val horizontal = activity.resources.configuration.screenWidthDp >= 340 &&
+            activity.resources.configuration.fontScale <= 1.25f
+        val group = LinearLayout(activity).apply {
+            orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        addView(group, LinearLayout.LayoutParams(-1, -2))
+        group.addView(AnalysisChart(activity, threadSegments, AnalysisChart.Type.DONUT).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(104), dp(104)).apply {
+            if (horizontal) marginEnd = dp(12) else gravity = Gravity.CENTER_HORIZONTAL
         })
+        val legend = column()
+        group.addView(legend, if (horizontal) LinearLayout.LayoutParams(0, -2, 1f)
+            else LinearLayout.LayoutParams(-1, -2))
         threadSegments.forEachIndexed { i, count ->
             if (count == 0) return@forEachIndexed
             val thread = threads.getOrNull(i).takeIf { i < 5 }
             val label = if (thread == null) "その他・不明" else
                 if (anonymous) "上位${i+1}" else titles[thread.key] ?: "スレッド ${i+1}"
-            addView(LinearLayout(activity).apply {
+            legend.addView(LinearLayout(activity).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(4), 0, dp(4))
-                addView(View(activity).apply { background = rounded(AnalysisChart.palette(activity, i)) },
+                setPadding(0, dp(2), 0, dp(2))
+                addView(View(activity).apply { background = GradientDrawable().apply { setColor(AnalysisChart.palette(activity, i)); shape = GradientDrawable.OVAL } },
                     LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(8) })
                 addView(text(label).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END },
                     LinearLayout.LayoutParams(0, -2, 1f))
-                addView(text("${count}件\n${AnalysisFormat.percent(count, summary.acquired)}", 12f, muted).apply {
+                addView(text("${count}件\n${AnalysisFormat.percent(count, summary.acquired)}", 12f, AnalysisChart.palette(activity, i)).apply {
                     gravity = Gravity.END; fontFeatureSettings = "tnum"
                 })
                 if (interactive) {
@@ -222,7 +235,7 @@ internal class AnalysisContent(
             3 -> threadPage(parent)
             4 -> linkPage(parent)
         }
-        if (detail.vocabularyTruncated || summary.linkDomainsTruncated) {
+        if ((category == 2 && detail.vocabularyTruncated) || (category == 4 && (detail.vocabularyTruncated || summary.linkDomainsTruncated))) {
             parent.note("集計上限により一部の単語・URL・ドメインを省略しています")
         }
     }

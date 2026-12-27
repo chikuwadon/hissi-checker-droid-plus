@@ -1,6 +1,6 @@
 package com.chikuwadon.hissidroidplus
 
-import android.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
@@ -62,7 +62,7 @@ internal class AnalysisImageExport(private val activity: CheckerActivity) {
         val pages = ((height.toLong() + step - 1) / step).toInt()
         val notice = (if (sensitive) "画像には表示中の識別情報が含まれる場合があります。共有先に注意してください。\n" else "") +
             "PNG画像を ${pages}枚生成します。保存先または共有先を選択できます。"
-        AlertDialog.Builder(activity).setTitle("分析画像の出力").setMessage(notice)
+        MaterialAlertDialogBuilder(Expressive.themed(activity)).setTitle("分析画像の出力").setMessage(notice)
             .setNegativeButton("キャンセル", null)
             .setPositiveButton("生成") { _, _ ->
                 if (!busy && !closed && valid() && view.width == width && view.height == height)
@@ -76,7 +76,7 @@ internal class AnalysisImageExport(private val activity: CheckerActivity) {
         val runId = UUID.randomUUID().toString()
         var cancelled = false
         var y = 0
-        val progress = AlertDialog.Builder(activity).setTitle("画像を生成中")
+        val progress = MaterialAlertDialogBuilder(Expressive.themed(activity)).setTitle("画像を生成中")
             .setMessage("しばらくお待ちください")
             .setNegativeButton("中止") { _, _ -> cancelled = true }
             .setCancelable(false).create()
@@ -151,7 +151,7 @@ internal class AnalysisImageExport(private val activity: CheckerActivity) {
     }
 
     private fun choose(files: List<File>) {
-        AlertDialog.Builder(activity).setTitle("分析画像 ${files.size}枚")
+        MaterialAlertDialogBuilder(Expressive.themed(activity)).setTitle("分析画像 ${files.size}枚")
             .setItems(arrayOf("保存先を選択", "共有")) { _, which ->
                 if (which == 0) {
                     pending = files

@@ -652,23 +652,8 @@ class EdgeAnalysisActivity : CheckerActivity() {
                         left = right
                     }
                 } else {
-                    val stroke = dp(14).toFloat()
-                    val radius = (min(width, height) - stroke) / 2f
-                    if (radius <= 0f) return
-                    val cx = width / 2f
-                    val cy = height / 2f
-                    bounds.set(cx-radius, cy-radius, cx+radius, cy+radius)
-                    paint.style = Paint.Style.STROKE
-                    paint.strokeWidth = stroke
-                    var angle = -90f
-                    values.forEachIndexed { index, item ->
-                        val sweep = (item.percent ?: 0) * 3.6f
-                        paint.color = colors[index]
-                        val gap = DistributionPalette.gap(sweep)
-                        val visible = min(sweep - gap, fraction * 360f - (angle + 90f) - gap / 2f)
-                        if (visible > 0f) canvas.drawArc(bounds, angle + gap / 2f, visible, false, paint)
-                        angle += sweep
-                    }
+                    AnalysisRing.draw(canvas, paint, bounds, width, height, dp(14).toFloat(),
+                        values.map { (it.percent ?: 0) * 3.6f }, colors, fraction)
                 }
             }
         }
