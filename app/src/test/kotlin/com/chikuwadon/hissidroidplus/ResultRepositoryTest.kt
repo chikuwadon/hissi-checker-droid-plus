@@ -142,6 +142,14 @@ class ResultRepositoryTest {
         assertTrue(failure.message.contains("ID検索エラー"))
     }
 
+    @Test fun fiveChNoMatchingIdIsDistinctFromUnknownMarkupAndRetry() {
+        val query = KyodemoId.search("5_news4vip", "example", "20261126")
+        assertTrue(EdgeAdapter.parse("<p>IDが見つかりませんでした</p>", query).noMatchingId)
+        assertFalse(EdgeAdapter.parse("<p>取得中…</p>", query).noMatchingId)
+        assertFalse(EdgeAdapter.parse("<title>ビュアデモ</title>", query).noMatchingId)
+        assertFalse(EdgeAdapter.parse("<p>ID検索エラー</p><p>しばらくしてからアクセスし直してください</p>", query).noMatchingId)
+    }
+
     @Test fun ordinaryEmptyOrDiagnosticTextAloneStillUsesWebFallback() {
         val f = Fake()
         f.data.diagnostic = "KyodemoのID検索エラー: しばらくしてからアクセスし直してください"
