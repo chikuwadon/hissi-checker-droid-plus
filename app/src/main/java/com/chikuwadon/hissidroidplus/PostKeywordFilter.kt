@@ -30,6 +30,10 @@ internal object PostKeywordFilter {
         val count: Int get() = title.size + author.size + meta.size + body.size
     }
 
+    /** The logical cursor must not depend on ListView's first visible row. */
+    fun nextHitIndex(current: Int, delta: Int, size: Int): Int? =
+        if (size <= 0) null else Math.floorMod(current.toLong() + delta, size.toLong()).toInt()
+
     fun ranges(text: String, keyword: String, ignoreCase: Boolean = false): List<Match> {
         if (keyword.isBlank()) return emptyList()
         val matches = ArrayList<Match>()

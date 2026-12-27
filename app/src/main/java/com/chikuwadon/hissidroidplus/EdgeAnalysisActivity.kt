@@ -53,6 +53,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
     private var resumed = false
     private lateinit var runButton: TextView
     private var loaded = false
+    private var checkingSite = false
     private var started = false
     private var refreshNeeded = false
     private var refreshInProgress = false
@@ -113,7 +114,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
         toolbar.addView(back, LinearLayout.LayoutParams(dp(48), -1))
         back.setOnClickListener { finish() }
         toolbar.addView(
-            AppBar.title(this, "書き込み分析", false),
+            AppBar.title(this, "ビュアデモ分析", false),
             LinearLayout.LayoutParams(0, -1, 1f)
         )
         val open = makeText("サイトで開く", 12, getColor(R.color.accent)).apply {
@@ -171,7 +172,11 @@ class EdgeAnalysisActivity : CheckerActivity() {
         }
         root.addView(runButton, buttonParams)
         runButton.setOnClickListener {
-            if (refreshNeeded) refreshSiteAnalysis() else startSiteAnalysis()
+            when {
+                !loaded -> checkSitePage()
+                refreshNeeded -> refreshSiteAnalysis()
+                else -> startSiteAnalysis()
+            }
         }
 
         Expressive.press(runButton)
@@ -238,13 +243,49 @@ class EdgeAnalysisActivity : CheckerActivity() {
             override fun onPageFinished(view: WebView, at: String) {
                 if (web !== view || isFinishing || isDestroyed || !ExternalUrlPolicy.isCheckerWebOrigin(at) ||
                     !ExternalUrlPolicy.isCheckerWebOrigin(view.url)) return
-                loaded = true
+                if (lastHttpError != 0) return
                 inspectPage()
             }
         }
         root.addView(siteWeb, LinearLayout.LayoutParams(dp(1), dp(1)))
         siteWeb.alpha = 0.01f
-        siteWeb.loadUrl(url)
+        checkSitePage()
+    }
+
+    private fun checkSitePage() {
+        val currentWeb = web ?: return
+        cycle++
+        val mark = cycle
+        analysisHandler.removeCallbacksAndMessages(null)
+        parsingPage = false
+        loaded = false
+        refreshNeeded = false
+        checkingSite = true
+        lastHttpError = 0
+        runButton.visibility = View.GONE
+        runButton.isEnabled = false
+        entries.removeAllViews()
+        showNotice("サイトの分析情報を確認しています…", busy = true)
+        currentWeb.stopLoading()
+        loadFreshPage()
+        analysisHandler.postDelayed({
+            if (web === currentWeb && mark == cycle && checkingSite && !isFinishing && !isDestroyed) {
+                currentWeb.stopLoading()
+                showInitialRetry("サイトの分析情報を取得できませんでした。再試行できます。")
+            }
+        }, 15000L)
+    }
+
+    private fun showInitialRetry(message: String) {
+        checkingSite = false
+        loaded = false
+        cycle++
+        parsingPage = false
+        analysisHandler.removeCallbacksAndMessages(null)
+        showNotice(message)
+        runButton.text = "再試行"
+        runButton.visibility = View.VISIBLE
+        runButton.isEnabled = true
     }
 
     /** Status is visible only while checking, waiting or reporting errors. */
@@ -253,7 +294,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
         notice.text = value
         busyPage.visibility = if (busy) View.VISIBLE else View.GONE
         resultPage.visibility = if (busy) View.GONE else View.VISIBLE
-        loadingIndicator.show(busy, if (refreshInProgress) "分析結果を更新中…" else "書き込みを分析中…")
+        loadingIndicator.show(busy, value)
     }
 
     private fun hideNotice() {
@@ -266,17 +307,18 @@ class EdgeAnalysisActivity : CheckerActivity() {
     private fun inspectPage() {
         val currentWeb = web ?: return
         if (isFinishing || isDestroyed || parsingPage ||
+            (!checkingSite && !loaded && !refreshInProgress && !started) ||
             !ExternalUrlPolicy.isCheckerWebOrigin(currentWeb.url)) return
         parsingPage = true
         val requestedCycle = cycle
         currentWeb.evaluateJavascript(
             "(function(){var h=document.documentElement.outerHTML;return h.length<=4194304?h:null;})()"
         ) { json ->
-            if (json == null || json == "null" || json.length > 12 * 1024 * 1024 ||
-                isFinishing || isDestroyed || web !== currentWeb || requestedCycle != cycle ||
-                !ExternalUrlPolicy.isCheckerWebOrigin(currentWeb.url)
-            ) {
+            if (isFinishing || isDestroyed || web !== currentWeb || requestedCycle != cycle ||
+                !ExternalUrlPolicy.isCheckerWebOrigin(currentWeb.url)) return@evaluateJavascript
+            if (json == null || json == "null" || json.length > 12 * 1024 * 1024) {
                 parsingPage = false
+                if (checkingSite) showInitialRetry("分析情報を読み取れません。再試行できます。")
                 return@evaluateJavascript
             }
             try {
@@ -285,12 +327,17 @@ class EdgeAnalysisActivity : CheckerActivity() {
                         val html = JSONArray("[" + json + "]").getString(0)
                         val analysis = EdgeAnalysis.parse(html)
                         runOnUiThread {
-                            parsingPage = false
                             if (isFinishing || isDestroyed || requestedCycle != cycle) {
                                 return@runOnUiThread
                             }
+                            parsingPage = false
                             if (web !== currentWeb || !ExternalUrlPolicy.isCheckerWebOrigin(currentWeb.url)) {
                                 return@runOnUiThread
+                            }
+                            if (checkingSite) {
+                                checkingSite = false
+                                loaded = true
+                                analysisHandler.removeCallbacksAndMessages(null)
                             }
                             if (analysis.hasResult()) {
                                 started = false
@@ -319,7 +366,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
                                 } else {
                                     runButton.visibility = View.GONE
                                     if (lastHttpError == 0) {
-                                        showNotice(
+                                        showInitialRetry(
                                             if (analysis.hasStartButton)
                                                 "サイト側の分析ボタンが利用できません。サイトで確認してください。"
                                             else
@@ -331,10 +378,11 @@ class EdgeAnalysisActivity : CheckerActivity() {
                         }
                     } catch (_: Exception) {
                         runOnUiThread {
+                            if (requestedCycle != cycle) return@runOnUiThread
                             parsingPage = false
                             if (!isFinishing && !isDestroyed && web === currentWeb &&
-                                requestedCycle == cycle && !started && !refreshInProgress) {
-                                showNotice("分析情報を読み取れません。サイトで確認してください。")
+                                !started && !refreshInProgress) {
+                                showInitialRetry("分析情報を読み取れません。再試行できます。")
                             }
                         }
                     }
@@ -762,9 +810,10 @@ class EdgeAnalysisActivity : CheckerActivity() {
             refreshNeeded = true
             cycle++
             analysisHandler.removeCallbacksAndMessages(null)
+            parsingPage = false
             showRefreshAvailable(message)
         } else {
-            showNotice(message)
+            showInitialRetry(message)
         }
     }
 
@@ -850,4 +899,5 @@ class EdgeAnalysisActivity : CheckerActivity() {
         super.onDestroy()
     }
 }
+
 

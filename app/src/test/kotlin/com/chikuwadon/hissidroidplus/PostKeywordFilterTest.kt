@@ -48,5 +48,14 @@ class PostKeywordFilterTest {
             PostKeywordFilter.highlight("😀ABC", PostKeywordFilter.Criteria(
                 text = "ab bc", mode = PostKeywordFilter.Mode.ANY, ignoreCase = true)))
     }
+    @Test fun hitNavigationWrapsEvenWhenTheListCannotScrollFurther() {
+        assertNull(PostKeywordFilter.nextHitIndex(0, 1, 0))
+        assertEquals(1, PostKeywordFilter.nextHitIndex(0, 1, 3))
+        assertEquals(2, PostKeywordFilter.nextHitIndex(1, 1, 3))
+        assertEquals(0, PostKeywordFilter.nextHitIndex(2, 1, 3))
+        assertEquals(2, PostKeywordFilter.nextHitIndex(0, -1, 3))
+        assertEquals(0, PostKeywordFilter.nextHitIndex(0, 1, 1))
+    }
 }
+
 

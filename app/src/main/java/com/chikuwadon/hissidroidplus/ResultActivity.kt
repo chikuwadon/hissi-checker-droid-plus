@@ -102,6 +102,17 @@ class ResultActivity : CheckerActivity() {
     private var keywordHits: List<PostKeywordFilter.Hit>? = null
     private var keywordPosition = 0
     private var keywordOffset = 0
+    private var currentHit = 0
+    private var keywordExpanded = false
+    private lateinit var keywordInput: android.widget.EditText
+    private lateinit var keywordLabel: TextView
+    private lateinit var keywordPrevious: TextView
+    private lateinit var keywordNext: TextView
+    private lateinit var analysisPanel: LinearLayout
+    private var analysisTask: java.util.concurrent.Future<*>? = null
+    private var analysisGeneration = 0
+    private var analysisFiltered = false
+    private var previousListTab = 0
     private fun sourcePostIndex(index: Int): Int =
         keywordHits?.getOrNull(index)?.sourceIndex ?: if (keywordHits == null) index else -1
 
@@ -116,11 +127,15 @@ class ResultActivity : CheckerActivity() {
         set(value) {
             field = value
             workMotion?.show(value || paging)
+            if (!value && !paging && tab == 3 && ::analysisPanel.isInitialized && analysisPanel.isVisible)
+                analysisPanel.post { if (tab == 3 && !loading && !paging) openLocalAnalysis() }
         }
     private var paging = false
         set(value) {
             field = value
             workMotion?.show(loading || value)
+            if (!value && !loading && tab == 3 && ::analysisPanel.isInitialized && analysisPanel.isVisible)
+                analysisPanel.post { if (tab == 3 && !loading && !paging) openLocalAnalysis() }
         }
     private var noMorePages = false
     private var nextPage = 1
@@ -173,7 +188,8 @@ class ResultActivity : CheckerActivity() {
         HttpTransport.setUserAgent(WebSettings.getDefaultUserAgent(this))
         HttpTransport.enableWebViewCookies()
         applySystemInsets()
-        findViewById<View>(R.id.edge_analysis_link).setOnClickListener { openEdgeAnalysis() }
+        analysisPanel = findViewById(R.id.analysis_panel)
+        setupKeywordPanel()
         status = findViewById(R.id.status)
         workMotion = WorkIndicator(this).also {
             findViewById<android.widget.LinearLayout>(R.id.result_root).addView(it, 1,
@@ -197,7 +213,7 @@ class ResultActivity : CheckerActivity() {
             override fun onRelease(dx: Float, dy: Float, velocityX: Float) {
                 val previous = if (previewFrom >= 0) previewFrom else tab
                 val target = TabSwipePolicy.destination(
-                    previous, 3, dx, dy, velocityX,
+                    previous, 4, dx, dy, velocityX,
                     dp(42).toFloat(), dp(15).toFloat(), dp(480).toFloat()
                 )
                 if (previewFrom >= 0) {
@@ -226,24 +242,24 @@ class ResultActivity : CheckerActivity() {
             TouchFeedback.pulse(it)
             selectTab(2)
         }
+        findViewById<View>(R.id.tab_analysis).setOnClickListener {
+            TouchFeedback.pulse(it)
+            selectTab(3)
+        }
         // Foreground ripples preserve the selected tab's underline and background.
         intArrayOf(
             R.id.tab_posts, R.id.tab_threads, R.id.tab_names,
-            R.id.toolbar_more, R.id.stat_summary,
-            R.id.edge_analysis_link
+            R.id.toolbar_more, R.id.stat_summary, R.id.tab_analysis, R.id.toolbar_search
         ).forEach { TouchFeedback.foreground(findViewById(it)) }
         AppBar.setIcon(this, findViewById<ImageButton>(R.id.toolbar_more), AppBar.Icon.MORE, false)
         findViewById<View>(R.id.toolbar_more).setOnClickListener { anchor ->
             val edge = query?.site == CheckerQuery.Site.EDGE
-            val actions = ResultMenuAction.forSite(edge)
-            ThemedMenu.showOverflow(this, anchor, actions.map { it.label }.plus(listOf("投稿内検索", "検索解除", "前の一致投稿", "次の一致投稿", "独自分析") + if (alternateQuery() != null) listOf("別サービスで再検索") else emptyList()).toTypedArray()) { which ->
-                when (which - actions.size) {
-                    0 -> { showKeywordSearch(); return@showOverflow }
-                    1 -> { clearKeywordSearch(); return@showOverflow }
-                    2 -> { moveKeywordHit(-1); return@showOverflow }
-                    3 -> { moveKeywordHit(1); return@showOverflow }
-                    4 -> { openLocalAnalysis(); return@showOverflow }
-                    5 -> { searchAlternateService(); return@showOverflow }
+            val actions = ResultMenuAction.forSite(edge).filter { it != ResultMenuAction.ANALYSIS }
+            val labels = actions.map { it.label } + if (alternateQuery() != null) listOf("別サービスで再検索") else emptyList()
+            ThemedMenu.showOverflow(this, anchor, labels.toTypedArray()) { which ->
+                if (which == actions.size && alternateQuery() != null) {
+                    searchAlternateService()
+                    return@showOverflow
                 }
                 when (actions.getOrNull(which)) {
                     ResultMenuAction.ANALYSIS -> openEdgeAnalysis()
@@ -257,6 +273,7 @@ class ResultActivity : CheckerActivity() {
             }
         }
         restoreNavigationState(state)
+        updateKeywordPanel()
         refreshTabLabels()
         list.setOnItemClickListener { _, _, index, _ -> showEntryAfterRipple(index) }
         list.setOnScrollListener(object : AbsListView.OnScrollListener {
@@ -499,6 +516,8 @@ class ResultActivity : CheckerActivity() {
     }
 
     private fun backFromResult() {
+        if (tab == 3) { selectTab(previousListTab); return }
+        if (keywordExpanded && !criteria.active) { keywordExpanded = false; hideKeywordKeyboard(); updateKeywordPanel(); return }
         // Every entry path, including ChMate/Haiagaru, consumes the same actual tab history.
         if (MainNavigation.backToPrevious(this, MainNavigation.Destination.RESULT)) return
         MainNavigation.exitFromResult(this)
@@ -568,70 +587,114 @@ class ResultActivity : CheckerActivity() {
             }.show()
     }
 
+    private fun stopLocalAnalysis() {
+        analysisGeneration++
+        analysisTask?.cancel(true)
+        analysisTask = null
+        analysisPanel.removeAllViews()
+    }
+
     private fun openLocalAnalysis() {
-        if (loading || paging) return
-        val hits = keywordHits
-        if (hits != null && displayedCriteria == criteria) {
-            AlertDialog.Builder(this).setTitle("分析範囲")
-                .setItems(arrayOf("取得済み全投稿", "絞り込み中の投稿")) { _, which ->
-                    if (!loading && !paging && keywordHits === hits) showLocalAnalysis(which == 1)
-                }.show()
-        } else showLocalAnalysis(false)
+        if (tab != 3 || isFinishing || isDestroyed) return
+        stopLocalAnalysis()
+        if (loading || paging) {
+            analysisPanel.addView(TextView(this).apply {
+                text = "投稿を取得中…"
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(-1, dp(72)))
+            return
+        }
+        if (keywordHits == null || criteria != displayedCriteria) analysisFiltered = false
+        showLocalAnalysis(analysisFiltered)
     }
 
     private fun showLocalAnalysis(filtered: Boolean) {
-        if (loading || paging) return
+        val generation = analysisGeneration
+        val live = { tab == 3 && analysisGeneration == generation && !isDestroyed && !isFinishing }
         val analysisHits = keywordHits
         val sourceIndexes = if (filtered) analysisHits.orEmpty().map { it.sourceIndex }
             else result.posts.indices.toList()
         val snapshot = sourceIndexes.map { result.posts[it] }
         val analysisResult = result
-        val analysisGeneration = keywordGeneration
+        val filterGeneration = keywordGeneration
         val source = if (query?.site == CheckerQuery.Site.EDGE) "ビュアデモ" else "hissi.org"
         val scope = if (filtered) "絞り込み" else "取得済み全投稿"
         val acquired = result.posts.size
         val reported = result.reportedPostCount.takeIf { it >= 0 }?.toString() ?: "不明"
         val requestedDate = query?.date.orEmpty()
         val scopeText = "取得元: $source\n対象日: ${requestedDate.ifBlank { "指定なし" }}\n集計範囲: $scope (${snapshot.size}/${acquired}件)\nサイト報告件数: $reported\n取得完全性: 不明（取得済みデータのみ）"
-        val scroll = android.widget.ScrollView(this)
+        val scroll = android.widget.ScrollView(this).apply { isFillViewport = true }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(20))
         }
         scroll.addView(content)
-        val dashboard = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val dashboard = analysisPanel
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(4))
+        }
+        val methods = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val local = ThemedMenu.formButton(this, "独自分析").apply {
+            isSelected = true
+            setTextColor(getColor(R.color.on_accent))
+            setBackgroundResource(R.drawable.action_background)
+            contentDescription = "独自分析、選択中"
+        }
+        methods.addView(local, LinearLayout.LayoutParams(0, dp(48), 1f))
+        if (query?.site == CheckerQuery.Site.EDGE) {
+            methods.addView(ThemedMenu.formButton(this, "ビュアデモ分析").apply {
+                setOnClickListener { openEdgeAnalysis() }
+            }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) })
+        }
+        controls.addView(methods)
+        val actions = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val scopeButton = ThemedMenu.formButton(this, if (filtered) "絞り込み中の投稿" else "取得済み全投稿").apply {
+            if (analysisHits != null && criteria == displayedCriteria) {
+                text = (if (filtered) "絞り込み中の投稿" else "取得済み全投稿") + " ▾"
+                setOnClickListener {
+                    ThemedMenu.choose(this@ResultActivity, "分析範囲",
+                        arrayOf("取得済み全投稿", "絞り込み中の投稿"), if (filtered) 1 else 0) { which ->
+                        analysisFiltered = which == 1
+                        openLocalAnalysis()
+                    }
+                }
+            }
+        }
+        actions.addView(scopeButton, LinearLayout.LayoutParams(0, dp(48), 1f))
+        val imageButton = ThemedMenu.formButton(this, "画像出力").apply { isEnabled = false; alpha = .5f }
+        actions.addView(imageButton, LinearLayout.LayoutParams(-2, dp(48)).apply { marginStart = dp(8) })
+        controls.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        dashboard.addView(controls)
         val navigation = android.widget.HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
         }
-        val chips = com.google.android.material.chip.ChipGroup(this).apply {
-            isSingleLine = true
+        val chips = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
         navigation.addView(chips)
         dashboard.addView(navigation)
         dashboard.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        val progress = android.widget.ProgressBar(this)
-        content.addView(progress)
-        val dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle("独自分析")
-            .setView(dashboard)
-            .setPositiveButton("閉じる", null)
-            .setNeutralButton("画像出力", null)
-            .create()
-        val task = keywordWorker.submit {
+        val progress = WorkIndicator(this, large = true)
+        content.addView(progress, LinearLayout.LayoutParams(-1, -2))
+        progress.show(true, "取得済み投稿を分析中…")
+        analysisTask = keywordWorker.submit {
             try {
                 val summary = PostAnalysis.analyze(snapshot)
                 val detail = PostAnalysis.details(snapshot)
                 runOnUiThread {
-                    if (!dialog.isShowing || isDestroyed || isFinishing) return@runOnUiThread
+                    if (!live()) return@runOnUiThread
+                    progress.show(false)
                     content.removeAllViews()
-                    fun validAnalysis(): Boolean = result === analysisResult &&
-                        keywordGeneration == analysisGeneration && keywordHits === analysisHits &&
+                    try {
+                    fun validAnalysis(): Boolean = live() && result === analysisResult &&
+                        keywordGeneration == filterGeneration && keywordHits === analysisHits &&
                         result.posts.size == acquired && !paging && !loading
                     val baseFilter = if (filtered) displayedCriteria else PostKeywordFilter.Criteria()
                     fun applyFromAnalysis(next: PostKeywordFilter.Criteria) {
                         if (!validAnalysis()) { toast("検索結果が変更されました"); return }
-                        dialog.dismiss()
+                        selectTab(0)
                         applyPostFilter(next)
                     }
                     fun pickHour(quarterHours: Boolean) {
@@ -646,7 +709,6 @@ class ResultActivity : CheckerActivity() {
                                 else applyFromAnalysis(baseFilter.copy(hour = which, quarter = null))
                             }.setNegativeButton("キャンセル", null).show()
                     }
-                    val imageButton = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
                     val report = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(20), dp(20), dp(20), dp(20))
@@ -666,31 +728,38 @@ class ResultActivity : CheckerActivity() {
                             report.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
                             report.layout(0, 0, width, report.measuredHeight)
-                            analysisImages.start(report, { dialog.isShowing && validAnalysis() })
+                            analysisImages.start(report, { validAnalysis() })
                         }
                     }
                     imageButton.isEnabled = true
+                    imageButton.alpha = 1f
                     reportLine("独自分析レポート", 22f)
                     reportLine(scopeText)
                     fun section(title: String, value: String, visual: View? = null) {
                         val header = TextView(this).apply {
-                            text = title
+                            text = "$title  ▾"
                             textSize = 18f
-                            setPadding(0, dp(12), 0, dp(8))
+                            minHeight = dp(48)
+                            gravity = Gravity.CENTER_VERTICAL
+                            setTextColor(getColor(R.color.text_primary))
+                            androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
                         }
                         val body = TextView(this).apply {
                             text = value
                             textSize = 14f
+                            setTextColor(getColor(R.color.text_primary))
+                            setTextIsSelectable(true)
                             setPadding(0, 0, 0, dp(12))
                         }
                         header.contentDescription = title + "、折りたたみ切替"
                         header.setOnClickListener {
                             body.isVisible = !body.isVisible
                             visual?.isVisible = body.isVisible
+                            header.text = "$title  " + if (body.isVisible) "▾" else "▸"
                         }
-                        val card = com.google.android.material.card.MaterialCardView(this).apply {
-                            radius = dp(20).toFloat()
-                            cardElevation = 0f
+                        TouchFeedback.foreground(header)
+                        val card = FrameLayout(this).apply {
+                            setBackgroundResource(R.drawable.section_background)
                         }
                         val group = LinearLayout(this).apply {
                             orientation = LinearLayout.VERTICAL
@@ -703,15 +772,15 @@ class ResultActivity : CheckerActivity() {
                         content.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
                             bottomMargin = dp(12)
                         })
-                        chips.addView(com.google.android.material.chip.Chip(this).apply {
-                            text = title
-                            isCheckable = false
+                        chips.addView(ThemedMenu.formButton(this, title).apply {
+                            minHeight = dp(48)
                             setOnClickListener {
                                 body.isVisible = true
                                 visual?.isVisible = true
+                                header.text = "$title  ▾"
                                 scroll.post { scroll.smoothScrollTo(0, card.top) }
                             }
-                        })
+                        }, LinearLayout.LayoutParams(-2, dp(48)).apply { marginEnd = dp(8) })
                     }
                     section("取得範囲", scopeText)
                     val basics = "分析投稿: ${summary.acquired}件\n日時判明: ${summary.dated}件\n日時不明: ${summary.acquired - summary.dated}件\nスレッド: ${summary.threadCounts.size}件\nスレッド不明: ${summary.unknownThread}件\n文字数（コードポイント）: ${summary.characters}\nアンカー: ${summary.anchors}\n重複本文: ${summary.duplicateBodies}件"
@@ -736,11 +805,7 @@ class ResultActivity : CheckerActivity() {
                     section("最大投稿密度", windowCounts)
                     reportLine("最大投稿密度（半開区間）", 18f)
                     reportLine(windowCounts)
-                    fun chartColor(): Int {
-                        val value = android.util.TypedValue()
-                        theme.resolveAttribute(androidx.appcompat.R.attr.colorPrimary, value, true)
-                        return if (value.resourceId != 0) androidx.core.content.ContextCompat.getColor(this, value.resourceId) else value.data
-                    }
+                    fun chartColor(): Int = getColor(R.color.accent)
                     fun newHourlyChart(): View = object : View(this) {
                         private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
                         override fun onDraw(canvas: Canvas) {
@@ -890,13 +955,15 @@ class ResultActivity : CheckerActivity() {
                     reportLine("$quartiles\n中央値: ${summary.medianIntervalSeconds ?: "不明"}秒\n最短: ${summary.shortestIntervalSeconds ?: "不明"}秒 / 最長: ${summary.longestIntervalSeconds ?: "不明"}秒\n平均: ${summary.averageIntervalSeconds?.let { "%.1f".format(java.util.Locale.ROOT, it) } ?: "不明"}秒")
                     reportLine("最初: ${summary.first ?: "不明"}\n最後: ${summary.last ?: "不明"}")
                     reportLine("本文・ID・個別URL・頻出語は非掲載")
-                    val cloud = com.google.android.material.chip.ChipGroup(this).apply {
+                    val cloud = com.google.android.material.chip.ChipGroup(expressiveContext).apply {
                         val max = detail.expressions.firstOrNull()?.second?.coerceAtLeast(1) ?: 1
                         detail.expressions.take(30).forEach { (word, count) ->
-                            addView(com.google.android.material.chip.Chip(this@ResultActivity).apply {
+                            addView(com.google.android.material.chip.Chip(expressiveContext).apply {
                                 text = word
                                 textSize = 12f + 12f * count / max
                                 isClickable = false
+                                setTextColor(getColor(R.color.text_primary))
+                                chipBackgroundColor = ColorStateList.valueOf(ThemeColors.color(this@ResultActivity, R.color.button_surface))
                                 contentDescription = "$word、${count}回"
                             })
                         }
@@ -905,8 +972,8 @@ class ResultActivity : CheckerActivity() {
                         orientation = LinearLayout.VERTICAL
                         val entries = detail.timeline
                         var shown = 0
-                        val more = com.google.android.material.button.MaterialButton(this@ResultActivity).apply {
-                            text = "さらに表示"
+                        val more = ThemedMenu.formButton(this@ResultActivity, "さらに表示").apply {
+                            minHeight = dp(48)
                         }
                         fun appendRows() {
                             removeView(more)
@@ -922,14 +989,13 @@ class ResultActivity : CheckerActivity() {
                                         if (!validAnalysis()) {
                                             Toast.makeText(this@ResultActivity, "検索結果が変更されました", Toast.LENGTH_SHORT).show()
                                         } else {
-                                            dialog.dismiss()
                                             if (!filtered && criteria.active) clearKeywordSearch()
                                             clearTabPreview(previewCompletion)
                                             if (tab != 0) {
                                                 rememberTabPosition()
                                                 showTabContents(0)
                                             }
-                                            list.setSelection(entry.sourceIndex)
+                                            list.setSelectionFromTop(entry.sourceIndex, 0)
                                         }
                                     }
                                     TouchFeedback.foreground(this)
@@ -947,27 +1013,42 @@ class ResultActivity : CheckerActivity() {
                         if (summary.linkDomainsTruncated) "\n集計上限により省略あり" else "")
                     section("URL", detail.links.joinToString("\n") { (url, count) -> "$url: $count" }.ifEmpty { "該当なし" })
                     if (detail.vocabularyTruncated) section("集計上限", "一部の単語またはURLは集計上限により省略されました")
+                    } catch (_: Exception) {
+                        if (live()) showAnalysisFailure(content, chips, imageButton)
+                    }
                 }
             } catch (_: Exception) {
                 runOnUiThread {
-                    if (dialog.isShowing && !isDestroyed && !isFinishing) {
-                        content.removeAllViews()
-                        content.addView(TextView(this).apply { text = "分析を完了できませんでした" })
+                    if (live()) {
+                        progress.show(false)
+                        showAnalysisFailure(content, chips, imageButton)
                     }
                 }
             }
         }
-        dialog.setOnDismissListener { task.cancel(true) }
-        dialog.show()
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled = false
-        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    }
+
+    private fun showAnalysisFailure(content: LinearLayout, navigation: LinearLayout, imageButton: TextView) {
+        navigation.removeAllViews()
+        imageButton.isEnabled = false
+        imageButton.alpha = .5f
+        imageButton.setOnClickListener(null)
+        content.removeAllViews()
+        content.addView(TextView(this).apply {
+            text = "分析を完了できませんでした。再試行してください。"
+            setTextColor(getColor(R.color.text_primary))
+            setPadding(0, dp(16), 0, dp(16))
+        })
+        content.addView(ThemedMenu.formButton(this, "再試行").apply {
+            setOnClickListener { openLocalAnalysis() }
+        }, LinearLayout.LayoutParams(-1, dp(48)))
     }
 
     private fun openEdgeAnalysis() {
         val request = query ?: return
         if (request.site != CheckerQuery.Site.EDGE) return
         val url = result.sourceUrl.ifEmpty { request.url }
-        if (url.isEmpty()) return
+        if (url.isEmpty()) { toast("分析元のURLを取得できませんでした"); return }
         startActivity(Intent(this, EdgeAnalysisActivity::class.java)
             .putExtra(EdgeAnalysisActivity.EXTRA_URL, url))
     }
@@ -976,13 +1057,11 @@ class ResultActivity : CheckerActivity() {
         val block = findViewById<View>(R.id.stat_block)
         val summary = findViewById<TextView>(R.id.stat_summary)
         val chart = findViewById<HourlyChartView>(R.id.hourly_chart)
-        if (result.posts.isEmpty()) {
+        if (tab == 3 || result.posts.isEmpty()) {
             block.visibility = View.GONE
             return
         }
         block.visibility = View.VISIBLE
-        findViewById<View>(R.id.edge_analysis_link).visibility =
-            if (query?.site == CheckerQuery.Site.EDGE) View.VISIBLE else View.GONE
         val dated = chartDated ?: run {
             val counts = result.hourlyCounts
             val computed = if (counts != null) {
@@ -1023,16 +1102,108 @@ class ResultActivity : CheckerActivity() {
         else "投稿 ${hits.size}/${result.posts.size}"
     }
 
+    private fun setupKeywordPanel() {
+        val panel = findViewById<LinearLayout>(R.id.keyword_panel)
+        val inputRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        keywordInput = ThemedMenu.formInput(this, "").apply {
+            hint = "投稿内検索"
+            filters = arrayOf(android.text.InputFilter.LengthFilter(256))
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            setOnEditorActionListener { _, action, _ ->
+                if (action == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
+                    submitKeyword()
+                    true
+                } else false
+            }
+        }
+        inputRow.addView(keywordInput, LinearLayout.LayoutParams(0, dp(48), 1f))
+        inputRow.addView(ThemedMenu.formButton(this, "検索").apply {
+            setOnClickListener { submitKeyword() }
+        }, LinearLayout.LayoutParams(-2, dp(48)).apply { marginStart = dp(6) })
+        inputRow.addView(ThemedMenu.formButton(this, "条件").apply {
+            contentDescription = "詳細な検索条件"
+            setOnClickListener { showKeywordSearch() }
+        }, LinearLayout.LayoutParams(-2, dp(48)).apply { marginStart = dp(6) })
+        panel.addView(inputRow)
+        val hitRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        keywordLabel = TextView(this).apply {
+            textSize = 12f
+            setTextColor(getColor(R.color.text_secondary))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        hitRow.addView(keywordLabel, LinearLayout.LayoutParams(0, -2, 1f))
+        fun navigation(label: String, description: String, action: () -> Unit) =
+            ThemedMenu.formAction(this, label).apply {
+                contentDescription = description
+                minWidth = dp(48)
+                minHeight = dp(48)
+                setOnClickListener { action() }
+                hitRow.addView(this)
+            }
+        keywordPrevious = navigation("‹", "前の一致投稿") { moveKeywordHit(-1) }
+        keywordNext = navigation("›", "次の一致投稿") { moveKeywordHit(1) }
+        navigation("解除", "検索条件を解除") { clearKeywordSearch() }
+        panel.addView(hitRow)
+        val search = findViewById<ImageButton>(R.id.toolbar_search)
+        AppBar.setIcon(this, search, AppBar.Icon.SEARCH, false)
+        search.setOnClickListener {
+            if (loading || paging || query == null) { toast("投稿の取得をお待ちください"); return@setOnClickListener }
+            val wasPosts = tab == 0
+            if (!wasPosts) selectTab(0)
+            keywordExpanded = if (wasPosts) !keywordExpanded else true
+            updateKeywordPanel()
+            if (keywordExpanded) {
+                keywordInput.requestFocus()
+                keywordInput.post {
+                    (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+                        .showSoftInput(keywordInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                }
+            } else hideKeywordKeyboard()
+        }
+    }
+
+    private fun hideKeywordKeyboard() {
+        if (!::keywordInput.isInitialized) return
+        (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+            .hideSoftInputFromWindow(keywordInput.windowToken, 0)
+        keywordInput.clearFocus()
+    }
+
+    private fun submitKeyword() {
+        if (loading || paging || query == null) { toast("投稿の取得をお待ちください"); return }
+        hideKeywordKeyboard()
+        applyPostFilter(criteria.copy(text = keywordInput.text.toString()))
+    }
+
+    private fun updateKeywordPanel() {
+        if (!::keywordInput.isInitialized) return
+        findViewById<View>(R.id.keyword_panel).isVisible = tab == 0 && (keywordExpanded || criteria.active)
+        AppBar.setIcon(this, findViewById(R.id.toolbar_search), AppBar.Icon.SEARCH, criteria.active || keywordExpanded)
+        val hits = keywordHits
+        val pending = criteria != displayedCriteria
+        keywordLabel.text = when {
+            pending -> "検索中…"
+            hits == null -> "取得済み投稿を検索"
+            hits.isEmpty() -> "一致なし"
+            displayedCriteria.text.isBlank() -> "${currentHit + 1}/${hits.size}投稿"
+            else -> "${currentHit + 1}/${hits.size}投稿 · ${hits.sumOf { it.count }}箇所"
+        }
+        keywordPrevious.isEnabled = !pending && !hits.isNullOrEmpty()
+        keywordNext.isEnabled = keywordPrevious.isEnabled
+        keywordPrevious.alpha = if (keywordPrevious.isEnabled) 1f else .4f
+        keywordNext.alpha = keywordPrevious.alpha
+    }
+
     private fun showKeywordSearch() {
         if (loading || paging || query == null) return
-        val previous = criteria
-        val input = android.widget.EditText(this).apply {
+        val previous = criteria.copy(text = keywordInput.text.toString())
+        val input = ThemedMenu.formInput(this, previous.text).apply {
             setSingleLine(true)
             hint = "キーワード"
             setText(previous.text)
             filters = arrayOf(android.text.InputFilter.LengthFilter(256))
         }
-        val exclude = android.widget.EditText(this).apply {
+        val exclude = ThemedMenu.formInput(this, previous.exclude).apply {
             setSingleLine(true)
             hint = "除外語（空白区切り）"
             setText(previous.exclude)
@@ -1041,7 +1212,7 @@ class ResultActivity : CheckerActivity() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(24), dp(8), dp(24), dp(8))
-            addView(input, LinearLayout.LayoutParams(-1, -2))
+            addView(input, LinearLayout.LayoutParams(-1, dp(48)))
         }
         fun spinner(label: String, options: List<String>, selected: Int): android.widget.Spinner {
             panel.addView(TextView(this).apply { text = label; setPadding(0, dp(8), 0, 0) })
@@ -1053,8 +1224,13 @@ class ResultActivity : CheckerActivity() {
         }
         val mode = spinner("一致条件", listOf("文字列全体", "すべての語 (AND)", "いずれかの語 (OR)"), previous.mode.ordinal)
         val field = spinner("対象", listOf("全項目", "本文", "スレッド名", "名前欄"), previous.field.ordinal)
-        panel.addView(exclude)
-        fun toggle(label: String, enabled: Boolean) = com.google.android.material.checkbox.MaterialCheckBox(this).apply {
+        panel.addView(exclude, LinearLayout.LayoutParams(-1, dp(48)))
+        fun toggle(label: String, enabled: Boolean) = android.widget.CheckBox(this).apply {
+            buttonTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(getColor(R.color.accent), getColor(R.color.text_secondary)))
+            setTextColor(getColor(R.color.text_primary))
+            minHeight = dp(48)
             text = label
             isChecked = enabled
             panel.addView(this)
@@ -1066,7 +1242,7 @@ class ResultActivity : CheckerActivity() {
             panel.addView(TextView(this).apply { text = "グラフからの絞り込みも適用中（解除で全条件をクリア）" })
         }
         val container = android.widget.ScrollView(this).apply { addView(panel) }
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("投稿内検索").setView(container)
+        AlertDialog.Builder(this).setTitle("検索条件").setView(container)
             .setNegativeButton("キャンセル", null)
             .setNeutralButton("解除") { _, _ -> clearKeywordSearch() }
             .setPositiveButton("検索") { _, _ ->
@@ -1086,40 +1262,63 @@ class ResultActivity : CheckerActivity() {
             keywordOffset = offsets[0]
         }
         criteria = value
+        keywordExpanded = true
+        if (keywordInput.text.toString() != value.text) keywordInput.setText(value.text)
+        updateKeywordPanel()
         val generation = ++keywordGeneration
         keywordTask?.cancel(true)
         val owner = result
         val snapshot = owner.posts.toList()
         keywordTask = keywordWorker.submit {
-            val hits = PostKeywordFilter.search(snapshot, value)
+            val hits = try {
+                PostKeywordFilter.search(snapshot, value)
+            } catch (_: Exception) {
+                runOnUiThread {
+                    if (!isDestroyed && !isFinishing && generation == keywordGeneration && result === owner) {
+                        criteria = displayedCriteria
+                        updateKeywordPanel()
+                        toast("検索を完了できませんでした")
+                    }
+                }
+                return@submit
+            }
             runOnUiThread {
                 if (isDestroyed || isFinishing || generation != keywordGeneration || result !== owner) return@runOnUiThread
                 displayedCriteria = value
                 keywordHits = hits
+                currentHit = 0
                 positions[0] = 0
                 offsets[0] = 0
                 clearTabPreview(previewCompletion)
-                if (tab != 0) rememberTabPosition()
-                showTabContents(0)
+                if (tab != 0 && tab != 3) rememberTabPosition()
+                showTabContents(if (tab == 3) 3 else 0)
                 updateFilteredCount()
                 refreshTabLabels()
-                toast("${hits.size}件の投稿 / ${hits.sumOf { it.count }}箇所一致")
+                updateKeywordPanel()
             }
         }
     }
 
     private fun clearKeywordSearch() {
-        if (!criteria.active && keywordHits == null) return
+        if (!criteria.active && keywordHits == null) {
+            if (::keywordInput.isInitialized) keywordInput.setText("")
+            updateKeywordPanel()
+            return
+        }
         keywordGeneration++
         keywordTask?.cancel(true)
         criteria = PostKeywordFilter.Criteria()
         displayedCriteria = PostKeywordFilter.Criteria()
         keywordHits = null
+        currentHit = 0
+        analysisFiltered = false
+        if (::keywordInput.isInitialized) keywordInput.setText("")
         positions[0] = keywordPosition
         offsets[0] = keywordOffset
         if (tab == 0) showTabContents(0)
         updateFilteredCount()
         refreshTabLabels()
+        updateKeywordPanel()
     }
 
     private fun moveKeywordHit(delta: Int) {
@@ -1130,9 +1329,9 @@ class ResultActivity : CheckerActivity() {
             rememberTabPosition()
             showTabContents(0)
         }
-        val target = (list.firstVisiblePosition + delta + hits.size) % hits.size
-        list.setSelection(target)
-        toast("${target + 1} / ${hits.size}")
+        currentHit = PostKeywordFilter.nextHitIndex(currentHit, delta, hits.size) ?: return
+        list.setSelectionFromTop(currentHit, 0)
+        updateKeywordPanel()
     }
 
     private fun highlightKeyword(value: CharSequence, field: PostKeywordFilter.Field): CharSequence {
@@ -1144,26 +1343,38 @@ class ResultActivity : CheckerActivity() {
         for (match in matches) {
             spans.setSpan(android.text.style.BackgroundColorSpan(getColor(R.color.accent)),
                 match.start, match.endExclusive, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            spans.setSpan(ForegroundColorSpan(Color.BLACK), match.start, match.endExclusive, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            spans.setSpan(ForegroundColorSpan(getColor(R.color.on_accent)), match.start, match.endExclusive, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         return spans
     }
 
     private fun rememberTabPosition() {
-        if (adapter.count == 0) return
+        if (tab !in 0..2 || adapter.count == 0) return
         positions[tab] = list.firstVisiblePosition
         offsets[tab] = list.getChildAt(0)?.top ?: 0
     }
 
     private fun showTabContents(index: Int) {
+        val old = tab
+        if (old == 3 && index != 3) stopLocalAnalysis()
+        if (old == 0 && index != 0) hideKeywordKeyboard()
+        if (index == 3 && old in 0..2) previousListTab = old
         tab = index
         adapter.notifyDataSetChanged()
-        if (adapter.count > 0) list.setSelectionFromTop(positions[index].coerceIn(0, adapter.count - 1), offsets[index])
+        swipeContainer.isVisible = index != 3
+        analysisPanel.isVisible = index == 3
+        if (index == 3) {
+            openLocalAnalysis()
+        } else {
+            if (adapter.count > 0) list.setSelectionFromTop(positions[index].coerceIn(0, adapter.count - 1), offsets[index])
+        }
+        updateStats()
+        updateKeywordPanel()
         refreshTabLabels()
     }
 
     private fun refreshTabLabels() {
-        val tabs = intArrayOf(R.id.tab_posts, R.id.tab_threads, R.id.tab_names)
+        val tabs = intArrayOf(R.id.tab_posts, R.id.tab_threads, R.id.tab_names, R.id.tab_analysis)
         tabs.forEachIndexed { position, res ->
             val button = findViewById<TextView>(res)
             if (position == tab && !button.isSelected) Expressive.selected(button)
@@ -1209,7 +1420,8 @@ class ResultActivity : CheckerActivity() {
 
     /** Capture only the visible page; no off-screen posts or WebViews are copied. */
     private fun beginTabPreview(index: Int): Boolean {
-        if (index !in 0..2 || index == tab || list.width <= 0 || list.height <= 0) {
+        if (tab == 3 || index !in 0..2 || index == tab || list.width <= 0 || list.height <= 0 ||
+            (keywordExpanded || criteria.active) && (index == 0 || tab == 0)) {
             return false
         }
         // Skip snapshots on oversized windows and when system motion is disabled.
@@ -1304,7 +1516,7 @@ class ResultActivity : CheckerActivity() {
     }
 
     private fun selectTab(index: Int) {
-        if (index !in 0..2) return
+        if (index !in 0..3) return
         clearTabPreview(previewCompletion)
         if (index == tab) {
             refreshTabLabels()
@@ -1529,7 +1741,7 @@ class ResultActivity : CheckerActivity() {
     }
 
     private fun applySystemInsets() {
-        applyContentInsets(findViewById(android.R.id.content))
+        applyContentInsets(findViewById(android.R.id.content), resizeForIme = true)
     }
 
     private fun showEmpty() {
@@ -1926,7 +2138,9 @@ class ResultActivity : CheckerActivity() {
 
     private fun restoreNavigationState(state: Bundle?) {
         if (state == null) return
-        tab = state.getInt("result_tab", 0).coerceIn(0, 2)
+        tab = state.getInt("result_tab", 0).coerceIn(0, 3)
+        previousListTab = state.getInt("previous_list_tab", 0).coerceIn(0, 2)
+        keywordExpanded = state.getBoolean("keyword_expanded")
         state.getIntArray("result_positions")?.takeIf { it.size == positions.size }?.copyInto(positions)
         state.getIntArray("result_offsets")?.takeIf { it.size == offsets.size }?.copyInto(offsets)
         backDestination = MainNavigation.hostDestination(state.getString("result_back_destination"))
@@ -1949,6 +2163,8 @@ class ResultActivity : CheckerActivity() {
             clearTabPreview(previewCompletion)
             rememberTabPosition()
             outState.putInt("result_tab", tab)
+            outState.putInt("previous_list_tab", previousListTab)
+            outState.putBoolean("keyword_expanded", keywordExpanded)
             outState.putIntArray("result_positions", positions.copyOf())
             outState.putIntArray("result_offsets", offsets.copyOf())
             outState.putString("result_back_destination", backDestination.name)
@@ -1984,6 +2200,7 @@ class ResultActivity : CheckerActivity() {
         clearTabPreview(previewCompletion)
         keywordGeneration++
         keywordTask?.cancel(true)
+        analysisTask?.cancel(true)
         if (::analysisImages.isInitialized) analysisImages.close()
         keywordWorker.shutdownNow()
         worker.shutdownNow()
@@ -2054,7 +2271,8 @@ class ResultActivity : CheckerActivity() {
         override fun getCount(): Int = when (tab) {
             0 -> keywordHits?.size ?: result.posts.size
             1 -> threadRows.size
-            else -> result.names.size
+            2 -> result.names.size
+            else -> 0
         }
 
         override fun getItem(position: Int): Any = position
@@ -2105,5 +2323,6 @@ class ResultActivity : CheckerActivity() {
         }
     }
 }
+
 
 

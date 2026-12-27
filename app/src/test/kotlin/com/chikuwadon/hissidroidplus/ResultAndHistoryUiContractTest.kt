@@ -44,4 +44,23 @@ class ResultAndHistoryUiContractTest {
         assertTrue(settings.contains("HistoryRetention.label(pendingLimit)"))
         assertTrue(settings.contains("ThemedMenu.formButton(this, \"保存件数を適用\")"))
     }
+    @Test fun analysisAndSearchHaveDedicatedSurfacesAndNoRawMaterialDialog() {
+        val xml = Files.readString(Paths.get("src/main/res/layout/activity_results.xml"))
+        val result = source("ResultActivity.kt")
+        assertTrue(xml.contains("@+id/tab_analysis"))
+        assertTrue(xml.contains("@+id/analysis_panel"))
+        assertTrue(xml.contains("@+id/toolbar_search"))
+        assertTrue(xml.contains("@+id/keyword_panel"))
+        assertFalse(xml.contains("@+id/edge_analysis_link"))
+        assertTrue(result.contains("analysisPanel.isVisible = index == 3"))
+        assertTrue(result.contains("analysisTask?.cancel(true)"))
+        assertFalse(result.contains("MaterialAlertDialogBuilder(this)"))
+        assertFalse(result.contains("MaterialCheckBox(this)"))
+        assertFalse(result.contains("ChipGroup(this)"))
+        assertFalse(result.contains("MaterialCardView(this)"))
+        assertTrue(result.contains("ChipGroup(expressiveContext)"))
+        for (activity in listOf(result, source("EdgeAnalysisActivity.kt"))) {
+            assertTrue(activity.indexOf("super.onCreate(state)") < activity.indexOf("analysisImages = AnalysisImageExport(this)"))
+        }
+    }
 }
