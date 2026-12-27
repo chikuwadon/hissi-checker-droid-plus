@@ -194,10 +194,8 @@ class EdgeAdapter {
                 }
             }
             if (strict) {
-                result.reportedPostCount = result.posts.size
-                result.reportedThreadCount = result.threads.size
+                // Keep only explicitly reported aggregates; acquired counts come from posts/threads.
                 result.sourceThreadSummary = ""
-                result.referencedCount = result.posts.sumOf { it.referenceCount }
             }
         }
 
