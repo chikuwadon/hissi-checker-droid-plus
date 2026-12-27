@@ -2,12 +2,13 @@ package com.chikuwadon.hissidroidplus
 
 import java.time.LocalDateTime
 import java.time.Duration
+import android.icu.text.BreakIterator
+import java.util.Locale
 
 /** Local statistics over acquired posts, independent of site-reported totals. */
 internal object PostAnalysis {
     private val timestamp = Regex("""(?<!\d)(20\d{2})[/-](\d{1,2})[/-](\d{1,2})(?:\s*\([^)]{0,12}\))?\s+(\d{1,2}):(\d{2}):(\d{2})(?!\d)""")
     private val anchor = Regex("""(?:>>|＞＞)([0-9]{1,10})(?![0-9])""")
-    private val expression = Regex("""[\p{L}\p{N}]{2,64}""")
     private val url = Regex("""https?://[^\s<>　]+""", RegexOption.IGNORE_CASE)
     data class TimelineEntry(val sourceIndex: Int, val time: LocalDateTime)
     data class Detail(val timeline: List<TimelineEntry>, val expressions: List<Pair<String, Int>>,
@@ -15,6 +16,7 @@ internal object PostAnalysis {
 
     /** Compute expensive details on demand, bounding distinct-key storage. */
     fun details(posts: List<CheckerResult.Post>): Detail {
+        val boundaries = BreakIterator.getWordInstance(Locale.JAPANESE)
         val timeline = ArrayList<TimelineEntry>()
         val words = HashMap<String, Int>()
         val links = HashMap<String, Int>()
@@ -32,9 +34,21 @@ internal object PostAnalysis {
                 HttpResponseReader.checkInterrupted()
                 if (match.value.length <= 2048) count(links, match.value) else truncated = true
             }
-            for (match in expression.findAll(url.replace(post.body, " "))) {
+            val body = url.replace(post.body, " ")
+            boundaries.setText(body)
+            var start = boundaries.first()
+            var end = boundaries.next()
+            while (end != BreakIterator.DONE) {
                 HttpResponseReader.checkInterrupted()
-                count(words, match.value)
+                if (end - start <= 128 && boundaries.ruleStatus >= BreakIterator.WORD_NUMBER) {
+                    val token = body.substring(start, end)
+                    if (token.codePointCount(0, token.length) <= 64 &&
+                        token.codePoints().anyMatch { Character.isLetter(it) }) {
+                        count(words, token)
+                    }
+                }
+                start = end
+                end = boundaries.next()
             }
         }
         fun ranked(map: Map<String, Int>) = map.entries
