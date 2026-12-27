@@ -467,8 +467,11 @@ class HomeActivity : CheckerActivity() {
                     val query = KyodemoId.search(kyodemoBoard, idValue, day)
                     val check = EdgeAdapter().loadForVerification(query)
                     KyodemoCookieControl.requireCurrent(revision)
+                    // Only the parser's explicit no-ID response is a confirmed miss.
+                    // Unknown markup, unavailable boards and retry notices stop the lookup.
+                    if (check.edgeRetryNotice == "該当するIDの投稿が見つかりませんでした") return@find false
                     check.edgeRetryNotice?.let { throw IOException(it) }
-                    if (check.posts.isEmpty() && check.reportedPostCount != 0) {
+                    if (check.posts.isEmpty()) {
                         throw IOException("取得ページの形式を確認できませんでした")
                     }
                     return@find check.posts.any { EdgeSearchValidation.matches(it, day, idValue) }
