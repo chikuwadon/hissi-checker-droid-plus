@@ -73,7 +73,11 @@ internal class AnalysisDashboard(private val activity: ResultActivity, header: V
                     val dx = ev.x - downX
                     val next = selected + if (dx < 0) 1 else -1
                     if (direction == 1 && ev.actionMasked == android.view.MotionEvent.ACTION_UP &&
-                        kotlin.math.abs(dx) >= dp(64) && next in CATEGORIES.indices) navigate(next)
+                        kotlin.math.abs(dx) >= dp(42)) {
+                        history.clear()
+                        if (next == -1) onPreviousTab?.invoke()
+                        else if (next in CATEGORIES.indices) tabs.getTabAt(next)?.select()
+                    }
                     direction = 0
                     parent.requestDisallowInterceptTouchEvent(false)
                 }
@@ -97,6 +101,16 @@ internal class AnalysisDashboard(private val activity: ResultActivity, header: V
         }, ViewGroup.LayoutParams(-1, -2))
     }
     private val positions = IntArray(CATEGORIES.size)
+    private val history = ArrayDeque<Int>()
+    private var detailNavigation = false
+    private val pages = arrayOfNulls<List<View>>(CATEGORIES.size)
+    var onPreviousTab: (() -> Unit)? = null
+    fun back(): Boolean {
+        val previous = history.removeLastOrNull() ?: return false
+        detailNavigation = true
+        try { tabs.getTabAt(previous)?.select() } finally { detailNavigation = false }
+        return true
+    }
     private var selected = initialCategory.coerceIn(CATEGORIES.indices)
     private var render: ((Int) -> Unit)? = null
 
@@ -116,10 +130,16 @@ internal class AnalysisDashboard(private val activity: ResultActivity, header: V
             behavior = AppBarLayout.ScrollingViewBehavior()
         })
         CATEGORIES.forEach { tabs.addTab(tabs.newTab().setText(it)) }
+        tabs.setOnTouchListener { _, event ->
+            if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) history.clear()
+            false
+        }
         tabs.getTabAt(selected)?.select()
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
+                if (!detailNavigation) history.clear()
                 positions[selected] = scroll.scrollY
+                if (render != null) pages[selected] = (0 until content.childCount).map { content.getChildAt(it) }
                 selected = tab.position
                 onCategory(selected)
                 show()
@@ -137,16 +157,29 @@ internal class AnalysisDashboard(private val activity: ResultActivity, header: V
         show()
     }
 
-    fun navigate(category: Int) { tabs.getTabAt(category)?.select() }
+    fun navigate(category: Int) {
+        if (category in CATEGORIES.indices && category != selected) {
+            history.addLast(selected)
+            detailNavigation = true
+            try { tabs.getTabAt(category)?.select() } finally { detailNavigation = false }
+        }
+    }
 
     private fun show() {
         val draw = render ?: return
         content.removeAllViews()
-        draw(selected)
+        val cached = pages[selected]
+        if (cached == null) draw(selected) else cached.forEach { content.addView(it) }
         val category = selected
         val target = positions[category]
         scroll.post { if (selected == category) scroll.scrollTo(0, target) }
-        if (AppSettings.tabAnimations(activity)) Expressive.enter(content)
+        if (AppSettings.tabAnimations(activity) && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            content.animate().cancel()
+            content.alpha = .65f
+            content.translationX = dp(14).toFloat()
+            content.animate().alpha(1f).translationX(0f).setDuration(260)
+                .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        }
     }
 
     companion object {
@@ -158,7 +191,7 @@ internal class AnalysisDashboard(private val activity: ResultActivity, header: V
 internal class AnalysisChart(
     private val activity: ResultActivity,
     private val values: List<Int>,
-    private val type: Type
+    private val type: Type, private val centerLabel: String = "総投稿数"
 ) : View(activity) {
     enum class Type { HOURLY, CUMULATIVE, HEATMAP, DONUT }
     private fun dp(n: Int) = MainNavigation.dp(activity, n).toFloat()
@@ -175,6 +208,26 @@ internal class AnalysisChart(
         layoutParams = LinearLayout.LayoutParams(-1, dp(if (type == Type.HEATMAP) 116 else 148).toInt())
     }
     private var selectedBin: Int? = null
+    private var progress = 1f
+    private var animator: android.animation.ValueAnimator? = null
+    private var animated = false
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (!animated && AppSettings.tabAnimations(activity) && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            animated = true
+            animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 480
+                interpolator = android.view.animation.DecelerateInterpolator()
+                addUpdateListener { progress = it.animatedValue as Float; invalidate() }
+                start()
+            }
+        }
+    }
+    override fun onDetachedFromWindow() {
+        animator?.cancel()
+        progress = 1f
+        super.onDetachedFromWindow()
+    }
     fun consumeSelectedBin(): Int? = selectedBin.also { selectedBin = null }
     override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
         when (event.actionMasked) {
@@ -182,7 +235,20 @@ internal class AnalysisChart(
             android.view.MotionEvent.ACTION_UP -> {
                 val span = width - dp(44)
                 val vertical = height - dp(34)
-                if (isClickable && span > 0 && vertical > 0 && event.x >= dp(34) && event.x < width - dp(10) &&
+                if (isClickable && type == Type.DONUT) {
+                    val x = event.x - width / 2f
+                    val y = event.y - height / 2f
+                    val radius = kotlin.math.sqrt(x*x+y*y)
+                    val outer = minOf(width,height)/2f
+                    if (radius in (outer-dp(30))..outer) {
+                        val angle = ((Math.toDegrees(kotlin.math.atan2(y.toDouble(),x.toDouble()))+450)%360).toFloat()
+                        var end = 0f
+                        for ((i,sweep) in sweeps.withIndex()) {
+                            end += sweep
+                            if (angle < end) { selectedBin = i; break }
+                        }
+                    }
+                } else if (isClickable && span > 0 && vertical > 0 && event.x >= dp(34) && event.x < width - dp(10) &&
                     event.y >= dp(10) && event.y < height - dp(24)) {
                     val hour = ((event.x - dp(34)) * 24 / span).toInt().coerceIn(0, 23)
                     selectedBin = if (type == Type.HEATMAP) hour * 4 +
@@ -223,7 +289,7 @@ internal class AnalysisChart(
                 var oldX = left
                 var oldY = bottom
                 values.forEachIndexed { i, n ->
-                    val y = bottom - (bottom - top) * (n.toDouble() / ceiling).toFloat()
+                    val y = bottom - (bottom - top) * (n.toDouble() / ceiling).toFloat() * progress
                     if (type == Type.CUMULATIVE) {
                         val x = left + (i + 1) * step
                         canvas.drawLine(oldX, oldY, x, y, pen)
@@ -258,14 +324,14 @@ internal class AnalysisChart(
                 val total = ringTotal
                 val cx = width / 2f
                 val cy = height / 2f
-                AnalysisRing.draw(canvas, pen, ringBounds, width, height, dp(14), sweeps, ringColors, 1f)
+                AnalysisRing.draw(canvas, pen, ringBounds, width, height, dp(14), sweeps, ringColors, progress)
                 pen.style = Paint.Style.FILL
                 pen.color = activity.getColor(R.color.text_primary)
                 pen.textSize = dp(24)
                 canvas.drawText(total.toString(), cx, cy + dp(12), pen)
                 pen.color = muted
                 pen.textSize = dp(11)
-                canvas.drawText("総投稿数", cx, cy - dp(10), pen)
+                canvas.drawText(centerLabel, cx, cy - dp(10), pen)
             }
         }
     }

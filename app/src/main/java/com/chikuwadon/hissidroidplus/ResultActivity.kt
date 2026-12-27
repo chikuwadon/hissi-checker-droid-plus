@@ -115,6 +115,7 @@ class ResultActivity : CheckerActivity() {
     private var analysisCategory = 0
     private var analysisExport: (() -> Unit)? = null
     private var previousListTab = 0
+    private var activeDashboard: AnalysisDashboard? = null
     private fun sourcePostIndex(index: Int): Int =
         keywordHits?.getOrNull(index)?.sourceIndex ?: if (keywordHits == null) index else -1
 
@@ -221,6 +222,7 @@ class ResultActivity : CheckerActivity() {
                 if (previewFrom >= 0) {
                     finishTabPreview(target == previewTo)
                 } else if (target != tab) {
+                    if (target == 3) analysisCategory = 0
                     selectTab(target)
                 } else {
                     settleEdgeSwipe()
@@ -526,7 +528,7 @@ class ResultActivity : CheckerActivity() {
     }
 
     private fun backFromResult() {
-        if (tab == 3) { selectTab(previousListTab); return }
+        if (tab == 3) { if (activeDashboard?.back() != true) selectTab(previousListTab); return }
         if (keywordExpanded && !criteria.active) { keywordExpanded = false; hideKeywordKeyboard(); updateKeywordPanel(); return }
         // Every entry path, including ChMate/Haiagaru, consumes the same actual tab history.
         if (MainNavigation.backToPrevious(this, MainNavigation.Destination.RESULT)) return
@@ -598,6 +600,7 @@ class ResultActivity : CheckerActivity() {
     }
 
     private fun stopLocalAnalysis() {
+        activeDashboard = null
         analysisGeneration++
         analysisTask?.cancel(true)
         analysisTask = null
@@ -719,6 +722,8 @@ class ResultActivity : CheckerActivity() {
             showAnalysisFailure(analysisPanel)
             return
         }
+        activeDashboard = dashboard
+        dashboard.onPreviousTab = { selectTab(2) }
         analysisPanel.addView(dashboard.root, LinearLayout.LayoutParams(-1, -1))
         val content = dashboard.content
         val progress = WorkIndicator(this, morph = true)

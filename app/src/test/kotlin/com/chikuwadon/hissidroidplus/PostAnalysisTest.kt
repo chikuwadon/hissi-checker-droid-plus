@@ -83,6 +83,23 @@ class PostAnalysisTest {
         assertTrue(repeats.limited)
     }
 
+    @Test fun activitySessionsAndIntervalsHaveIndependentDenominators() {
+        val times = listOf("2026-12-27T12:00:00", "2026-12-27T12:00:20",
+            "2026-12-27T12:01:20", "2026-12-27T12:31:20")
+            .mapIndexed { i, value -> PostAnalysis.TimelineEntry(i, java.time.LocalDateTime.parse(value)) }
+        assertEquals(listOf(3, 1), PostAnalysis.sessions(times).map { it.size })
+        assertEquals(listOf(1, 0, 1, 0, 1), PostAnalysis.intervalDistribution(times))
+        assertEquals(0, PostAnalysis.intervalDistribution(emptyList()).sum())
+    }
+
+    @Test fun linkClassificationUsesParsedHostAndPath() {
+        assertEquals(1, PostAnalysis.linkKind("https://i.example.org/a.JPG?x=2"))
+        assertEquals(2, PostAnalysis.linkKind("https://video.twimg.com/a"))
+        assertEquals(0, PostAnalysis.linkKind("https://youtube.com.evil.example/a"))
+        assertEquals(3, PostAnalysis.linkKind("https://example.org/a.pdf"))
+        assertEquals(4, PostAnalysis.linkKind("invalid"))
+    }
+
     @Test fun emptyInputHasNoInventedStatistics() {
         val summary = PostAnalysis.analyze(emptyList())
         assertEquals(0, summary.acquired)

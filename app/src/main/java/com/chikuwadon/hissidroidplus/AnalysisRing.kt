@@ -16,6 +16,7 @@ internal object AnalysisRing {
         bounds.set(cx-radius, cy-radius, cx+radius, cy+radius)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = stroke
+        paint.strokeCap = Paint.Cap.BUTT
         var angle = -90f
         sweeps.forEachIndexed { index, sweep ->
             paint.color = colors[index]

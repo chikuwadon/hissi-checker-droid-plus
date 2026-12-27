@@ -632,7 +632,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
         // The textual legend carries every value, including zero. No duplicate rows/readout.
         frames.add { chart.fraction = it; chart.invalidate() }
         chart.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        val horizontal = !segmented && resources.configuration.screenWidthDp >= 340 &&
+        val horizontal = !segmented && resources.configuration.screenWidthDp >= 560 && values.all { it.label.length <= 12 } &&
             resources.configuration.fontScale <= 1.25f
         val group = LinearLayout(this).apply {
             orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL

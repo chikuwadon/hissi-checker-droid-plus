@@ -14,7 +14,7 @@ internal object PostAnalysis {
     private val stopWords = setOf("は", "が", "を", "に", "へ", "で", "と", "の", "も", "や",
         "て", "た", "だ", "です", "ます", "する", "いる", "ある", "ない", "れる",
         "られる", "よう", "こと", "もの", "これ", "それ", "あれ", "ここ", "そこ", "ため",
-        "から", "まで", "ので", "けど", "だけ", "って", "という", "とか", "なっ", "なり", "んだ", "でも", "だから", "やつ", "やら", "じゃ", "すぎ", "ちゃん", "ちょっと", "なが", "たん", "てる", "ちゃう", "やん")
+        "から", "まで", "ので", "けど", "だけ", "って", "という", "とか", "なっ", "なり", "んだ", "でも", "だから", "やつ", "やら", "じゃ", "すぎ", "ちゃん", "ちょっと", "なが", "たん", "てる", "ちゃう", "やん", "いわゆる", "そもそも", "それどころか", "だけど", "しかし", "そして", "つまり", "また", "ので", "なら", "らしい", "みたい", "なんか", "というか", "だった", "して", "できる")
     private val laughter = Regex("w{2,}")
 
     internal fun threadSegments(rankedCounts: List<Int>, unknown: Int): List<Int> =
@@ -38,7 +38,11 @@ internal object PostAnalysis {
         val wordPosts: List<Pair<String, Int>> = emptyList(),
         val uniqueWordPosts: List<Pair<String, Int>> = emptyList(),
         val phrases: List<Pair<String, Int>> = emptyList(),
-        val repeated: RepeatedPosts = RepeatedPosts(emptyList(), 0, 0, 0, emptyList(), 0, false))
+        val repeated: RepeatedPosts = RepeatedPosts(emptyList(), 0, 0, 0, emptyList(), 0, false),
+        val urlsTruncated: Boolean = false, val uniqueUrls: Int = 0,
+        val linkKinds: List<Int> = emptyList(), val repeatedUrls: Int = 0,
+        val crossThreadUrls: Int = 0, val sessions: List<List<TimelineEntry>> = emptyList(),
+        val names: List<Pair<String, Int>> = emptyList())
 
     data class RepeatGroup(val indexes: List<Int>, val knownThreads: Int)
     data class SimilarPair(val first: Int, val second: Int, val percent: Int)
@@ -88,6 +92,40 @@ internal object PostAnalysis {
             candidates.size, limited || groups.size > 100 || pairs.size > 30)
     }
 
+    val linkKindLabels = listOf("Web", "画像", "動画", "ファイル", "不明")
+    fun linkKind(value: String): Int {
+        val uri = runCatching { java.net.URI(value) }.getOrNull() ?: return 4
+        val host = uri.host?.lowercase(Locale.ROOT) ?: return 4
+        val extension = uri.path.orEmpty().substringAfterLast('.', "").lowercase(Locale.ROOT)
+        return when {
+            extension in setOf("jpg", "jpeg", "png", "gif", "webp", "avif", "svg") -> 1
+            extension in setOf("mp4", "webm", "mov", "m3u8") || host == "youtu.be" ||
+                host == "youtube.com" || host.endsWith(".youtube.com") || host == "video.twimg.com" -> 2
+            extension in setOf("pdf", "zip", "apk", "txt", "docx", "xlsx", "7z") -> 3
+            else -> 0
+        }
+    }
+
+    fun sessions(timeline: List<TimelineEntry>, gapSeconds: Long = 1800): List<List<TimelineEntry>> {
+        val groups = ArrayList<MutableList<TimelineEntry>>()
+        for (entry in timeline) {
+            val last = groups.lastOrNull()
+            if (last == null || Duration.between(last.last().time, entry.time).seconds >= gapSeconds ||
+                last.last().time.toLocalDate() != entry.time.toLocalDate()) groups.add(arrayListOf(entry))
+            else last.add(entry)
+        }
+        return groups
+    }
+
+    fun intervalDistribution(timeline: List<TimelineEntry>): List<Int> {
+        val bins = IntArray(5)
+        for (i in 1 until timeline.size) {
+            val seconds = Duration.between(timeline[i-1].time, timeline[i].time).seconds
+            bins[when { seconds < 30 -> 0; seconds < 60 -> 1; seconds < 300 -> 2; seconds < 1800 -> 3; else -> 4 }]++
+        }
+        return bins.toList()
+    }
+
     /** Compute expensive details on demand, bounding distinct-key storage. */
     fun details(posts: List<CheckerResult.Post>): Detail {
         val boundaries = BreakIterator.getWordInstance(Locale.JAPANESE)
@@ -101,22 +139,37 @@ internal object PostAnalysis {
         val uniqueWordPosts = HashMap<String, Int>()
         val phrases = HashMap<String, Int>()
         var truncated = false
+        var urlsTruncated = false
+        val kinds = IntArray(5)
+        val firstThreads = HashMap<String, String>()
+        val crossThread = HashSet<String>()
+        val names = HashMap<String, Int>()
         fun count(map: MutableMap<String, Int>, key: String) {
             val old = map[key]
             if (old != null) map[key] = old + 1
             else if (map.size < 10000) map[key] = 1
-            else truncated = true
+            else if (map === links) urlsTruncated = true else truncated = true
         }
         for ((index, post) in posts.withIndex()) {
             HttpResponseReader.checkInterrupted()
             parseTime(post.meta)?.let { timeline.add(TimelineEntry(index, it)) }
             val duplicate = post.body.isNotBlank() && !seenBodies.add(post.body)
             if (duplicate) duplicateIndexes.add(index)
+            count(names, post.author.ifBlank { "不明" })
+            val thread = PostIndex.threadKey(post.link)
             for (match in url.findAll(post.body)) {
                 HttpResponseReader.checkInterrupted()
-                if (match.value.length <= 2048) count(links, match.value) else truncated = true
+                val value = match.value
+                kinds[if (value.length <= 2048) linkKind(value) else 4]++
+                if (value.length <= 2048) {
+                    count(links, value)
+                    if (value in links && thread.isNotBlank()) {
+                        val first = firstThreads.putIfAbsent(value, thread)
+                        if (first != null && first != thread) crossThread.add(value)
+                    }
+                } else urlsTruncated = true
             }
-            val body = url.replace(post.body, " ")
+            val body = anchor.replace(url.replace(post.body, "。"), "。")
             val seenWords = HashSet<String>()
             var previous: String? = null
             boundaries.setText(body)
@@ -145,9 +198,12 @@ internal object PostAnalysis {
         fun ranked(map: Map<String, Int>) = map.entries
             .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
             .take(100).map { it.key to it.value }
-        return Detail(timeline.sortedWith(compareBy<TimelineEntry> { it.time }.thenBy { it.sourceIndex }),
-            ranked(words), ranked(links), truncated || words.size > 100 || uniqueWords.size > 100 || wordPosts.size > 100 || uniqueWordPosts.size > 100 || phrases.size > 100 || links.size > 100, duplicateIndexes, ranked(uniqueWords), ranked(wordPosts), ranked(uniqueWordPosts),
-            ranked(phrases.filterValues { it > 1 }), repeatedPosts(posts))
+        val sortedTimeline = timeline.sortedWith(compareBy<TimelineEntry> { it.time }.thenBy { it.sourceIndex })
+        return Detail(sortedTimeline,
+            ranked(words), ranked(links), truncated || words.size > 100 || uniqueWords.size > 100 || wordPosts.size > 100 || uniqueWordPosts.size > 100 || phrases.size > 100, duplicateIndexes, ranked(uniqueWords), ranked(wordPosts), ranked(uniqueWordPosts),
+            ranked(phrases.filterValues { it > 1 }), repeatedPosts(posts),
+            urlsTruncated || links.size > 100, links.size, kinds.toList(), links.count { it.value > 1 },
+            crossThread.size, sessions(sortedTimeline), ranked(names))
     }
 
     data class Summary(
