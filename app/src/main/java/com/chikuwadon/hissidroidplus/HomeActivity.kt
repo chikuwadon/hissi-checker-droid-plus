@@ -458,6 +458,7 @@ class HomeActivity : CheckerActivity() {
         searchMotion?.show(true)
         toast("5chの直近7日を検索中…")
         pendingHomeWork = worker.submit {
+            var prefetched: ResultRepository.ResolvedEdge? = null
             val found = try {
                 HissiRecentSearch.find(
                 code, user, LocalDate.now(ZoneId.of("Asia/Tokyo"))
@@ -474,7 +475,9 @@ class HomeActivity : CheckerActivity() {
                     if (check.posts.isEmpty()) {
                         throw IOException("取得ページの形式を確認できませんでした")
                     }
-                    return@find check.posts.any { EdgeSearchValidation.matches(it, day, idValue) }
+                    val matched = check.posts.any { EdgeSearchValidation.matches(it, day, idValue) }
+                    if (matched) prefetched = ResultRepository.ResolvedEdge(query, check, revision)
+                    return@find matched
                 }
                 val url = HissiAdapter.resultUrl(boardName, day, idValue)
                 val html = HttpTransport.getForVerification(url, Charset.forName("Shift_JIS"))
@@ -495,7 +498,16 @@ class HomeActivity : CheckerActivity() {
                             toast("セッションが変更されました。再検索してください")
                             return@runOnUiThread
                         }
-                        openEdgeDirect(kyodemoBoard, found.day, user, false)
+                        val resolved = requireNotNull(prefetched)
+                        val token = EdgeResultTransfer.shared.offer(resolved)
+                        if (token != null) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                            { EdgeResultTransfer.shared.expire(token) }, EdgeResultTransfer.TTL_MILLIS)
+                        startActivity(Intent(this, ResultActivity::class.java)
+                            .setData(resolved.query.url.toUri())
+                            .putExtra(ResultActivity.EXTRA_EDGE_TRANSFER, token)
+                            .putExtra(ResultActivity.EXTRA_VERIFY_EDGE_SEARCH_DATE, true)
+                            .putExtra(ResultActivity.EXTRA_CONNECTED_ORIGIN, finishAfterDeepLink && !AppSettings.standalone(this)))
+                        if (finishAfterDeepLink && !retainHostForDeepLink) finish()
                         return@runOnUiThread
                     }
                     startActivity(Intent(this, ResultActivity::class.java)
