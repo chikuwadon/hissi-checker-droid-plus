@@ -16,7 +16,7 @@ import android.widget.TextView
 
 /** Shared title typography and native vector toolbar actions. */
 object AppBar {
-    enum class Icon { SEARCH, SELECT, DONE, MORE, SWITCH }
+    enum class Icon { SEARCH, SELECT, DONE, MORE, SWITCH, FILTER }
 
     fun title(a: Activity, label: String, padded: Boolean = true): TextView =
         TextView(a).apply {
@@ -80,6 +80,9 @@ object AppBar {
                         pen.style = Paint.Style.FILL
                         for (y in listOf(5f, 12f, 19f)) canvas.drawCircle(12f, y, 1.7f, pen)
                         pen.style = Paint.Style.STROKE
+                    }
+                    Icon.FILTER -> {
+                        line(3f, 6f, 21f, 6f); line(6f, 12f, 18f, 12f); line(10f, 18f, 14f, 18f)
                     }
                     Icon.SWITCH -> {
                         line(3f, 7f, 20f, 7f); line(16f, 3f, 20f, 7f); line(16f, 11f, 20f, 7f)

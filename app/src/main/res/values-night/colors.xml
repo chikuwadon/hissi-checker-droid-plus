@@ -15,4 +15,8 @@
     <color name="glass_bottom">#F519252D</color>
     <color name="ripple">#3052E2CA</color>
     <color name="accent_end">#39CEB9</color>
+    <color name="analysis_blue">#8CBFFF</color>
+    <color name="analysis_gold">#E9CA80</color>
+    <color name="analysis_green">#A8D8A0</color>
+    <color name="analysis_orange">#E8A879</color>
 </resources>

@@ -12,7 +12,9 @@ internal object PostAnalysis {
     private val anchor = Regex("""(?:>>|＞＞)([0-9]{1,10})(?![0-9])""")
     private val url = Regex("""https?://[^\s<>　]+""", RegexOption.IGNORE_CASE)
     private val stopWords = setOf("は", "が", "を", "に", "へ", "で", "と", "の", "も", "や",
-        "て", "た", "だ", "です", "ます", "する", "いる", "ある")
+        "て", "た", "だ", "です", "ます", "する", "いる", "ある", "ない", "れる",
+        "られる", "よう", "こと", "もの", "これ", "それ", "あれ", "ここ", "そこ", "ため",
+        "から", "まで", "ので", "けど", "だけ", "って", "という", "とか", "なっ", "なり", "んだ")
     private val laughter = Regex("w{2,}")
 
     internal fun hasLink(body: String): Boolean = url.containsMatchIn(body)
@@ -20,19 +22,22 @@ internal object PostAnalysis {
 
     internal fun normalizeWord(token: String): String? {
         val normalized = Normalizer.normalize(token, Normalizer.Form.NFKC).lowercase(Locale.ROOT)
-        if (normalized in stopWords || normalized.codePointCount(0, normalized.length) > 64 ||
+        val length = normalized.codePointCount(0, normalized.length)
+        if (normalized in stopWords || length !in 2..64 ||
             !normalized.codePoints().anyMatch { Character.isLetter(it) }) return null
         return if (laughter.matches(normalized)) "www" else normalized
     }
 
     data class TimelineEntry(val sourceIndex: Int, val time: LocalDateTime)
     data class Detail(val timeline: List<TimelineEntry>, val expressions: List<Pair<String, Int>>,
-        val links: List<Pair<String, Int>>, val vocabularyTruncated: Boolean)
+        val links: List<Pair<String, Int>>, val vocabularyTruncated: Boolean, val duplicateIndexes: List<Int>)
 
     /** Compute expensive details on demand, bounding distinct-key storage. */
     fun details(posts: List<CheckerResult.Post>): Detail {
         val boundaries = BreakIterator.getWordInstance(Locale.JAPANESE)
         val timeline = ArrayList<TimelineEntry>()
+        val seenBodies = HashSet<String>()
+        val duplicateIndexes = ArrayList<Int>()
         val words = HashMap<String, Int>()
         val links = HashMap<String, Int>()
         var truncated = false
@@ -45,6 +50,7 @@ internal object PostAnalysis {
         for ((index, post) in posts.withIndex()) {
             HttpResponseReader.checkInterrupted()
             parseTime(post.meta)?.let { timeline.add(TimelineEntry(index, it)) }
+            if (post.body.isNotBlank() && !seenBodies.add(post.body)) duplicateIndexes.add(index)
             for (match in url.findAll(post.body)) {
                 HttpResponseReader.checkInterrupted()
                 if (match.value.length <= 2048) count(links, match.value) else truncated = true
@@ -67,7 +73,7 @@ internal object PostAnalysis {
             .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
             .take(100).map { it.key to it.value }
         return Detail(timeline.sortedWith(compareBy<TimelineEntry> { it.time }.thenBy { it.sourceIndex }),
-            ranked(words), ranked(links), truncated)
+            ranked(words), ranked(links), truncated || words.size > 100 || links.size > 100, duplicateIndexes)
     }
 
     data class Summary(
@@ -229,7 +235,7 @@ internal object PostAnalysis {
             anchorPosts, linkPosts, linkCount, nonblank, density, quarters.toList(),
             quartile(0.25), quartile(0.75), characterHistogram.toList(), lines, normalizedDuplicates,
             domains.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
-                .take(100).associate { it.key to it.value }, domainsTruncated, threadCharacters.toMap())
+                .take(100).associate { it.key to it.value }, domainsTruncated || domains.size > 100, threadCharacters.toMap())
     }
 }
 

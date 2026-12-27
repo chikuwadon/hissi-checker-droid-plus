@@ -62,7 +62,15 @@ class ResultAndHistoryUiContractTest {
         assertFalse(result.contains("MaterialCheckBox(this)"))
         assertFalse(result.contains("ChipGroup(this)"))
         assertFalse(result.contains("MaterialCardView(this)"))
-        assertTrue(result.contains("ChipGroup(expressiveContext)"))
+        assertTrue(result.contains("AnalysisDashboard(this, header, controls, analysisCategory)"))
+        assertTrue(result.contains("root.addView(header, 0, LinearLayout.LayoutParams(-1, -2))"))
+        assertTrue(result.contains("val position = if (filtered) index else sourceIndex"))
+        val dashboard = source("AnalysisDashboard.kt")
+        assertTrue(dashboard.contains("SCROLL_FLAG_ENTER_ALWAYS"))
+        assertTrue(dashboard.contains("AppBarLayout.ScrollingViewBehavior()"))
+        assertTrue(dashboard.contains("TabLayout.MODE_AUTO"))
+        assertFalse(result.contains("val chips = LinearLayout"))
+        assertTrue(result.contains("分析画像を出力"))
         for (activity in listOf(result, source("EdgeAnalysisActivity.kt"))) {
             assertTrue(activity.indexOf("super.onCreate(state)") < activity.indexOf("analysisImages = AnalysisImageExport(this)"))
         }
