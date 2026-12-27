@@ -40,7 +40,40 @@ internal class AnalysisDashboard(private val activity: ResultActivity, header: V
         orientation = LinearLayout.VERTICAL
         setPadding(dp(12), dp(12), dp(12), dp(16))
     }
-    private val scroll = NestedScrollView(activity).apply {
+    private val scroll = object : NestedScrollView(activity) {
+        private var downX = 0f
+        private var downY = 0f
+        private var horizontal = false
+        private val slop = android.view.ViewConfiguration.get(activity).scaledTouchSlop
+        override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean {
+            when (ev.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    downX = ev.x; downY = ev.y; horizontal = false
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val dx = kotlin.math.abs(ev.x - downX)
+                    val dy = kotlin.math.abs(ev.y - downY)
+                    if (dx > slop * 2 && dx > dy * 1.5f) {
+                        horizontal = true
+                        parent.requestDisallowInterceptTouchEvent(true)
+                        return true
+                    }
+                }
+            }
+            return super.onInterceptTouchEvent(ev)
+        }
+        override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
+            if (horizontal) {
+                if (ev.actionMasked == android.view.MotionEvent.ACTION_UP) {
+                    val dx = ev.x - downX
+                    if (kotlin.math.abs(dx) >= dp(64)) navigate((selected + if (dx < 0) 1 else -1).coerceIn(CATEGORIES.indices))
+                    horizontal = false
+                } else if (ev.actionMasked == android.view.MotionEvent.ACTION_CANCEL) horizontal = false
+                return true
+            }
+            return super.onTouchEvent(ev)
+        }
+    }.apply {
         isFillViewport = true
         // Cap content width on tablets and unfolded devices.
         addView(FrameLayout(activity).apply {
@@ -217,7 +250,7 @@ internal class AnalysisChart(
     companion object {
         fun palette(activity: ResultActivity, index: Int): Int {
             val colors = intArrayOf(R.color.accent, R.color.analysis_blue, R.color.analysis_gold,
-                R.color.analysis_green, R.color.analysis_orange, R.color.text_secondary)
+                R.color.analysis_green, R.color.analysis_orange, R.color.text_secondary, R.color.text_primary)
             return activity.getColor(colors[index.coerceIn(colors.indices)])
         }
     }

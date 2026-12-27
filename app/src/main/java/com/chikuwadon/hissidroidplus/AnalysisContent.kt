@@ -29,7 +29,7 @@ internal class AnalysisContent(
     private val histogramLabels = listOf("0～20", "21～50", "51～100", "101～200", "201～500", "501以上")
     private val cumulative = summary.hourly.runningFold(0) { total, count -> total + count }.drop(1)
     private val average = AnalysisFormat.decimal(if (summary.acquired == 0) null else summary.characters.toDouble() / summary.acquired)
-    private val threadSegments = threads.take(5).map { it.value } + (threads.drop(5).sumOf { it.value } + summary.unknownThread)
+    private val threadSegments = threads.take(5).map { it.value }.let { it + List(5 - it.size) { 0 } } + listOf(threads.drop(5).sumOf { it.value }, summary.unknownThread)
     private fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private fun text(value: String, size: Float = 14f, color: Int = primary) = TextView(activity).apply {
         text = value
@@ -162,6 +162,14 @@ internal class AnalysisContent(
         })
     }
     private fun LinearLayout.threadChart(interactive: Boolean, anonymous: Boolean = false) {
+        val singles = threads.count { it.value == 1 }
+        if (threads.size > 5 && singles * 2 >= threads.size) {
+            metricGrid(listOf("1件のみのスレッド" to "${singles}件",
+                "複数投稿のスレッド" to "${threads.size - singles}件"))
+            bars(listOf("1件のみ" to singles, "複数投稿" to threads.filter { it.value > 1 }.sumOf { it.value },
+                "所属不明" to summary.unknownThread).filter { it.second > 0 }, summary.acquired)
+            return
+        }
         val horizontal = activity.resources.configuration.screenWidthDp >= 340 &&
             activity.resources.configuration.fontScale <= 1.25f
         val group = LinearLayout(activity).apply {
@@ -180,7 +188,7 @@ internal class AnalysisContent(
         threadSegments.forEachIndexed { i, count ->
             if (count == 0) return@forEachIndexed
             val thread = threads.getOrNull(i).takeIf { i < 5 }
-            val label = if (thread == null) "その他・不明" else
+            val label = if (i == 6) "所属スレッド不明" else if (thread == null) "その他のスレッド" else
                 if (anonymous) "上位${i+1}" else titles[thread.key] ?: "スレッド ${i+1}"
             legend.addView(LinearLayout(activity).apply {
                 gravity = Gravity.CENTER_VERTICAL
@@ -195,7 +203,7 @@ internal class AnalysisContent(
                 if (interactive) {
                     minimumHeight = dp(48); isFocusable = true; TouchFeedback.foreground(this)
                     setOnClickListener {
-                        if (thread == null) onCategory(3) else onFilter(base.copy(thread = thread.key))
+                        if (i == 6) onFilter(base.copy(thread = "")) else if (thread == null) onCategory(3) else onFilter(base.copy(thread = thread.key))
                     }
                 }
             })
@@ -305,20 +313,50 @@ internal class AnalysisContent(
                 "最短" to "${summary.minimumCharacters ?: "—"}文字", "最長" to "${summary.maximumCharacters ?: "—"}文字"))
             note("総文字数 ${summary.characters}（コードポイント） / 総行数 ${summary.totalLines}")
         }
-        card(parent, "頻出単語") {
-            note("日本語の単語境界・表記正規化で集計。タップして本文検索")
-            fun showWords(all: Boolean) {
+        card(parent, "") {
+            var cloud = true
+            var deduplicated = false
+            var expanded = false
+            fun showWords() {
                 removeAllViews()
                 addView(heading("頻出単語"))
-                note("上位${minOf(if (all) 100 else 10, detail.expressions.size)}語 · 出現回数")
-                val entries = detail.expressions.take(if (all) 100 else 10)
-                bars(entries, onClick = { i ->
+                action(if (cloud) "ランキング表示" else "ワードクラウド表示") { cloud = !cloud; showWords() }
+                action(if (deduplicated) "集計対象：重複除外" else "集計対象：全投稿") { deduplicated = !deduplicated; showWords() }
+                val source = if (deduplicated) detail.uniqueExpressions else detail.expressions
+                val entries = source.take(if (expanded) 100 else 24)
+                note("出現回数 · 単語をタップして本文検索")
+                fun select(i: Int) {
                     onFilter(base.copy(text = entries[i].first, mode = PostKeywordFilter.Mode.EXACT,
                         field = PostKeywordFilter.Field.BODY, ignoreCase = true))
-                })
-                if (detail.expressions.size > 10) action(if (all) "上位10語のみ" else "さらに表示") { showWords(!all) }
+                }
+                if (entries.isEmpty()) note("集計対象の単語がありません")
+                else if (cloud) {
+                    val words = android.text.SpannableStringBuilder()
+                    val max = entries.first().second.coerceAtLeast(1)
+                    entries.forEachIndexed { i, (word, count) ->
+                        if (i > 0) words.append("　")
+                        val start = words.length
+                        words.append(word)
+                        val size = 14 + (24 * kotlin.math.sqrt(count.toDouble() / max)).toInt()
+                        words.setSpan(android.text.style.AbsoluteSizeSpan(size, true), start, words.length, 33)
+                        words.setSpan(object : android.text.style.ClickableSpan() {
+                            override fun onClick(widget: View) { select(i) }
+                            override fun updateDrawState(ds: android.text.TextPaint) {
+                                ds.color = AnalysisChart.palette(activity, i % 5)
+                                ds.isUnderlineText = false
+                            }
+                        }, start, words.length, 33)
+                    }
+                    addView(text("").apply {
+                        setText(words, TextView.BufferType.SPANNABLE)
+                        gravity = Gravity.CENTER
+                        setLineSpacing(dp(6).toFloat(), 1f)
+                        movementMethod = android.text.method.LinkMovementMethod.getInstance()
+                    })
+                } else bars(entries, onClick = { select(it) })
+                if (source.size > 24) action(if (expanded) "上位24語のみ" else "さらに表示") { expanded = !expanded; showWords() }
             }
-            showWords(false)
+            showWords()
         }
         card(parent, "アンカー・重複") {
             valueRows(listOf("アンカー総数" to summary.anchors.toString(),
@@ -355,6 +393,10 @@ internal class AnalysisContent(
         }
     }
     private fun linkPage(parent: LinearLayout) {
+        if (summary.linkCount == 0L) {
+            card(parent, "リンクなし") { note("集計範囲にURL付き投稿はありません") }
+            return
+        }
         card(parent, "リンク集計") {
             metricGrid(listOf("URL付き投稿" to "${summary.linkPosts}件", "総URL数" to summary.linkCount.toString()))
             if (summary.linkPosts > 0) action("URL付き投稿を表示 ›") { onFilter(base.copy(linksOnly = true)) }
