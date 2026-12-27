@@ -116,6 +116,45 @@ class ResultActivity : CheckerActivity() {
     private var analysisExport: (() -> Unit)? = null
     private var previousListTab = 0
     private var activeDashboard: AnalysisDashboard? = null
+    private data class AnalysisReturn(val owner: CheckerResult, val dashboard: AnalysisDashboard,
+        val criteria: PostKeywordFilter.Criteria, val hits: List<PostKeywordFilter.Hit>?,
+        val filtered: Boolean, val expanded: Boolean, val hit: Int, val export: (() -> Unit)?,
+        val position: Int, val offset: Int)
+    private var analysisReturn: AnalysisReturn? = null
+
+    private fun rememberAnalysisReturn() {
+        val dashboard = activeDashboard ?: return
+        dashboard.rememberViewport()
+        analysisReturn = AnalysisReturn(result, dashboard, displayedCriteria, keywordHits,
+            analysisFiltered, keywordExpanded, currentHit, analysisExport, positions[0], offsets[0])
+    }
+
+    private fun restoreAnalysisReturn(): Boolean {
+        val saved = analysisReturn ?: return false
+        analysisReturn = null
+        if (saved.owner !== result || loading || paging) return false
+        keywordTask?.cancel(true)
+        keywordGeneration++
+        criteria = saved.criteria
+        displayedCriteria = saved.criteria
+        keywordHits = saved.hits
+        keywordExpanded = saved.expanded
+        currentHit = saved.hit
+        analysisFiltered = saved.filtered
+        positions[0] = saved.position
+        offsets[0] = saved.offset
+        if (keywordInput.text.toString() != criteria.text) keywordInput.setText(criteria.text)
+        val header = findViewById<View>(R.id.result_header)
+        (header.parent as? ViewGroup)?.removeView(header)
+        saved.dashboard.restoreHeader(header)
+        activeDashboard = saved.dashboard
+        analysisExport = saved.export
+        findViewById<View>(R.id.result_status_row).visibility = View.GONE
+        analysisPanel.addView(saved.dashboard.root, LinearLayout.LayoutParams(-1, -1))
+        saved.dashboard.restoreViewport()
+        updateFilteredCount()
+        return true
+    }
     private fun sourcePostIndex(index: Int): Int =
         keywordHits?.getOrNull(index)?.sourceIndex ?: if (keywordHits == null) index else -1
 
@@ -529,6 +568,11 @@ class ResultActivity : CheckerActivity() {
 
     private fun backFromResult() {
         if (tab == 3) { if (activeDashboard?.back() != true) selectTab(previousListTab); return }
+        if (analysisReturn != null) {
+            clearTabPreview(previewCompletion)
+            showTabContents(3)
+            return
+        }
         if (keywordExpanded && !criteria.active) { keywordExpanded = false; hideKeywordKeyboard(); updateKeywordPanel(); return }
         // Every entry path, including ChMate/Haiagaru, consumes the same actual tab history.
         if (MainNavigation.backToPrevious(this, MainNavigation.Destination.RESULT)) return
@@ -600,10 +644,13 @@ class ResultActivity : CheckerActivity() {
     }
 
     private fun stopLocalAnalysis() {
+        val suspended = activeDashboard != null && analysisReturn?.dashboard === activeDashboard
         activeDashboard = null
-        analysisGeneration++
-        analysisTask?.cancel(true)
-        analysisTask = null
+        if (!suspended) {
+            analysisGeneration++
+            analysisTask?.cancel(true)
+            analysisTask = null
+        }
         analysisExport = null
         // Restore the original header before removing its temporary AppBar host.
         val root = findViewById<LinearLayout>(R.id.result_root)
@@ -639,7 +686,6 @@ class ResultActivity : CheckerActivity() {
             else result.posts.indices.toList()
         val snapshot = sourceIndexes.map { result.posts[it] }
         val analysisResult = result
-        val filterGeneration = keywordGeneration
         val source = if (query?.site == CheckerQuery.Site.EDGE) "ビュアデモ" else "hissi.org"
         val scope = if (filtered) "絞り込み" else "取得済み全投稿"
         val acquired = result.posts.size
@@ -746,17 +792,20 @@ class ResultActivity : CheckerActivity() {
                     content.removeAllViews()
                     try {
                         fun validAnalysis(): Boolean = live() && result === analysisResult &&
-                            keywordGeneration == filterGeneration && keywordHits === analysisHits &&
+                            keywordHits === analysisHits && criteria == displayedCriteria &&
                             result.posts.size == acquired && !paging && !loading
                         val baseFilter = if (filtered) displayedCriteria else PostKeywordFilter.Criteria()
                         fun applyFromAnalysis(next: PostKeywordFilter.Criteria) {
                             if (!validAnalysis()) { toast("検索結果が変更されました"); return }
-                            selectTab(0)
+                            rememberAnalysisReturn()
+                            clearTabPreview(previewCompletion)
+                            showTabContents(0)
                             applyPostFilter(next)
                         }
                         fun jumpToPost(index: Int) {
                             if (!validAnalysis()) { toast("検索結果が変更されました"); return }
                             val sourceIndex = sourceIndexes.getOrNull(index) ?: return
+                            rememberAnalysisReturn()
                             if (!filtered && criteria.active) clearKeywordSearch()
                             clearTabPreview(previewCompletion)
                             showTabContents(0)
@@ -963,6 +1012,7 @@ class ResultActivity : CheckerActivity() {
             pending -> "検索中…"
             hits == null -> "取得済み投稿を検索"
             hits.isEmpty() -> "一致なし"
+            displayedCriteria.analysisWord != null -> "${displayedCriteria.analysisWord} · ${currentHit + 1}/${hits.size}投稿"
             displayedCriteria.text.isBlank() -> "${currentHit + 1}/${hits.size}投稿"
             else -> "${currentHit + 1}/${hits.size}投稿 · ${hits.sumOf { it.count }}箇所"
         }
@@ -1016,7 +1066,7 @@ class ResultActivity : CheckerActivity() {
         val case = toggle("英字の大小を区別しない", previous.ignoreCase)
         val links = toggle("URL付きのみ", previous.linksOnly)
         val anchors = toggle("アンカー付きのみ", previous.anchorsOnly)
-        if (previous.hour != null || previous.quarter != null || previous.thread != null) {
+        if (previous.hour != null || previous.quarter != null || previous.thread != null || previous.analysisWord != null) {
             panel.addView(TextView(this).apply { text = "グラフからの絞り込みも適用中（解除で全条件をクリア）" })
         }
         val container = android.widget.ScrollView(this).apply { addView(panel) }
@@ -1138,13 +1188,13 @@ class ResultActivity : CheckerActivity() {
         val old = tab
         if (old == 3 && index != 3) stopLocalAnalysis()
         if (old == 0 && index != 0) hideKeywordKeyboard()
-        if (index == 3 && old in 0..2) previousListTab = old
+        if (index == 3 && old in 0..2 && analysisReturn == null) previousListTab = old
         tab = index
         adapter.notifyDataSetChanged()
         swipeContainer.isVisible = index != 3
         analysisPanel.isVisible = index == 3
         if (index == 3) {
-            openLocalAnalysis()
+            if (!restoreAnalysisReturn()) openLocalAnalysis()
         } else {
             if (adapter.count > 0) list.setSelectionFromTop(positions[index].coerceIn(0, adapter.count - 1), offsets[index])
         }
@@ -1940,7 +1990,8 @@ class ResultActivity : CheckerActivity() {
             quarter = state.getInt("filter_quarter", -1).takeIf { it in 0..95 },
             thread = state.getString("filter_thread"),
             linksOnly = state.getBoolean("filter_links"),
-            anchorsOnly = state.getBoolean("filter_anchors"))
+            anchorsOnly = state.getBoolean("filter_anchors"),
+            analysisWord = state.getString("filter_analysis_word"))
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -1970,6 +2021,7 @@ class ResultActivity : CheckerActivity() {
             outState.putString("filter_thread", filter.thread)
             outState.putBoolean("filter_links", filter.linksOnly)
             outState.putBoolean("filter_anchors", filter.anchorsOnly)
+            outState.putString("filter_analysis_word", filter.analysisWord)
         }
         super.onSaveInstanceState(outState)
     }

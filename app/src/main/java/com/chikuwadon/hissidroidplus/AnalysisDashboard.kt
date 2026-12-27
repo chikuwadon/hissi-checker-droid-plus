@@ -114,6 +114,18 @@ internal class AnalysisDashboard(private val activity: ResultActivity, header: V
     private var selected = initialCategory.coerceIn(CATEGORIES.indices)
     private var render: ((Int) -> Unit)? = null
 
+    private var savedScroll = 0
+    private var savedBarOffset = 0
+    fun rememberViewport() {
+        savedScroll = scroll.scrollY
+        savedBarOffset = bar.top
+    }
+    fun restoreHeader(header: View) { (bar.getChildAt(0) as LinearLayout).addView(header, 0, LinearLayout.LayoutParams(-1, -2)) }
+    fun restoreViewport() {
+        bar.setExpanded(savedBarOffset == 0, false)
+        scroll.post { scroll.scrollTo(0, savedScroll) }
+    }
+
     init {
         val collapsing = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -208,6 +220,29 @@ internal class AnalysisChart(
         layoutParams = LinearLayout.LayoutParams(-1, dp(if (type == Type.HEATMAP) 116 else 148).toInt())
     }
     private var selectedBin: Int? = null
+    var activeBin: Int? = null
+        private set
+    var selectionChanged: ((Int?) -> Unit)? = null
+    private var selectionProgress = 1f
+    private var selectionAnimator: android.animation.ValueAnimator? = null
+    /** First touch selects; a second touch on the same bin requests drill-down. */
+    fun activateBin(index: Int?): Boolean {
+        if (index != null && index == activeBin) return true
+        activeBin = index
+        selectionChanged?.invoke(index)
+        selectionAnimator?.cancel()
+        selectionProgress = 1f
+        if (index != null && AppSettings.tabAnimations(activity) && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            selectionAnimator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 360
+                interpolator = android.view.animation.OvershootInterpolator(0.8f)
+                addUpdateListener { selectionProgress = it.animatedValue as Float; invalidate() }
+                start()
+            }
+        }
+        invalidate()
+        return false
+    }
     private var progress = 1f
     private var animator: android.animation.ValueAnimator? = null
     private var animated = false
@@ -225,14 +260,19 @@ internal class AnalysisChart(
     }
     override fun onDetachedFromWindow() {
         animator?.cancel()
+        selectionAnimator?.cancel()
+        selectionProgress = 1f
         progress = 1f
         super.onDetachedFromWindow()
     }
     fun consumeSelectedBin(): Int? = selectedBin.also { selectedBin = null }
+    private var pointerClick = false
+    fun wasPointerClick(): Boolean = pointerClick.also { pointerClick = false }
     override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
         when (event.actionMasked) {
-            android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_CANCEL -> selectedBin = null
+            android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_CANCEL -> { selectedBin = null; pointerClick = false }
             android.view.MotionEvent.ACTION_UP -> {
+                pointerClick = true
                 val span = width - dp(44)
                 val vertical = height - dp(34)
                 if (isClickable && type == Type.DONUT) {
@@ -240,7 +280,7 @@ internal class AnalysisChart(
                     val y = event.y - height / 2f
                     val radius = kotlin.math.sqrt(x*x+y*y)
                     val outer = minOf(width,height)/2f
-                    if (radius in (outer-dp(30))..outer) {
+                    if (radius in (outer-dp(31))..outer) {
                         val angle = ((Math.toDegrees(kotlin.math.atan2(y.toDouble(),x.toDouble()))+450)%360).toFloat()
                         var end = 0f
                         for ((i,sweep) in sweeps.withIndex()) {
@@ -324,15 +364,33 @@ internal class AnalysisChart(
                 val total = ringTotal
                 val cx = width / 2f
                 val cy = height / 2f
-                AnalysisRing.draw(canvas, pen, ringBounds, width, height, dp(14), sweeps, ringColors, progress)
+                AnalysisRing.draw(canvas, pen, ringBounds, width, height, dp(21), sweeps, ringColors, progress, activeBin, selectionProgress)
                 pen.style = Paint.Style.FILL
-                pen.color = activity.getColor(R.color.text_primary)
+                pen.color = activeBin?.let { ringColors[it] } ?: activity.getColor(R.color.text_primary)
+                pen.typeface = Typeface.DEFAULT_BOLD
                 pen.textSize = dp(24)
-                canvas.drawText(total.toString(), cx, cy + dp(12), pen)
+                canvas.drawText((activeBin?.let { values[it] } ?: total).toString(), cx, cy + dp(12), pen)
                 pen.color = muted
+                pen.typeface = Typeface.DEFAULT
                 pen.textSize = dp(11)
-                canvas.drawText(centerLabel, cx, cy - dp(10), pen)
+                canvas.drawText(activeBin?.let { AnalysisFormat.percent(values[it], total) } ?: centerLabel, cx, cy - dp(10), pen)
             }
+        }
+        if (type != Type.DONUT) activeBin?.let { index ->
+            val hour = if (type == Type.HEATMAP) index / 4 else index
+            val count = if (type == Type.CUMULATIVE) values[index] - (values.getOrNull(index-1) ?: 0) else values[index]
+            val label = if (type == Type.HEATMAP) "%02d:%02d / %d件".format(Locale.ROOT, hour, index%4*15, count)
+                else "${hour}時台 / ${count}件"
+            val x = left + (hour + .5f) * span / 24f
+            pen.color = accent; pen.strokeWidth = dp(2)
+            canvas.drawLine(x, top, x, bottom, pen)
+            pen.textSize = dp(12); pen.typeface = Typeface.DEFAULT_BOLD; pen.textAlign = Paint.Align.CENTER
+            val half = pen.measureText(label)/2 + dp(8)
+            val center = x.coerceIn(half, maxOf(half, width-half))
+            pen.color = activity.getColor(R.color.text_primary)
+            canvas.drawRoundRect(center-half, top, center+half, top+dp(27), dp(8), dp(8), pen)
+            pen.color = ThemeColors.color(activity, R.color.surface)
+            canvas.drawText(label, center, top+dp(18), pen)
         }
     }
     private fun hourLabels(canvas: Canvas, left: Float, step: Float, y: Float) {

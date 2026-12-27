@@ -624,7 +624,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
                         left = right
                     }
                 } else {
-                    AnalysisRing.draw(canvas, paint, bounds, width, height, dp(14).toFloat(),
+                    AnalysisRing.draw(canvas, paint, bounds, width, height, dp(21).toFloat(),
                         sweeps, colors, fraction)
                 }
             }

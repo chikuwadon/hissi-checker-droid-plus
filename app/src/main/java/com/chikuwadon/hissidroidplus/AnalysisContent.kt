@@ -59,7 +59,7 @@ internal class AnalysisContent(
                     setPadding(dp(6), dp(6), dp(6), dp(8))
                     addView(text(label, 12f, muted))
                     addView(text(value, 24f, accent).apply {
-                        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                        typeface = Typeface.DEFAULT_BOLD
                         fontFeatureSettings = "tnum"
                     })
                 }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -119,7 +119,9 @@ internal class AnalysisContent(
                 isFocusable = true
                 setOnClickListener {
                     val hour = consumeSelectedBin()
-                    if (hour != null && summary.hourly[hour] > 0) onFilter(base.copy(hour = hour, quarter = null))
+                    if (hour != null) {
+                        if (activateBin(hour) && summary.hourly[hour] > 0) onFilter(base.copy(hour = hour, quarter = null))
+                    } else if (wasPointerClick()) activateBin(null)
                     else pickHour(false, if (cum) cumulative else null)
                 }
             }
@@ -148,7 +150,9 @@ internal class AnalysisContent(
                 isFocusable = true
                 setOnClickListener {
                     val quarter = consumeSelectedBin()
-                    if (quarter != null && summary.quarterHourCounts[quarter] > 0) onFilter(base.copy(hour = null, quarter = quarter))
+                    if (quarter != null) {
+                        if (activateBin(quarter) && summary.quarterHourCounts[quarter] > 0) onFilter(base.copy(hour = null, quarter = quarter))
+                    } else if (wasPointerClick()) activateBin(null)
                     else pickHour(true)
                 }
             }
@@ -166,19 +170,30 @@ internal class AnalysisContent(
     private fun LinearLayout.ring(items: List<Pair<String, Int>>, label: String = "総投稿数", tap: ((Int) -> Unit)? = null) {
         val counts = items.map { it.second }
         if (counts.sum() == 0) { note("集計対象なし"); return }
-        addView(AnalysisChart(activity, counts, AnalysisChart.Type.DONUT, label).apply {
-            contentDescription = items.joinToString("、") { "${it.first} ${it.second}" }
-            if (tap != null) {
-                isFocusable = true
-                setOnClickListener {
-                    val chosen = consumeSelectedBin()
-                    if (chosen != null && counts[chosen] > 0) tap(chosen)
-                    else ThemedMenu.choose(activity, label, items.map { "${it.first} · ${it.second}" }.toTypedArray(), -1) {
-                        if (counts[it] > 0) tap(it)
-                    }
-                }
+        val chart = AnalysisChart(activity, counts, AnalysisChart.Type.DONUT, label)
+        val legend = mutableMapOf<Int, View>()
+        fun select(index: Int) {
+            if (counts[index] <= 0) return
+            if (chart.activateBin(index)) {
+                if (tap != null) tap(index) else chart.activateBin(null)
             }
-        }, LinearLayout.LayoutParams(dp(148), dp(148)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(8) })
+        }
+        chart.contentDescription = items.joinToString("、") { "${it.first} ${it.second}" }
+        chart.isFocusable = true
+        chart.selectionChanged = { selected ->
+            legend.forEach { (i, row) ->
+                row.isSelected = selected == i
+                row.alpha = if (selected == null || selected == i) 1f else .63f
+            }
+        }
+        chart.setOnClickListener {
+            val chosen = chart.consumeSelectedBin()
+            val pointer = chart.wasPointerClick()
+            if (chosen != null) select(chosen)
+            else if (pointer) chart.activateBin(null)
+            else ThemedMenu.choose(activity, label, items.map { "${it.first} · ${it.second}" }.toTypedArray(), -1) { select(it) }
+        }
+        addView(chart, LinearLayout.LayoutParams(dp(164), dp(164)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(8) })
         items.forEachIndexed { i, (name, n) ->
             if (n == 0) return@forEachIndexed
             val row = LinearLayout(activity).apply {
@@ -186,22 +201,25 @@ internal class AnalysisContent(
                 setPadding(dp(4), dp(6), dp(4), dp(6))
                 addView(View(activity).apply { background = rounded(AnalysisChart.palette(activity, i)) },
                     LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(8) })
-                addView(text(name).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0,-2,1f))
-                addView(text("$n  ·  ${AnalysisFormat.percent(n, counts.sum())}", 13f, AnalysisChart.palette(activity, i)))
-                if (tap != null) {
-                    minimumHeight = dp(48)
-                    TouchFeedback.foreground(this)
-                    setOnClickListener { tap(i) }
-                    isFocusable = true
-                }
+                addView(column().apply {
+                    addView(text(name).apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.END })
+                    addView(text("$n 件 · ${AnalysisFormat.percent(n, counts.sum())}", 13f, AnalysisChart.palette(activity, i)).apply {
+                        typeface = Typeface.DEFAULT_BOLD
+                    })
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                minimumHeight = dp(48)
+                TouchFeedback.foreground(this)
+                setOnClickListener { select(i) }
+                isFocusable = true
             }
+            legend[i] = row
             addView(row)
         }
     }
 
     private fun LinearLayout.threadChart(interactive: Boolean, anonymous: Boolean = false) {
         val singles = threads.count { it.value == 1 }
-        if (threads.size > 5 && singles * 2 >= threads.size) {
+        if (anonymous && threads.size > 5 && singles * 2 >= threads.size) {
             metricGrid(listOf("単発投稿のスレッド" to "$singles", "複数投稿のスレッド" to "${threads.size-singles}"))
             ring(listOf("単発投稿" to singles, "複数投稿" to threads.filter { it.value > 1 }.sumOf { it.value },
                 "所属不明" to summary.unknownThread), tap = if (interactive) { i -> if (i == 2) onFilter(base.copy(thread = "")) else onCategory(3) } else null)
@@ -247,14 +265,17 @@ internal class AnalysisContent(
                     val max = summary.hourly.maxOrNull() ?: 0
                     if (max > 0) note("最多 ${summary.hourly.indices.filter { summary.hourly[it] == max }.joinToString("・")}時台 · ${max}件")
                     hourly(false, true)
+                    note("タップで件数、同じ時間帯を再タップで投稿一覧")
                     metricGrid(listOf("最大15分間" to "${summary.maximumWindowCounts[1]}件",
                         "活動グループ" to "${detail.sessions.size}組"))
                     action("投稿活動の詳細 ›") { onCategory(1) }
                 }
                 card(parent, "スレッドへの投稿傾向") {
-                    threadChart(false, anonymous = true)
-                    metricGrid(listOf("最多スレッドへの投稿率" to AnalysisFormat.percent(threads.firstOrNull()?.value ?: 0, summary.acquired),
-                        "上位3スレッドの投稿率" to AnalysisFormat.percent(threads.take(3).sumOf { it.value },summary.acquired)))
+                    threadChart(true)
+                    metricGrid(buildList {
+                        if (threads.isNotEmpty()) add("最多スレッドへの投稿率" to AnalysisFormat.percent(threads.first().value, summary.acquired))
+                        if (threads.size > 3) add("上位3スレッドの投稿率" to AnalysisFormat.percent(threads.take(3).sumOf { it.value },summary.acquired))
+                    })
                     action("スレッドの詳細 ›") { onCategory(3) }
                 }
                 card(parent, "文章の特徴") {
@@ -264,6 +285,13 @@ internal class AnalysisContent(
                         "複数スレッドに出現" to "${detail.repeated.crossThreadGroups}組"))
                     if (detail.expressions.isNotEmpty()) addView(AnalysisWordCloud(activity, detail.expressions.take(12)) { onCategory(2) })
                     action("文章の詳細 ›") { onCategory(2) }
+                }
+                card(parent, "投稿のトピックス") {
+                    metricGrid(listOf("原稿用紙換算" to "${AnalysisFormat.decimal(summary.characters / 400.0)}枚",
+                        "最短の投稿間隔" to AnalysisFormat.duration(summary.shortestIntervalSeconds),
+                        "最長の無投稿間隔" to AnalysisFormat.duration(summary.longestIntervalSeconds)))
+                    detail.wordPosts.firstOrNull()?.let { (word, count) -> note("よく使う語: $word（${count}投稿）") }
+                    note("文字数を400で割った目安。取得済み投稿のみ。")
                 }
                 card(parent, "リンク共有") {
                     ring(listOf("URL付き投稿" to summary.linkPosts, "URLなし" to summary.acquired-summary.linkPosts))
@@ -303,11 +331,11 @@ internal class AnalysisContent(
             }
             addView(buttons); addView(chart); draw(false)
             note("日時判明 ${summary.dated}件 / 不明 ${summary.acquired-summary.dated}件")
-            note("表示日時基準 · グラフをタップして投稿を絞り込み")
+            note("表示日時基準 · タップで件数、再タップで投稿一覧")
         }
         card(parent, "投稿密度") {
             heatmap(true)
-            note("15分区間 · タップして絞り込み")
+            note("15分区間 · タップで件数、再タップで投稿一覧")
             addView(heading("最大投稿密度"))
             bars(listOf(5, 15, 30, 60).zip(summary.maximumWindowCounts).map { (m,n) -> "${m}分間" to n })
             note("移動時間窓で集計（終了時刻を含まない）")
@@ -370,7 +398,7 @@ internal class AnalysisContent(
             var cloud = true
             var deduplicated = false
             var expanded = false
-            var byPosts = false
+            var byPosts = true
             fun showWords() {
                 removeAllViews()
                 addView(LinearLayout(activity).apply {
@@ -394,16 +422,29 @@ internal class AnalysisContent(
                 } else if (deduplicated) detail.uniqueExpressions else detail.expressions
                 val entries = source.take(if (expanded) 100 else 24)
                 note((if (deduplicated) "重複除外" else "全投稿") + " / " +
-                    (if (byPosts) "出現投稿数" else "出現回数") + " · タップで本文の文字列検索")
+                    (if (byPosts) "出現投稿数" else "出現回数") + " · タップで詳細、再タップで投稿一覧")
                 fun select(i: Int) {
-                    onFilter(base.copy(text = entries[i].first, mode = PostKeywordFilter.Mode.EXACT,
-                        field = PostKeywordFilter.Field.BODY, ignoreCase = true))
+                    onFilter(base.copy(analysisWord = entries[i].first))
                 }
                 if (entries.isEmpty()) note("集計対象の単語がありません")
                 else if (cloud) {
+                    val info = text("単語を選択", 14f, muted)
+                    var active = -1
                     addView(AnalysisWordCloud(activity, entries) { i ->
-                        ThemedMenu.choose(activity, "${entries[i].first} · ${entries[i].second}", arrayOf("該当投稿を検索"), -1) { select(i) }
-                    })
+                        if (active == i) select(i) else {
+                            active = i
+                            info.text = "${entries[i].first} · ${entries[i].second} / 再タップで投稿一覧"
+                        }
+                    }.apply { setOnLongClickListener {
+                        if (active < 0) false else {
+                            val word = entries[active].first
+                            ThemedMenu.choose(activity, word, arrayOf("該当投稿", "コピー"), -1) {
+                                if (it == 0) select(active) else activity.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("単語", word))
+                            }
+                            true
+                        }
+                    } })
+                    addView(info)
                     note("入りきらない単語はランキングで確認できます")
                 } else bars(entries, onClick = { select(it) })
                 if (source.size > 24) action(if (expanded) "上位24語のみ" else "さらに表示") { expanded = !expanded; showWords() }
@@ -419,6 +460,11 @@ internal class AnalysisContent(
         card(parent, "頻出語の組み合わせ") {
             note("連続する有効語2語の出現回数（同じ投稿内）")
             bars(detail.phrases.take(10))
+        }
+        if (detail.cooccurrences.isNotEmpty()) card(parent, "共起ネットワーク") {
+            note("上位語が同じ投稿内で使われた回数。線の太さは共起投稿数。")
+            addView(AnalysisCooccurrenceView(activity, detail.cooccurrences))
+            bars(detail.cooccurrences.take(8).map { "${it.first} × ${it.second}" to it.count })
         }
         card(parent, "アンカー") {
             ring(listOf("アンカー付き" to summary.anchorPosts, "アンカーなし" to summary.acquired-summary.anchorPosts))
@@ -474,7 +520,7 @@ internal class AnalysisContent(
 
     private fun threadPage(parent: LinearLayout) {
         card(parent, "スレッド別投稿割合") {
-            threadChart(false, anonymous = true)
+            threadChart(true)
             val counts = threads.map { it.value }
             var previous = -1
             var rank = 0
@@ -541,19 +587,15 @@ internal class AnalysisContent(
                 body.paged(visible.entries.toList().sortedByDescending { it.value.sumOf { pair -> pair.second } }, 10) { entry ->
                     column().apply {
                         val nested = column().apply { visibility = View.GONE }
-                        action("${entry.key}  ·  ${entry.value.sumOf { it.second }}件 ▾") {
+                        val domainCount = entry.value.sumOf { it.second }
+                        bars(listOf(entry.key to domainCount), summary.linkCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) {
+                            nested.visibility = if (nested.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                            if (nested.visibility == View.VISIBLE && nested.childCount == 0) nested.paged(entry.value, 8) { (url, count) -> linkRow(url, count) }
+                        }
+                        action("リンク ${entry.value.size}種類を表示 ▾") {
                             if (nested.visibility == View.VISIBLE) nested.visibility = View.GONE else {
                                 if (nested.childCount == 0) nested.paged(entry.value, 8) { (url,count) ->
-                                    text("${PostAnalysis.linkKindLabels[PostAnalysis.linkKind(url)]} · ${count}件\n$url").apply {
-                                        minimumHeight = dp(48); maxLines = 3; ellipsize = TextUtils.TruncateAt.MIDDLE
-                                        TouchFeedback.foreground(this); isFocusable = true
-                                        setOnClickListener {
-                                            ThemedMenu.choose(activity, "URL", arrayOf("投稿を検索", "URLをコピー"), -1) {
-                                                if (it == 0) onFilter(base.copy(text = url, mode = PostKeywordFilter.Mode.EXACT, field = PostKeywordFilter.Field.BODY, linksOnly = true))
-                                                else activity.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("URL",url))
-                                            }
-                                        }
-                                    }
+                                    linkRow(url, count)
                                 }
                                 nested.visibility = View.VISIBLE; Expressive.enter(nested)
                             }
@@ -568,6 +610,30 @@ internal class AnalysisContent(
             addView(body); redraw()
         }
     }
+    private fun linkRow(url: String, count: Int): View = column().apply {
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+        val kind = PostAnalysis.linkKindLabels[PostAnalysis.linkKind(url)]
+        val uri = runCatching { java.net.URI(url) }.getOrNull()
+        val path = uri?.rawPath?.takeIf { it.isNotBlank() && it != "/" } ?: "/"
+        addView(text("↗  $kind · ${count}回", 12f, accent).apply { typeface = Typeface.DEFAULT_BOLD })
+        addView(text(path).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.MIDDLE })
+        addView(text(url, 11f, muted).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.MIDDLE })
+        addView(LinearLayout(activity).apply {
+            listOf("投稿", "コピー", "開く").forEachIndexed { i, label ->
+                addView(ThemedMenu.formAction(activity, label).apply {
+                    gravity = Gravity.CENTER
+                    setOnClickListener {
+                        when (i) {
+                            0 -> onFilter(base.copy(text = url, mode = PostKeywordFilter.Mode.EXACT, field = PostKeywordFilter.Field.BODY, linksOnly = true))
+                            1 -> activity.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("URL",url))
+                            2 -> BrowserLauncher.open(activity, url)
+                        }
+                    }
+                }, LinearLayout.LayoutParams(0, dp(48), 1f))
+            }
+        })
+    }
+
     private fun <T> LinearLayout.paged(items: List<T>, batch: Int, row: (T) -> View) {
         if (items.isEmpty()) { note("該当なし"); return }
         val group = column()

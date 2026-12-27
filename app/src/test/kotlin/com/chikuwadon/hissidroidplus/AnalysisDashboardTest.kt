@@ -20,6 +20,13 @@ class AnalysisDashboardTest {
         assertEquals("www", PostAnalysis.normalizeWord("ＷＷＷＷ"))
         assertEquals("android", PostAnalysis.normalizeWord("Ａｎｄｒｏｉｄ"))
         assertEquals("分析", PostAnalysis.normalizeWord("分析"))
+        assertEquals("草", PostAnalysis.normalizeWord("草"))
+    }
+
+    @Test fun cooccurrenceCountsSharedPostsRatherThanAdjacentTokens() {
+        val index = mapOf("分析" to listOf(0, 2, 4), "投稿" to listOf(0, 1, 4), "草" to listOf(3))
+        assertEquals(listOf(PostAnalysis.Cooccurrence("分析", "投稿", 2)),
+            PostAnalysis.cooccurrences(index, listOf("分析", "投稿", "草")))
     }
 
     @Test fun histogramAndTemporalCountsRemainConsistentWithAcquiredCorpus() {

@@ -14,10 +14,11 @@ internal object PostKeywordFilter {
         val quarter: Int? = null,
         val thread: String? = null,
         val linksOnly: Boolean = false,
-        val anchorsOnly: Boolean = false
+        val anchorsOnly: Boolean = false,
+        val analysisWord: String? = null
     ) {
         val active: Boolean get() = text.isNotBlank() || exclude.isNotBlank() ||
-            hour != null || quarter != null || thread != null || linksOnly || anchorsOnly
+            hour != null || quarter != null || thread != null || linksOnly || anchorsOnly || analysisWord != null
         fun terms(): List<String> = if (mode == Mode.EXACT)
             listOf(text).filter { it.isNotBlank() } else split(text)
         fun excluded(): List<String> = split(exclude)
@@ -71,6 +72,7 @@ internal object PostKeywordFilter {
         val terms = criteria.terms()
         val excluded = criteria.excluded()
         val hits = ArrayList<Hit>()
+        val wordBoundaries = criteria.analysisWord?.let { android.icu.text.BreakIterator.getWordInstance(java.util.Locale.JAPANESE) }
         for ((index, post) in posts.withIndex()) {
             HttpResponseReader.checkInterrupted()
             if (criteria.thread != null && PostIndex.threadKey(post.link) != criteria.thread) continue
@@ -81,6 +83,7 @@ internal object PostKeywordFilter {
             }
             if (criteria.linksOnly && !PostAnalysis.hasLink(post.body)) continue
             if (criteria.anchorsOnly && !PostAnalysis.hasAnchor(post.body)) continue
+            if (wordBoundaries != null && !PostAnalysis.tokens(post.body, wordBoundaries).any { it == criteria.analysisWord }) continue
             val fields = when (criteria.field) {
                 Field.ALL -> listOf(post.title, post.author, post.meta, post.body)
                 Field.BODY -> listOf(post.body)

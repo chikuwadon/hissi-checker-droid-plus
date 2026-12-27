@@ -19,6 +19,7 @@ internal class AnalysisWordCloud(private val activity: Activity,
     private val density = resources.displayMetrics.density
     private val fontScale = resources.configuration.fontScale
     private var selected = -1
+    private var pressedWord = -1
     private var fraction = 1f
     private var animation: ValueAnimator? = null
     private var animationStarted = false
@@ -101,21 +102,22 @@ internal class AnalysisWordCloud(private val activity: Activity,
     }
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            selected = placed.firstOrNull { it.bounds.contains(event.x, event.y) }?.index ?: -1
+            pressedWord = placed.firstOrNull { it.bounds.contains(event.x, event.y) }?.index ?: -1
             invalidate()
         } else if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
-            selected = -1; invalidate()
+            pressedWord = -1; invalidate()
         } else if (event.actionMasked == MotionEvent.ACTION_UP &&
-            placed.none { it.index == selected && it.bounds.contains(event.x, event.y) }) selected = -1
+            placed.none { it.index == pressedWord && it.bounds.contains(event.x, event.y) }) pressedWord = -1
         return super.onTouchEvent(event)
     }
     override fun performClick(): Boolean {
         super.performClick()
-        val index = selected
-        selected = -1
+        val index = pressedWord
+        pressedWord = -1
+        selected = index
         invalidate()
         if (index in words.indices) onWord(index)
-        else ThemedMenu.choose(activity, "頻出単語", words.map { "${it.first} · ${it.second}" }.toTypedArray(), -1) { onWord(it) }
+        else ThemedMenu.choose(activity, "頻出単語", words.map { "${it.first} · ${it.second}" }.toTypedArray(), -1) { selected = it; invalidate(); onWord(it) }
         return true
     }
     override fun onDetachedFromWindow() {

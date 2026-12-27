@@ -8,8 +8,8 @@ import kotlin.math.min
 /** Shared ring geometry for local and site analysis. */
 internal object AnalysisRing {
     fun draw(canvas: Canvas, paint: Paint, bounds: RectF, width: Int, height: Int,
-        stroke: Float, sweeps: List<Float>, colors: List<Int>, fraction: Float) {
-        val radius = (min(width, height) - stroke) / 2f
+        stroke: Float, sweeps: List<Float>, colors: List<Int>, fraction: Float, selected: Int? = null, selection: Float = 1f) {
+        val radius = (min(width, height) - stroke * 1.35f) / 2f
         if (radius <= 0f) return
         val cx = width / 2f
         val cy = height / 2f
@@ -20,10 +20,16 @@ internal object AnalysisRing {
         var angle = -90f
         sweeps.forEachIndexed { index, sweep ->
             paint.color = colors[index]
+            val emphasis = if (selected == index) selection.coerceIn(0f, 1.15f) else 0f
+            paint.alpha = if (selected == null || selected == index) 255 else 120
+            paint.strokeWidth = stroke * (1f + .12f * emphasis)
+            val r = radius + stroke * .1f * emphasis
+            bounds.set(cx-r, cy-r, cx+r, cy+r)
             val gap = DistributionPalette.gap(sweep)
             val visible = min(sweep - gap, fraction * 360f - (angle + 90f) - gap / 2f)
             if (visible > 0f) canvas.drawArc(bounds, angle + gap / 2f, visible, false, paint)
             angle += sweep
         }
+        paint.alpha = 255
     }
 }

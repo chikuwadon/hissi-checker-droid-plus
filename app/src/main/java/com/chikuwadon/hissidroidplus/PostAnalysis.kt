@@ -26,11 +26,45 @@ internal object PostAnalysis {
     internal fun normalizeWord(token: String): String? {
         val normalized = Normalizer.normalize(token, Normalizer.Form.NFKC).lowercase(Locale.ROOT)
         val length = normalized.codePointCount(0, normalized.length)
-        if (normalized in stopWords || length !in 2..64 ||
+        if (normalized in stopWords || (length !in 2..64 && normalized != "草") ||
             !normalized.codePoints().anyMatch { Character.isLetter(it) }) return null
         return if (laughter.matches(normalized)) "www" else normalized
     }
 
+    /** One tokenizer for counts, phrase boundaries and exact drill-down. Null separates phrases. */
+    internal fun tokens(body: String, boundaries: BreakIterator): Sequence<String?> = sequence {
+        val clean = anchor.replace(url.replace(body, "。"), "。")
+        boundaries.setText(clean)
+        var start = boundaries.first()
+        var end = boundaries.next()
+        while (end != BreakIterator.DONE) {
+            HttpResponseReader.checkInterrupted()
+            if (end - start <= 128 && boundaries.ruleStatus >= BreakIterator.WORD_NUMBER)
+                yield(normalizeWord(clean.substring(start, end)))
+            else if ((start until end).any { !clean[it].isWhitespace() }) yield(null)
+            start = end
+            end = boundaries.next()
+        }
+    }
+    data class Cooccurrence(val first: String, val second: String, val count: Int)
+
+    internal fun cooccurrences(index: Map<String, List<Int>>, words: List<String>): List<Cooccurrence> {
+        val result = ArrayList<Cooccurrence>()
+        for (i in words.indices) for (j in i+1 until words.size) {
+            val a = index[words[i]].orEmpty()
+            val b = index[words[j]].orEmpty()
+            var x = 0; var y = 0; var count = 0
+            while (x < a.size && y < b.size) {
+                when {
+                    a[x] < b[y] -> x++
+                    a[x] > b[y] -> y++
+                    else -> { count++; x++; y++ }
+                }
+            }
+            if (count > 0) result.add(Cooccurrence(words[i], words[j], count))
+        }
+        return result.sortedWith(compareByDescending<Cooccurrence> { it.count }.thenBy { it.first }.thenBy { it.second })
+    }
     data class TimelineEntry(val sourceIndex: Int, val time: LocalDateTime)
     data class Detail(val timeline: List<TimelineEntry>, val expressions: List<Pair<String, Int>>,
         val links: List<Pair<String, Int>>, val vocabularyTruncated: Boolean, val duplicateIndexes: List<Int>,
@@ -42,7 +76,8 @@ internal object PostAnalysis {
         val urlsTruncated: Boolean = false, val uniqueUrls: Int = 0,
         val linkKinds: List<Int> = emptyList(), val repeatedUrls: Int = 0,
         val crossThreadUrls: Int = 0, val sessions: List<List<TimelineEntry>> = emptyList(),
-        val names: List<Pair<String, Int>> = emptyList())
+        val names: List<Pair<String, Int>> = emptyList(),
+        val cooccurrences: List<Cooccurrence> = emptyList())
 
     data class RepeatGroup(val indexes: List<Int>, val knownThreads: Int)
     data class SimilarPair(val first: Int, val second: Int, val percent: Int)
@@ -138,6 +173,8 @@ internal object PostAnalysis {
         val wordPosts = HashMap<String, Int>()
         val uniqueWordPosts = HashMap<String, Int>()
         val phrases = HashMap<String, Int>()
+        val wordIndex = HashMap<String, MutableList<Int>>()
+        var associations = 0
         var truncated = false
         var urlsTruncated = false
         val kinds = IntArray(5)
@@ -169,30 +206,23 @@ internal object PostAnalysis {
                     }
                 } else urlsTruncated = true
             }
-            val body = anchor.replace(url.replace(post.body, "。"), "。")
             val seenWords = HashSet<String>()
             var previous: String? = null
-            boundaries.setText(body)
-            var start = boundaries.first()
-            var end = boundaries.next()
-            while (end != BreakIterator.DONE) {
-                HttpResponseReader.checkInterrupted()
-                if (end - start <= 128 && boundaries.ruleStatus >= BreakIterator.WORD_NUMBER) {
-                    val token = body.substring(start, end)
-                    val word = normalizeWord(token)
-                    if (word != null) {
-                        count(words, word)
-                        if (!duplicate) count(uniqueWords, word)
-                        if (seenWords.add(word)) {
-                            count(wordPosts, word)
-                            if (!duplicate) count(uniqueWordPosts, word)
-                        }
-                        previous?.let { count(phrases, "$it $word") }
+            for (word in tokens(post.body, boundaries)) {
+                if (word != null) {
+                    count(words, word)
+                    if (!duplicate) count(uniqueWords, word)
+                    if (seenWords.add(word)) {
+                        count(wordPosts, word)
+                        if (!duplicate) count(uniqueWordPosts, word)
+                        if (associations < 200000 && word in wordPosts) {
+                            wordIndex.getOrPut(word) { ArrayList() }.add(index)
+                            associations++
+                        } else truncated = true
                     }
-                    previous = word
-                } else if (body.substring(start, end).any { !it.isWhitespace() }) previous = null
-                start = end
-                end = boundaries.next()
+                    previous?.let { count(phrases, "$it $word") }
+                }
+                previous = word
             }
         }
         fun ranked(map: Map<String, Int>) = map.entries
@@ -203,7 +233,8 @@ internal object PostAnalysis {
             ranked(words), ranked(links), truncated || words.size > 100 || uniqueWords.size > 100 || wordPosts.size > 100 || uniqueWordPosts.size > 100 || phrases.size > 100, duplicateIndexes, ranked(uniqueWords), ranked(wordPosts), ranked(uniqueWordPosts),
             ranked(phrases.filterValues { it > 1 }), repeatedPosts(posts),
             urlsTruncated || links.size > 100, links.size, kinds.toList(), links.count { it.value > 1 },
-            crossThread.size, sessions(sortedTimeline), ranked(names))
+            crossThread.size, sessions(sortedTimeline), ranked(names),
+            cooccurrences(wordIndex, ranked(wordPosts).take(12).map { it.first }))
     }
 
     data class Summary(

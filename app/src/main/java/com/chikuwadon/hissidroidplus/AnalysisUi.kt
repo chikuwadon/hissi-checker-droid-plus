@@ -23,7 +23,7 @@ internal object AnalysisUi {
         text = value
         textSize = 16f
         setTextColor(context.getColor(R.color.accent))
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        typeface = Typeface.DEFAULT_BOLD
         setPadding(0, 0, 0, MainNavigation.dp(context, 6))
         androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
     }
