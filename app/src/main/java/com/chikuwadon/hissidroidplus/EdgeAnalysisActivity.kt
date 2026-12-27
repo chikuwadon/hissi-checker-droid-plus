@@ -117,30 +117,11 @@ class EdgeAnalysisActivity : CheckerActivity() {
             AppBar.title(this, "ビュアデモ分析", false),
             LinearLayout.LayoutParams(0, -1, 1f)
         )
-        val open = makeText("サイトで開く", 12, getColor(R.color.accent)).apply {
-            gravity = Gravity.CENTER
-        }
-        open.setPadding(dp(8), 0, dp(8), 0)
-        TouchFeedback.foreground(open, 14)
-        toolbar.addView(open, LinearLayout.LayoutParams(-2, -1))
-        open.setOnClickListener { openBrowser() }
-        val export = makeText("画像", 12, getColor(R.color.accent)).apply {
-            gravity = Gravity.CENTER
-            minWidth = dp(48)
-            contentDescription = "分析画像の出力"
-        }
-        TouchFeedback.foreground(export, 14)
-        toolbar.addView(export, LinearLayout.LayoutParams(-2, -1))
-        export.setOnClickListener {
-            if (noticeRow.visibility != View.GONE || resultPage.visibility != View.VISIBLE ||
-                entries.childCount == 0 || started || refreshInProgress || parsingPage) {
-                android.widget.Toast.makeText(this, "分析結果の表示後に出力できます", android.widget.Toast.LENGTH_SHORT).show()
-            } else {
-                resultAnimator?.end()
-                for (i in 0 until entries.childCount) entries.getChildAt(i).clearAnimation()
-                val generation = cycle
-                analysisImages.start(entries, { cycle == generation && !started && !refreshInProgress &&
-                    noticeRow.visibility == View.GONE && resultPage.visibility == View.VISIBLE }, sensitive = true)
+        val overflow = AppBar.action(this, AppBar.Icon.MORE, "分析メニュー")
+        toolbar.addView(overflow, LinearLayout.LayoutParams(dp(48), -1))
+        overflow.setOnClickListener {
+            ThemedMenu.showOverflow(this, overflow, arrayOf("サイトで開く", "画像出力")) { which ->
+                if (which == 0) openBrowser() else exportAnalysis()
             }
         }
 
@@ -193,7 +174,13 @@ class EdgeAnalysisActivity : CheckerActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), 0, dp(12), dp(16))
         }
-        scroll.addView(entries)
+        scroll.addView(entries, FrameLayout.LayoutParams(-1, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        scroll.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
+            if (r - l != oldR - oldL) {
+                val target = minOf(r - l, dp(760))
+                if (entries.layoutParams.width != target) entries.layoutParams = entries.layoutParams.apply { width = target }
+            }
+        }
         resultPage = scroll
 
         // Keep a same-origin WebView alive for the site's own JS/session,
@@ -474,24 +461,12 @@ class EdgeAnalysisActivity : CheckerActivity() {
     }
 
     private fun newPanel(): LinearLayout {
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = GradientDrawable().apply {
-                setColor(ThemeColors.color(this@EdgeAnalysisActivity, R.color.panel))
-                cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), ThemeColors.color(this@EdgeAnalysisActivity, R.color.divider))
-            }
-        }
+        val panel = AnalysisUi.panel(this)
         entries.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         return panel
     }
 
-    private fun heading(title: String) = makeText(title, 16, getColor(R.color.accent)).apply {
-        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-        androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
-        setPadding(0, 0, 0, dp(6))
-    }
+    private fun heading(title: String) = AnalysisUi.heading(this, title)
 
     private fun renderSection(section: EdgeAnalysis.Section, join: LinearLayout?): LinearLayout? {
         val items = EdgeAnalysisPresentation.items(section.body)
@@ -622,16 +597,13 @@ class EdgeAnalysisActivity : CheckerActivity() {
         segmented: Boolean,
         explanation: (LinearLayout, String) -> Unit
     ) {
-        val dark = androidx.core.graphics.ColorUtils.calculateLuminance(ThemeColors.color(this, R.color.panel)) < .5
-        val palette = if (dark) intArrayOf(0xff28dfc4.toInt(), 0xff76baff.toInt(), 0xffffa16b.toInt(),
-            0xffb4bec8.toInt(), 0xffffda68.toInt(), 0xffa2dc68.toInt())
-        else intArrayOf(0xff006d5c.toInt(), 0xff145bb0.toInt(), 0xffac4000.toInt(),
-            0xff525e6c.toInt(), 0xff785900.toInt(), 0xff426719.toInt())
-        val colors = DistributionPalette.slots(values.map { it.label }).map { palette[it] }
+        val semanticSlots = intArrayOf(0, 1, 4, 5, 2, 3)
+        val colors = DistributionPalette.slots(values.map { it.label }).map { AnalysisChart.palette(this, semanticSlots[it]) }
         fun amount(index: Int, size: Int): TextView {
             val value = values[index].value
             return counted(numberText(value, size), value).apply { setTextColor(colors[index]) }
         }
+        val sweeps = values.map { (it.percent ?: 0) * 3.6f }
         val chart = object : View(this) {
             private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             private val bounds = RectF()
@@ -653,7 +625,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
                     }
                 } else {
                     AnalysisRing.draw(canvas, paint, bounds, width, height, dp(14).toFloat(),
-                        values.map { (it.percent ?: 0) * 3.6f }, colors, fraction)
+                        sweeps, colors, fraction)
                 }
             }
         }
@@ -853,6 +825,19 @@ class EdgeAnalysisActivity : CheckerActivity() {
         if (loaded && refreshNeeded && !started && !refreshInProgress) {
             refreshSiteAnalysis()
         }
+    }
+
+    private fun exportAnalysis() {
+            if (noticeRow.visibility != View.GONE || resultPage.visibility != View.VISIBLE ||
+                entries.childCount == 0 || started || refreshInProgress || parsingPage) {
+                android.widget.Toast.makeText(this, "分析結果の表示後に出力できます", android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                resultAnimator?.end()
+                for (i in 0 until entries.childCount) entries.getChildAt(i).clearAnimation()
+                val generation = cycle
+                analysisImages.start(entries, { cycle == generation && !started && !refreshInProgress &&
+                    noticeRow.visibility == View.GONE && resultPage.visibility == View.VISIBLE }, sensitive = true)
+            }
     }
 
     private fun openBrowser() {

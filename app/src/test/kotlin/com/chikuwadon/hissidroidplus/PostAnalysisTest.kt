@@ -57,6 +57,32 @@ class PostAnalysisTest {
         assertEquals(5, PostAnalysis.threadSegments(listOf(3), 2).sum())
     }
 
+    @Test fun repeatedGroupsDistinguishExcessFromAllMatchingPostsAndKnownThreads() {
+        val one = "https://egg.5ch.net/test/read.cgi/test/1234567890/1"
+        val two = "https://egg.5ch.net/test/read.cgi/test/1234567891/2"
+        val data = listOf(post("", "same", one), post("", "same", two),
+            post("", "same"), post("", "different", one), post("", ""))
+        val repeats = PostAnalysis.repeatedPosts(data)
+        assertEquals(1, repeats.groupCount)
+        assertEquals(3, repeats.repeatedPosts)
+        assertEquals(1, repeats.crossThreadGroups)
+        assertEquals(listOf(0, 1, 2), repeats.groups.single().indexes)
+        assertEquals(2, PostAnalysis.analyze(data).duplicateBodies)
+    }
+
+    @Test fun similarPostsExcludeExactCopiesAndRespectCandidateBounds() {
+        val body = "abcdefghijklmnopqrstuvwxyz0123456789"
+        val data = listOf(post("", body), post("", body), post("", body + "x"),
+            post("", "completely unrelated content here"), post("", "a".repeat(513)))
+        val repeats = PostAnalysis.repeatedPosts(data)
+        assertEquals(3, repeats.inspected)
+        assertEquals(1, repeats.similar.size)
+        assertEquals(0, repeats.similar.single().first)
+        assertEquals(2, repeats.similar.single().second)
+        assertTrue(repeats.similar.single().percent >= 80)
+        assertTrue(repeats.limited)
+    }
+
     @Test fun emptyInputHasNoInventedStatistics() {
         val summary = PostAnalysis.analyze(emptyList())
         assertEquals(0, summary.acquired)

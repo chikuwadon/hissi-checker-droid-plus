@@ -663,6 +663,14 @@ class ResultActivity : CheckerActivity() {
                     minWidth = 0
                     minimumWidth = 0
                     setPadding(dp(4), 0, dp(4), 0)
+                    val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+                    backgroundTintList = android.content.res.ColorStateList(states, intArrayOf(
+                        ThemeColors.color(this@ResultActivity, R.color.panel_pressed),
+                        ThemeColors.color(this@ResultActivity, R.color.button_surface)))
+                    setTextColor(android.content.res.ColorStateList(states, intArrayOf(
+                        getColor(R.color.accent), getColor(R.color.text_primary))))
+                    strokeColor = android.content.res.ColorStateList.valueOf(ThemeColors.color(this@ResultActivity, R.color.divider))
+                    rippleColor = android.content.res.ColorStateList.valueOf(getColor(R.color.ripple))
                     group.addView(this, LinearLayout.LayoutParams(0, dp(48), 1f))
                 }
             }
@@ -673,40 +681,28 @@ class ResultActivity : CheckerActivity() {
                 }
             }
             controls.addView(group, LinearLayout.LayoutParams(0, dp(48), 1f))
-        } else controls.addView(ThemedMenu.formAction(this, "独自分析").apply {
-            isClickable = false
-        }, LinearLayout.LayoutParams(0, dp(48), 1f))
-        controls.addView(TextView(this).apply {
-            text = "${snapshot.size}/${acquired}件"
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        }
+        controls.addView(ThemedMenu.formAction(this, "${snapshot.size}/${acquired}件 ▾").apply {
             textSize = 12f
-            setTextColor(getColor(R.color.text_secondary))
-            contentDescription = "取得状況、${snapshot.size}/${acquired}件"
-            isFocusable = true
-            setOnClickListener { AlertDialog.Builder(this@ResultActivity).setTitle("取得範囲")
-                .setMessage(status.text.toString() + "\n" + scopeText).setPositiveButton("閉じる", null).show() }
-            TouchFeedback.foreground(this)
-        }, LinearLayout.LayoutParams(-2, dp(48)))
-        controls.addView(AppBar.action(this, AppBar.Icon.FILTER, "分析範囲: $scope").apply {
+            contentDescription = "分析範囲: $scope、${snapshot.size}/${acquired}件"
             setOnClickListener {
                 if (!live()) return@setOnClickListener
-                if (analysisHits == null || criteria != displayedCriteria) {
-                    AlertDialog.Builder(this@ResultActivity).setTitle("分析範囲")
-                        .setMessage("取得済み全投稿を分析しています。投稿内検索を行うと絞り込み対象を選べます。")
-                        .setPositiveButton("閉じる", null).show()
-                } else {
-                    ThemedMenu.choose(this@ResultActivity, "分析範囲", arrayOf("取得済み全投稿", "絞り込み中の投稿"),
-                        if (filtered) 1 else 0) { which ->
-                        if (live() && analysisFiltered != (which == 1)) {
+                val available = analysisHits != null && criteria == displayedCriteria
+                val labels = if (available) arrayOf("取得済み全投稿", "絞り込み中の投稿", "取得状況の詳細")
+                    else arrayOf("取得状況の詳細")
+                ThemedMenu.choose(this@ResultActivity, "分析範囲", labels,
+                    if (available) (if (filtered) 1 else 0) else -1) { which ->
+                    if (live()) {
+                        if (!available || which == 2) ThemedMenu.information(this@ResultActivity, "取得範囲",
+                            status.text.toString() + "\n" + scopeText)
+                        else if (analysisFiltered != (which == 1)) {
                             analysisFiltered = which == 1
                             openLocalAnalysis()
                         }
                     }
                 }
             }
-        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        }, LinearLayout.LayoutParams(-2, dp(48)))
         controls.addView(AppBar.action(this, AppBar.Icon.SEARCH, "投稿内検索").apply {
             setOnClickListener { if (live()) findViewById<View>(R.id.toolbar_search).performClick() }
         }, LinearLayout.LayoutParams(dp(48), dp(48)))
@@ -767,7 +763,13 @@ class ResultActivity : CheckerActivity() {
                             }
                             list.setSelectionFromTop(position, 0)
                         }
-                        val renderer = AnalysisContent(this, summary, detail, snapshot, threadRows.associate { PostIndex.threadKey(it.key) to it.value }, dashboard::navigate,
+                        val renderer = AnalysisContent(this, summary, detail, snapshot, buildMap {
+                            putAll(threadRows.associate { PostIndex.threadKey(it.key) to it.value }.filterValues { it.isNotBlank() })
+                            for (post in snapshot) if (post.title.isNotBlank() && post.link.isNotBlank()) {
+                                val key = PostIndex.threadKey(post.link)
+                                if (get(key).isNullOrBlank() || get(key) == "スレッド") put(key, post.title)
+                            }
+                        }, dashboard::navigate,
                             ::applyFromAnalysis, baseFilter, ::jumpToPost)
                         dashboard.ready { category ->
                             if (validAnalysis()) {

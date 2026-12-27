@@ -37,18 +37,9 @@ internal class AnalysisContent(
         setTextColor(color)
         setPadding(0, dp(3), 0, dp(3))
     }
-    private fun heading(value: String) = text(value, 16f, accent).apply {
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
-    }
+    private fun heading(value: String) = AnalysisUi.heading(activity, value)
     private fun card(parent: LinearLayout, title: String, body: LinearLayout.() -> Unit) {
-        parent.addView(column().apply {
-            background = GradientDrawable().apply {
-                setColor(ThemeColors.color(activity, R.color.panel))
-                cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), ThemeColors.color(activity, R.color.divider))
-            }
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+        parent.addView(AnalysisUi.panel(activity).apply {
             if (title.isNotEmpty()) addView(heading(title))
             body()
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
@@ -126,7 +117,11 @@ internal class AnalysisContent(
                 values.mapIndexed { i, n -> "${i}時 $n 件" }.joinToString("、", "。")
             if (interactive) {
                 isFocusable = true
-                setOnClickListener { pickHour(false, if (cum) cumulative else null) }
+                setOnClickListener {
+                    val hour = consumeSelectedBin()
+                    if (hour != null && summary.hourly[hour] > 0) onFilter(base.copy(hour = hour, quarter = null))
+                    else pickHour(false, if (cum) cumulative else null)
+                }
             }
         }
         addView(chart)
@@ -149,7 +144,14 @@ internal class AnalysisContent(
         addView(AnalysisChart(activity, summary.quarterHourCounts, AnalysisChart.Type.HEATMAP).apply {
             contentDescription = "15分別投稿密度。横軸0～23時、縦軸00、15、30、45分。" +
                 summary.quarterHourCounts.mapIndexed { index, n -> "%02d:%02d %d件".format(Locale.ROOT,index/4,index%4*15,n) }.joinToString("、")
-            if (interactive) { isFocusable = true; setOnClickListener { pickHour(true) } }
+            if (interactive) {
+                isFocusable = true
+                setOnClickListener {
+                    val quarter = consumeSelectedBin()
+                    if (quarter != null && summary.quarterHourCounts[quarter] > 0) onFilter(base.copy(hour = null, quarter = quarter))
+                    else pickHour(true)
+                }
+            }
         })
         addView(LinearLayout(activity).apply {
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
@@ -293,7 +295,7 @@ internal class AnalysisContent(
                 column().apply {
                     minimumHeight = dp(48)
                     setPadding(0, dp(5), 0, dp(5))
-                    addView(text("${entry.time.toString().replace('T', ' ')}  ·  ${post.title.ifBlank { "スレッド不明" }}", 12f, muted).apply {
+                    addView(text("${entry.time.toString().replace('T', ' ')}  ·  ${post.title.ifBlank { if (post.link.isBlank()) "所属不明" else "タイトル未取得" }}", 12f, muted).apply {
                         maxLines = 2; ellipsize = TextUtils.TruncateAt.END
                     })
                     addView(text(post.body.replace('\n', ' ').take(220).ifBlank { "本文なし" }).apply {
@@ -307,24 +309,35 @@ internal class AnalysisContent(
         }
     }
     private fun writingPage(parent: LinearLayout) {
-        card(parent, "文字数分布") {
-            bars(histogramLabels.zip(summary.characterHistogram), summary.acquired)
-            metricGrid(listOf("平均" to average, "中央値" to AnalysisFormat.decimal(summary.medianCharacters),
-                "最短" to "${summary.minimumCharacters ?: "—"}文字", "最長" to "${summary.maximumCharacters ?: "—"}文字"))
-            note("総文字数 ${summary.characters}（コードポイント） / 総行数 ${summary.totalLines}")
-        }
         card(parent, "") {
             var cloud = true
             var deduplicated = false
             var expanded = false
+            var byPosts = false
             fun showWords() {
                 removeAllViews()
-                addView(heading("頻出単語"))
-                action(if (cloud) "ランキング表示" else "ワードクラウド表示") { cloud = !cloud; showWords() }
-                action(if (deduplicated) "集計対象：重複除外" else "集計対象：全投稿") { deduplicated = !deduplicated; showWords() }
-                val source = if (deduplicated) detail.uniqueExpressions else detail.expressions
+                addView(LinearLayout(activity).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(heading("頻出単語"), LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(AppBar.action(activity, AppBar.Icon.MORE, "頻出単語の表示設定").apply {
+                        setOnClickListener {
+                            ThemedMenu.choose(activity, "頻出単語の表示", arrayOf(
+                                if (cloud) "ランキングに切替" else "ワードクラウドに切替",
+                                if (deduplicated) "全投稿で集計" else "完全一致重複を除外",
+                                if (byPosts) "出現回数で集計" else "出現投稿数で集計"), -1) {
+                                when (it) { 0 -> cloud = !cloud; 1 -> deduplicated = !deduplicated; 2 -> byPosts = !byPosts }
+                                expanded = false
+                                showWords()
+                            }
+                        }
+                    }, LinearLayout.LayoutParams(dp(48), dp(48)))
+                })
+                val source = if (byPosts) {
+                    if (deduplicated) detail.uniqueWordPosts else detail.wordPosts
+                } else if (deduplicated) detail.uniqueExpressions else detail.expressions
                 val entries = source.take(if (expanded) 100 else 24)
-                note("出現回数 · 単語をタップして本文検索")
+                note((if (deduplicated) "重複除外" else "全投稿") + " / " +
+                    (if (byPosts) "出現投稿数" else "出現回数") + " · タップで本文の文字列検索")
                 fun select(i: Int) {
                     onFilter(base.copy(text = entries[i].first, mode = PostKeywordFilter.Mode.EXACT,
                         field = PostKeywordFilter.Field.BODY, ignoreCase = true))
@@ -358,24 +371,65 @@ internal class AnalysisContent(
             }
             showWords()
         }
-        card(parent, "アンカー・重複") {
+        card(parent, "文字数分布") {
+            bars(histogramLabels.zip(summary.characterHistogram), summary.acquired)
+            metricGrid(listOf("平均" to average, "中央値" to AnalysisFormat.decimal(summary.medianCharacters),
+                "最短" to "${summary.minimumCharacters ?: "—"}文字", "最長" to "${summary.maximumCharacters ?: "—"}文字"))
+            note("総文字数 ${summary.characters}（コードポイント） / 総行数 ${summary.totalLines}")
+        }
+        card(parent, "頻出語の組み合わせ") {
+            note("連続する有効語2語の出現回数（同じ投稿内）")
+            bars(detail.phrases.take(10))
+        }
+        card(parent, "アンカー") {
             valueRows(listOf("アンカー総数" to summary.anchors.toString(),
-                "アンカー付き投稿" to "${summary.anchorPosts}/${summary.acquired}件",
-                "完全一致の重複超過" to "${summary.duplicateBodies}/${summary.nonblankBodies}件",
-                "空白正規化後の重複超過" to "${summary.normalizedDuplicateBodies}/${summary.nonblankBodies}件"))
+                "アンカー付き投稿" to "${summary.anchorPosts}/${summary.acquired}件"))
             if (summary.anchorPosts > 0) action("アンカー付き投稿を表示 ›") { onFilter(base.copy(anchorsOnly = true)) }
-            if (detail.duplicateIndexes.isNotEmpty()) {
-                note("完全一致の重複投稿（2件目以降）")
-                paged(detail.duplicateIndexes, 10) { i ->
-                    text(posts[i].body.take(160)).apply {
-                        minimumHeight = dp(48); maxLines = 2; ellipsize = TextUtils.TruncateAt.END
-                        isFocusable = true; TouchFeedback.foreground(this)
-                        setOnClickListener { onPost(i) }
+        }
+        card(parent, "同一本文・転載候補") {
+            val repeats = detail.repeated
+            metricGrid(listOf("完全一致グループ" to "${repeats.groupCount}",
+                "該当投稿数" to "${repeats.repeatedPosts}件",
+                "複数スレッドに出現" to "${repeats.crossThreadGroups}組",
+                "重複超過" to "${summary.duplicateBodies}件"))
+            note("空白正規化後の重複超過 ${summary.normalizedDuplicateBodies}件 / 非空本文 ${summary.nonblankBodies}件")
+            paged(repeats.groups, 8) { group ->
+                column().apply {
+                    minimumHeight = dp(48)
+                    addView(text(posts[group.indexes.first()].body.take(160)).apply {
+                        maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+                    })
+                    note("${group.indexes.size}投稿 / 所属判明 ${group.knownThreads}スレッド")
+                    TouchFeedback.foreground(this); isFocusable = true
+                    setOnClickListener {
+                        val choices = group.indexes.take(100)
+                        ThemedMenu.choose(activity, if (choices.size < group.indexes.size) "一致した投稿（先頭100件）" else "一致した投稿", choices.map { i ->
+                            "${posts[i].meta.take(80)} / ${posts[i].title.take(80)}"
+                        }.toTypedArray(), -1) { onPost(choices[it]) }
+                    }
+                }
+            }
+        }
+        card(parent, "類似本文の候補") {
+            note("12～512 UTF-16単位の異なる正規化本文を最大200件比較 / 3単位集合のJaccard類似度80%以上")
+            note("比較対象 ${detail.repeated.inspected}件" + if (detail.repeated.limited) " / 表示・比較上限あり" else "")
+            paged(detail.repeated.similar, 6) { pair ->
+                column().apply {
+                    minimumHeight = dp(48)
+                    note("類似度 ${pair.percent}%")
+                    addView(text(posts[pair.first].body.take(100)).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+                    addView(text(posts[pair.second].body.take(100), 13f, muted).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+                    TouchFeedback.foreground(this); isFocusable = true
+                    setOnClickListener {
+                        ThemedMenu.choose(activity, "比較した投稿", arrayOf("1件目を見る", "2件目を見る"), -1) {
+                            onPost(if (it == 0) pair.first else pair.second)
+                        }
                     }
                 }
             }
         }
     }
+
     private fun threadPage(parent: LinearLayout) {
         card(parent, "投稿割合") { threadChart(false) }
         card(parent, "スレッド別ランキング") {
@@ -383,7 +437,7 @@ internal class AnalysisContent(
                 val avg = (summary.threadCharacterCounts[entry.key] ?: 0L).toDouble() / entry.value
                 column().apply {
                     minimumHeight = dp(48)
-                    addView(text(titles[entry.key] ?: "スレッド不明").apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+                    addView(text(titles[entry.key] ?: "タイトル未取得").apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
                     note("${entry.value}件 · ${AnalysisFormat.percent(entry.value, summary.acquired)} · 平均 ${AnalysisFormat.decimal(avg)}文字")
                     isFocusable = true; TouchFeedback.foreground(this)
                     setOnClickListener { onFilter(base.copy(thread = entry.key)) }
@@ -483,6 +537,11 @@ internal class AnalysisContent(
                 "URL付き投稿" to "${summary.linkPosts}件", "総URL数" to summary.linkCount.toString(),
                 "完全一致重複超過" to "${summary.duplicateBodies}/${summary.nonblankBodies}件",
                 "空白正規化後重複超過" to "${summary.normalizedDuplicateBodies}/${summary.nonblankBodies}件"))
+        }
+        card(this, "同一本文") {
+            valueRows(listOf("完全一致グループ" to detail.repeated.groupCount.toString(),
+                "該当投稿数" to detail.repeated.repeatedPosts.toString(),
+                "複数スレッドに出現" to detail.repeated.crossThreadGroups.toString()))
         }
         card(this, "スレッド別割合") { threadChart(false, anonymous = true) }
         note("本文・ID・スレッド名・個別URL・頻出語は非掲載")

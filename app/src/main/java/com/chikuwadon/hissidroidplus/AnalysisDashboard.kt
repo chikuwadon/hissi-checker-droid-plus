@@ -43,35 +43,43 @@ internal class AnalysisDashboard(private val activity: ResultActivity, header: V
     private val scroll = object : NestedScrollView(activity) {
         private var downX = 0f
         private var downY = 0f
-        private var horizontal = false
+        private var direction = 0 // 0 undecided, 1 horizontal, 2 vertical/multitouch
         private val slop = android.view.ViewConfiguration.get(activity).scaledTouchSlop
-        override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean {
+        override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
             when (ev.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
-                    downX = ev.x; downY = ev.y; horizontal = false
+                    downX = ev.x; downY = ev.y; direction = 0
                 }
-                android.view.MotionEvent.ACTION_MOVE -> {
+                android.view.MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (direction == 1) { direction = 3; return true }
+                    direction = 2
+                }
+                android.view.MotionEvent.ACTION_MOVE -> if (direction == 0) {
                     val dx = kotlin.math.abs(ev.x - downX)
                     val dy = kotlin.math.abs(ev.y - downY)
                     if (dx > slop * 2 && dx > dy * 1.5f) {
-                        horizontal = true
+                        direction = 1
+                        val cancel = android.view.MotionEvent.obtain(ev)
+                        cancel.action = android.view.MotionEvent.ACTION_CANCEL
+                        super.dispatchTouchEvent(cancel)
+                        cancel.recycle()
                         parent.requestDisallowInterceptTouchEvent(true)
-                        return true
-                    }
+                    } else if (dy > slop) direction = 2
                 }
             }
-            return super.onInterceptTouchEvent(ev)
-        }
-        override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
-            if (horizontal) {
-                if (ev.actionMasked == android.view.MotionEvent.ACTION_UP) {
+            if (direction == 1 || direction == 3) {
+                if (ev.actionMasked == android.view.MotionEvent.ACTION_UP ||
+                    ev.actionMasked == android.view.MotionEvent.ACTION_CANCEL) {
                     val dx = ev.x - downX
-                    if (kotlin.math.abs(dx) >= dp(64)) navigate((selected + if (dx < 0) 1 else -1).coerceIn(CATEGORIES.indices))
-                    horizontal = false
-                } else if (ev.actionMasked == android.view.MotionEvent.ACTION_CANCEL) horizontal = false
+                    val next = selected + if (dx < 0) 1 else -1
+                    if (direction == 1 && ev.actionMasked == android.view.MotionEvent.ACTION_UP &&
+                        kotlin.math.abs(dx) >= dp(64) && next in CATEGORIES.indices) navigate(next)
+                    direction = 0
+                    parent.requestDisallowInterceptTouchEvent(false)
+                }
                 return true
             }
-            return super.onTouchEvent(ev)
+            return super.dispatchTouchEvent(ev)
         }
     }.apply {
         isFillViewport = true
@@ -158,9 +166,31 @@ internal class AnalysisChart(
     private val accent = activity.getColor(R.color.accent)
     private val muted = activity.getColor(R.color.text_secondary)
     private val grid = ThemeColors.color(activity, R.color.divider)
+    private val ringBounds = android.graphics.RectF()
+    private val ringTotal = if (type == Type.DONUT) values.sum() else 0
+    private val sweeps = if (type == Type.DONUT) values.map { if (ringTotal == 0) 0f else 360f * it / ringTotal } else emptyList()
+    private val ringColors = if (type == Type.DONUT) values.indices.map { palette(activity, it) } else emptyList()
     private val maximum = (values.maxOrNull() ?: 0).coerceAtLeast(1)
     init {
         layoutParams = LinearLayout.LayoutParams(-1, dp(if (type == Type.HEATMAP) 116 else 148).toInt())
+    }
+    private var selectedBin: Int? = null
+    fun consumeSelectedBin(): Int? = selectedBin.also { selectedBin = null }
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        when (event.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_CANCEL -> selectedBin = null
+            android.view.MotionEvent.ACTION_UP -> {
+                val span = width - dp(44)
+                val vertical = height - dp(34)
+                if (isClickable && span > 0 && vertical > 0 && event.x >= dp(34) && event.x < width - dp(10) &&
+                    event.y >= dp(10) && event.y < height - dp(24)) {
+                    val hour = ((event.x - dp(34)) * 24 / span).toInt().coerceIn(0, 23)
+                    selectedBin = if (type == Type.HEATMAP) hour * 4 +
+                        ((event.y - dp(10)) * 4 / vertical).toInt().coerceIn(0, 3) else hour
+                }
+            }
+        }
+        return super.onTouchEvent(event)
     }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -225,12 +255,10 @@ internal class AnalysisChart(
                 hourLabels(canvas, left, step, bottom + dp(15))
             }
             Type.DONUT -> {
-                val total = values.sum()
+                val total = ringTotal
                 val cx = width / 2f
                 val cy = height / 2f
-                AnalysisRing.draw(canvas, pen, android.graphics.RectF(), width, height, dp(14),
-                    values.map { if (total == 0) 0f else 360f * it / total },
-                    values.indices.map { palette(activity, it) }, 1f)
+                AnalysisRing.draw(canvas, pen, ringBounds, width, height, dp(14), sweeps, ringColors, 1f)
                 pen.style = Paint.Style.FILL
                 pen.color = activity.getColor(R.color.text_primary)
                 pen.textSize = dp(24)
@@ -248,7 +276,7 @@ internal class AnalysisChart(
             canvas.drawText("${hour}時", left + (hour + .5f) * step, y, pen)
     }
     companion object {
-        fun palette(activity: ResultActivity, index: Int): Int {
+        fun palette(activity: android.content.Context, index: Int): Int {
             val colors = intArrayOf(R.color.accent, R.color.analysis_blue, R.color.analysis_gold,
                 R.color.analysis_green, R.color.analysis_orange, R.color.text_secondary, R.color.text_primary)
             return activity.getColor(colors[index.coerceIn(colors.indices)])

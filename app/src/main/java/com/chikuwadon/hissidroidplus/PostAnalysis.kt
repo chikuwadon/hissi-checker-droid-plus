@@ -34,7 +34,59 @@ internal object PostAnalysis {
     data class TimelineEntry(val sourceIndex: Int, val time: LocalDateTime)
     data class Detail(val timeline: List<TimelineEntry>, val expressions: List<Pair<String, Int>>,
         val links: List<Pair<String, Int>>, val vocabularyTruncated: Boolean, val duplicateIndexes: List<Int>,
-        val uniqueExpressions: List<Pair<String, Int>> = emptyList())
+        val uniqueExpressions: List<Pair<String, Int>> = emptyList(),
+        val wordPosts: List<Pair<String, Int>> = emptyList(),
+        val uniqueWordPosts: List<Pair<String, Int>> = emptyList(),
+        val phrases: List<Pair<String, Int>> = emptyList(),
+        val repeated: RepeatedPosts = RepeatedPosts(emptyList(), 0, 0, 0, emptyList(), 0, false))
+
+    data class RepeatGroup(val indexes: List<Int>, val knownThreads: Int)
+    data class SimilarPair(val first: Int, val second: Int, val percent: Int)
+    data class RepeatedPosts(val groups: List<RepeatGroup>, val groupCount: Int,
+        val repeatedPosts: Int, val crossThreadGroups: Int, val similar: List<SimilarPair>,
+        val inspected: Int, val limited: Boolean)
+
+    /** Exact groups over all nonblank bodies; similarity is an explicitly bounded sample
+     * of distinct, whitespace-normalized bodies using character trigram Jaccard. */
+    internal fun repeatedPosts(posts: List<CheckerResult.Post>): RepeatedPosts {
+        val exact = LinkedHashMap<String, MutableList<Int>>()
+        for ((i, post) in posts.withIndex()) {
+            HttpResponseReader.checkInterrupted()
+            if (post.body.isNotBlank()) exact.getOrPut(post.body) { ArrayList(1) }.add(i)
+        }
+        val groups = exact.values.filter { it.size > 1 }.map { indexes ->
+            RepeatGroup(indexes, indexes.map { PostIndex.threadKey(posts[it].link) }.filter { it.isNotBlank() }.distinct().size)
+        }.sortedByDescending { it.indexes.size }
+        val samples = LinkedHashMap<String, Pair<Int, Set<String>>>()
+        val whitespace = Regex("[\\s　]+")
+        var limited = false
+        for ((body, indexes) in exact) {
+            HttpResponseReader.checkInterrupted()
+            val value = whitespace.replace(Normalizer.normalize(body, Normalizer.Form.NFKC).trim(), " ")
+            if (value.length < 12 || samples.containsKey(value)) continue
+            if (value.length > 512 || samples.size >= 200) { limited = true; continue }
+            samples[value] = indexes.first() to (0..value.length - 3).mapTo(HashSet()) { value.substring(it, it + 3) }
+        }
+        val candidates = samples.values.toList()
+        val pairs = ArrayList<SimilarPair>()
+        for (i in candidates.indices) {
+            HttpResponseReader.checkInterrupted()
+            val (first, a) = candidates[i]
+            for (j in i + 1 until candidates.size) {
+                val (second, b) = candidates[j]
+                val small = minOf(a.size, b.size)
+                val large = maxOf(a.size, b.size)
+                if (small * 5 < large * 4) continue
+                val intersection = if (a.size <= b.size) a.count { it in b } else b.count { it in a }
+                val union = a.size + b.size - intersection
+                if (union > 0 && intersection * 5 >= union * 4)
+                    pairs.add(SimilarPair(first, second, intersection * 100 / union))
+            }
+        }
+        return RepeatedPosts(groups.take(100), groups.size, groups.sumOf { it.indexes.size },
+            groups.count { it.knownThreads > 1 }, pairs.sortedByDescending { it.percent }.take(30),
+            candidates.size, limited || groups.size > 100 || pairs.size > 30)
+    }
 
     /** Compute expensive details on demand, bounding distinct-key storage. */
     fun details(posts: List<CheckerResult.Post>): Detail {
@@ -45,6 +97,9 @@ internal object PostAnalysis {
         val words = HashMap<String, Int>()
         val uniqueWords = HashMap<String, Int>()
         val links = HashMap<String, Int>()
+        val wordPosts = HashMap<String, Int>()
+        val uniqueWordPosts = HashMap<String, Int>()
+        val phrases = HashMap<String, Int>()
         var truncated = false
         fun count(map: MutableMap<String, Int>, key: String) {
             val old = map[key]
@@ -62,6 +117,8 @@ internal object PostAnalysis {
                 if (match.value.length <= 2048) count(links, match.value) else truncated = true
             }
             val body = url.replace(post.body, " ")
+            val seenWords = HashSet<String>()
+            var previous: String? = null
             boundaries.setText(body)
             var start = boundaries.first()
             var end = boundaries.next()
@@ -69,8 +126,18 @@ internal object PostAnalysis {
                 HttpResponseReader.checkInterrupted()
                 if (end - start <= 128 && boundaries.ruleStatus >= BreakIterator.WORD_NUMBER) {
                     val token = body.substring(start, end)
-                    normalizeWord(token)?.let { count(words, it); if (!duplicate) count(uniqueWords, it) }
-                }
+                    val word = normalizeWord(token)
+                    if (word != null) {
+                        count(words, word)
+                        if (!duplicate) count(uniqueWords, word)
+                        if (seenWords.add(word)) {
+                            count(wordPosts, word)
+                            if (!duplicate) count(uniqueWordPosts, word)
+                        }
+                        previous?.let { count(phrases, "$it $word") }
+                    }
+                    previous = word
+                } else if (body.substring(start, end).any { !it.isWhitespace() }) previous = null
                 start = end
                 end = boundaries.next()
             }
@@ -79,7 +146,8 @@ internal object PostAnalysis {
             .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
             .take(100).map { it.key to it.value }
         return Detail(timeline.sortedWith(compareBy<TimelineEntry> { it.time }.thenBy { it.sourceIndex }),
-            ranked(words), ranked(links), truncated || words.size > 100 || uniqueWords.size > 100 || links.size > 100, duplicateIndexes, ranked(uniqueWords))
+            ranked(words), ranked(links), truncated || words.size > 100 || uniqueWords.size > 100 || wordPosts.size > 100 || uniqueWordPosts.size > 100 || phrases.size > 100 || links.size > 100, duplicateIndexes, ranked(uniqueWords), ranked(wordPosts), ranked(uniqueWordPosts),
+            ranked(phrases.filterValues { it > 1 }), repeatedPosts(posts))
     }
 
     data class Summary(

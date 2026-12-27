@@ -283,6 +283,18 @@ object ThemedMenu {
         }
     }
 
+    internal fun information(a: Activity, heading: String, message: String) {
+        if (a.isFinishing || a.isDestroyed) return
+        val panel = column(a, 14)
+        panel.addView(title(a, heading))
+        panel.addView(text(a, message, 14, a.getColor(R.color.text_primary)).apply {
+            setPadding(dp(a, 8), dp(a, 4), dp(a, 8), dp(a, 12))
+        })
+        val holder = arrayOfNulls<AlertDialog>(1)
+        addClose(a, panel, holder)
+        holder[0] = dialog(a, panel)
+    }
+
     @JvmStatic
     fun choose(
         a: Activity, heading: String, labels: Array<String>,
@@ -293,6 +305,19 @@ object ThemedMenu {
         panel.addView(title(a, heading))
         val holder = arrayOfNulls<AlertDialog>(1)
         var actionPending = false
+        val options = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = object : android.widget.ScrollView(a) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val max = (a.resources.displayMetrics.heightPixels * .55f).toInt()
+                val requested = View.MeasureSpec.getSize(heightMeasureSpec)
+                val cap = if (View.MeasureSpec.getMode(heightMeasureSpec) == View.MeasureSpec.UNSPECIFIED) max
+                    else minOf(max, requested)
+                super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(cap, View.MeasureSpec.AT_MOST))
+            }
+        }.apply {
+            addView(options, ViewGroup.LayoutParams(-1, -2))
+        }
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, -2))
         labels.forEachIndexed { index, value ->
             val row = LinearLayout(a).apply {
                 gravity = Gravity.CENTER_VERTICAL
@@ -306,7 +331,7 @@ object ThemedMenu {
             val check = text(a, if (index == selectedIndex) "✓" else "", 19,
                 a.getColor(R.color.accent)).apply { gravity = Gravity.CENTER }
             row.addView(check, LinearLayout.LayoutParams(dp(a, 42), dp(a, 42)))
-            panel.addView(row)
+            options.addView(row)
             row.setOnClickListener {
                 if (actionPending) return@setOnClickListener
                 actionPending = true
