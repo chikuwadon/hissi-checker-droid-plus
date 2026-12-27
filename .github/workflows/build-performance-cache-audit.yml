@@ -1,6 +1,9 @@
 name: Build Performance & Cache Audit
 
 on:
+  pull_request:
+    branches: [dev]
+    paths: ['.github/workflows/build-performance-cache-audit.yml']
   workflow_dispatch:
     inputs:
       mode:
@@ -47,8 +50,8 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          AUDIT_MODE: ${{ inputs.mode }}
-          AUDIT_SAMPLES: ${{ inputs.samples }}
+          AUDIT_MODE: ${{ inputs.mode || 'full' }}
+          AUDIT_SAMPLES: ${{ inputs.samples || '1' }}
           AUDIT_BASELINE: ${{ inputs.baseline }}
         run: |
           set -euo pipefail
