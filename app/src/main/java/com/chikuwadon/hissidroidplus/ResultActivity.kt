@@ -563,7 +563,7 @@ class ResultActivity : CheckerActivity() {
                 runOnUiThread {
                     if (!dialog.isShowing || isDestroyed || isFinishing) return@runOnUiThread
                     content.removeAllViews()
-                    fun section(title: String, value: String) {
+                    fun section(title: String, value: String, visual: View? = null) {
                         val header = TextView(this).apply {
                             text = title
                             textSize = 18f
@@ -575,7 +575,10 @@ class ResultActivity : CheckerActivity() {
                             setPadding(0, 0, 0, dp(12))
                         }
                         header.contentDescription = title + "、折りたたみ切替"
-                        header.setOnClickListener { body.isVisible = !body.isVisible }
+                        header.setOnClickListener {
+                            body.isVisible = !body.isVisible
+                            visual?.isVisible = body.isVisible
+                        }
                         val card = com.google.android.material.card.MaterialCardView(this).apply {
                             radius = dp(20).toFloat()
                             cardElevation = 0f
@@ -584,6 +587,7 @@ class ResultActivity : CheckerActivity() {
                             orientation = LinearLayout.VERTICAL
                             setPadding(dp(16), dp(4), dp(16), dp(4))
                             addView(header)
+                            if (visual != null) addView(visual)
                             addView(body)
                         }
                         card.addView(group)
@@ -595,16 +599,87 @@ class ResultActivity : CheckerActivity() {
                             isCheckable = false
                             setOnClickListener {
                                 body.isVisible = true
+                                visual?.isVisible = true
                                 scroll.post { scroll.smoothScrollTo(0, card.top) }
                             }
                         })
                     }
                     section("基本集計", "取得投稿: ${summary.acquired}件\n日時判明: ${summary.dated}件\nスレッド: ${summary.threadCounts.size}件\n文字数: ${summary.characters}\nアンカー: ${summary.anchors}\n重複本文: ${summary.duplicateBodies}件")
+                    fun chartColor(): Int {
+                        val value = android.util.TypedValue()
+                        theme.resolveAttribute(com.google.android.material.R.attr.colorPrimary, value, true)
+                        return if (value.resourceId != 0) androidx.core.content.ContextCompat.getColor(this, value.resourceId) else value.data
+                    }
+                    val hourlyChart = object : View(this) {
+                        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                        override fun onDraw(canvas: Canvas) {
+                            super.onDraw(canvas)
+                            val maximum = (summary.hourly.maxOrNull() ?: 0).coerceAtLeast(1)
+                            val step = width / 24f
+                            val bottom = height - dp(24).toFloat()
+                            paint.color = chartColor()
+                            for ((hour, count) in summary.hourly.withIndex()) {
+                                val left = hour * step + step * 0.15f
+                                val top = bottom - (bottom - dp(8)) * count / maximum
+                                canvas.drawRoundRect(left, top, left + step * 0.7f, bottom, dp(2).toFloat(), dp(2).toFloat(), paint)
+                            }
+                            paint.textSize = dp(10).toFloat()
+                            for (hour in 0..23 step 6) canvas.drawText(hour.toString(), hour * step, height - dp(5).toFloat(), paint)
+                        }
+                    }.apply {
+                        layoutParams = LinearLayout.LayoutParams(-1, dp(144))
+                        contentDescription = "時間帯別投稿数の棒グラフ"
+                    }
+                    val threadGroups = summary.threadCounts.values.sortedDescending()
+                    val segments = threadGroups.take(5) + listOf(threadGroups.drop(5).sum() + summary.unknownThread)
+                    val donut = object : View(this) {
+                        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                        override fun onDraw(canvas: Canvas) {
+                            super.onDraw(canvas)
+                            val total = segments.sum().coerceAtLeast(1)
+                            val radius = minOf(width, height) * 0.35f
+                            val cx = width / 2f
+                            val cy = height / 2f
+                            val rect = android.graphics.RectF(cx-radius, cy-radius, cx+radius, cy+radius)
+                            paint.style = android.graphics.Paint.Style.STROKE
+                            paint.strokeWidth = dp(20).toFloat()
+                            var angle = -90f
+                            segments.forEachIndexed { index, count ->
+                                if (count > 0) {
+                                    paint.color = chartColor()
+                                    paint.alpha = (255 - index * 35).coerceAtLeast(80)
+                                    val sweep = 360f * count / total
+                                    canvas.drawArc(rect, angle, sweep, false, paint)
+                                    angle += sweep
+                                }
+                            }
+                        }
+                    }.apply {
+                        layoutParams = LinearLayout.LayoutParams(-1, dp(160))
+                        contentDescription = "スレッド別投稿割合"
+                    }
+                    section("スレッド別", segments.mapIndexed { i, count ->
+                        if (i < segments.lastIndex) "上位${i+1}: ${count}件" else "その他・不明: ${count}件"
+                    }.joinToString("\n"), donut)
                     section("時間帯別", summary.hourly.mapIndexed { hour, count ->
                         "%02d時: %d件".format(java.util.Locale.ROOT, hour, count)
-                    }.joinToString("\n"))
+                    }.joinToString("\n"), hourlyChart)
                     section("投稿間隔", "最短: ${summary.shortestIntervalSeconds ?: "不明"}秒\n最長: ${summary.longestIntervalSeconds ?: "不明"}秒\n平均: ${summary.averageIntervalSeconds?.let { "%.1f".format(java.util.Locale.ROOT, it) } ?: "不明"}秒")
-                    section("頻出単語", detail.expressions.joinToString("\n") { (word, count) -> "$word: $count" }.ifEmpty { "該当なし" })
+                    val cloud = com.google.android.material.chip.ChipGroup(this).apply {
+                        val max = detail.expressions.firstOrNull()?.second?.coerceAtLeast(1) ?: 1
+                        detail.expressions.take(30).forEach { (word, count) ->
+                            addView(com.google.android.material.chip.Chip(this@ResultActivity).apply {
+                                text = word
+                                textSize = 12f + 12f * count / max
+                                isClickable = false
+                                contentDescription = "$word、${count}回"
+                            })
+                        }
+                    }
+                    section("タイムライン", detail.timeline.take(200).joinToString("\n") {
+                        "${it.time.toString().replace('T', ' ')}  投稿 ${it.sourceIndex + 1}"
+                    }.ifEmpty { "日時判明の投稿なし" } + if (detail.timeline.size > 200) "\n先頭200件を表示" else "")
+                    section("頻出単語", detail.expressions.joinToString("\n") { (word, count) -> "$word: $count" }.ifEmpty { "該当なし" }, cloud)
                     section("URL", detail.links.joinToString("\n") { (url, count) -> "$url: $count" }.ifEmpty { "該当なし" })
                     if (detail.vocabularyTruncated) section("集計上限", "一部の単語またはURLは集計上限により省略されました")
                 }
