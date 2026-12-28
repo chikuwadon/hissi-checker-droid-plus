@@ -4,6 +4,12 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 class EdgeAnalysisPresentationTest {
+    @Test fun multipleCardsAndNewHeadingLevelsPreserveUnknownSections() {
+        val result = EdgeAnalysis.parse("""<div id="wt"><div class="d-box"><h5>新分類</h5><div>A:60% / B:40%</div></div><div class="d-box"><h6>追加分析</h6><div>未知の説明</div></div></div>""")
+        assertEquals(listOf("新分類", "追加分析"), result.sections.map { it.title })
+        assertTrue(result.sections[1].body.contains("未知の説明"))
+    }
+
     @Test fun completeSiteDistributionKeepsEachLabelAndZeroWithoutDuplicateRows() {
         val section = EdgeAnalysis.parse("""
             <div id="wt"><div class="d-box"><h3>投稿分類</h3>

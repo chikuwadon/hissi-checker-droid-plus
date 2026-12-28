@@ -38,7 +38,7 @@ class EdgeAnalysis private constructor(
         private val NARRATIVE_PREFIX = Regex("^[\\s/]+")
         private fun isHeading(element: Element): Boolean =
             element.hasClass("title") || when (element.tagName()) {
-                "h2", "h3", "h4" -> true
+                "h2", "h3", "h4", "h5", "h6" -> true
                 else -> false
             }
 
@@ -63,11 +63,12 @@ class EdgeAnalysis private constructor(
                 !start.hasClass("disabled")
 
             val result = ArrayList<Section>()
-            val box = doc.selectFirst("#toggle-w-tawindow .box.d-box")
-                ?: doc.selectFirst("#toggle-w-tawindow .d-box")
-                ?: doc.selectFirst("#wt .d-box")
-                ?: doc.selectFirst("#toggle-w-tawindow")
-            if (box != null) {
+            val root = doc.selectFirst("#toggle-w-tawindow") ?: doc.selectFirst("#wt")
+            val candidates = root?.select(".d-box")?.toList().orEmpty()
+            val boxes = candidates.filter { candidate ->
+                candidate.parents().none { it in candidates }
+            }.ifEmpty { listOfNotNull(root) }
+            for (box in boxes) {
                 var title = ""
                 val body = StringBuilder()
                 val notes = StringBuilder()
@@ -181,7 +182,7 @@ class EdgeAnalysis private constructor(
             val result = ArrayList<Element>()
             for (child in box.children()) {
                 val heading = isHeading(child)
-                if (!heading && child.selectFirst(".title,h2,h3,h4") != null)
+                if (!heading && child.selectFirst(".title,h2,h3,h4,h5,h6") != null)
                     result.addAll(analysisChildren(child))
                 else result.add(child)
             }
