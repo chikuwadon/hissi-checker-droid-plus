@@ -101,7 +101,7 @@ jobs:
         run: bash tools/ci-android-sdk.sh
       - name: Run Android lint
         shell: bash
-        run: bash tools/gradle-retry.sh --profile -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=4 --daemon -Pkotlin.incremental=false :app:lintDebug
+        run: bash tools/gradle-retry.sh --profile -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=2 --daemon -Pkotlin.incremental=false :app:lintDebug
       - name: Summarize lint findings
         if: always()
         run: |
