@@ -642,7 +642,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
                         left = right
                     }
                 } else {
-                    AnalysisRing.draw(canvas, paint, bounds, width, height, dp(21).toFloat(),
+                    AnalysisRing.draw(canvas, paint, bounds, width, height, min(width, height) * .12f,
                         sweeps, colors, fraction, selected, emphasis)
                 }
             }
@@ -676,7 +676,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
                 val radius = kotlin.math.sqrt(x*x+y*y)
                 val angle = if (segmented) event.x / chart.width.coerceAtLeast(1) * 360f else
                     ((Math.toDegrees(kotlin.math.atan2(y.toDouble(), x.toDouble())) + 450.0) % 360.0).toFloat()
-                if (segmented || radius in dp(23).toFloat()..(chart.width / 2f)) {
+                if (segmented || radius in (min(chart.width, chart.height) * .34f)..(min(chart.width, chart.height) / 2f)) {
                     var end = 0f
                     hit = sweeps.indices.firstOrNull { i -> end += sweeps[i]; angle < end }
                 }
@@ -686,8 +686,8 @@ class EdgeAnalysisActivity : CheckerActivity() {
         chart.setOnClickListener { select(hit); hit = null }
         fun bindLegend(index: Int, view: View) {
             legends[index] = view
+            view.minimumHeight = dp(if (segmented) 48 else 36)
             if ((values[index].percent ?: 0) > 0) {
-                view.minimumHeight = dp(48)
                 view.isFocusable = true
                 view.setOnClickListener { select(index) }
             }
@@ -695,19 +695,20 @@ class EdgeAnalysisActivity : CheckerActivity() {
         // The textual legend carries every value, including zero.
         frames.add { chart.fraction = it; chart.invalidate() }
         chart.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        val horizontal = !segmented && resources.configuration.screenWidthDp >= 340 && values.all { it.label.length <= 12 } &&
+        val horizontal = !segmented && resources.configuration.screenWidthDp >= 360 && values.all { it.label.length <= 12 } &&
             resources.configuration.fontScale <= 1.25f
         val group = LinearLayout(this).apply {
             orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER
         }
         parent.addView(group, LinearLayout.LayoutParams(-1, -2))
         if (segmented) {
             group.addView(chart, LinearLayout.LayoutParams(-1, dp(24)).apply { bottomMargin = dp(5) })
         } else {
             val ring = FrameLayout(this)
-            val ringParams = LinearLayout.LayoutParams(dp(104), dp(104)).apply {
-                if (horizontal) marginEnd = dp(12) else gravity = Gravity.CENTER_HORIZONTAL
+            val ringSize = if (horizontal) (resources.configuration.screenWidthDp * .38f).toInt().coerceIn(136, 152) else 144
+            val ringParams = LinearLayout.LayoutParams(dp(ringSize), dp(ringSize)).apply {
+                if (horizontal) marginEnd = dp(16) else gravity = Gravity.CENTER_HORIZONTAL
             }
             group.addView(ring, ringParams)
             ring.addView(chart, FrameLayout.LayoutParams(-1, -1))
@@ -719,7 +720,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 }
                 val name = makeText(leading.label, 11, getColor(R.color.text_secondary))
-                if (name.paint.measureText(leading.label) <= dp(54)) center.addView(name, -2, -2)
+                if (name.paint.measureText(leading.label) <= dp(ringSize / 2)) center.addView(name, -2, -2)
                 val centerAmount = amount(values.indexOf(leading), 18)
                 center.addView(centerAmount, -2, -2)
                 centerUpdate = { index ->
@@ -754,7 +755,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
             return
         }
         val legendColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        group.addView(legendColumn, if (horizontal) LinearLayout.LayoutParams(0, -2, 1f)
+        group.addView(legendColumn, if (horizontal) LinearLayout.LayoutParams(dp(136), -2)
             else LinearLayout.LayoutParams(-1, -2))
         values.forEachIndexed { index, item ->
             val legend = LinearLayout(this).apply {
