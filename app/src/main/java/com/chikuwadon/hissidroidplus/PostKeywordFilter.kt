@@ -15,10 +15,17 @@ internal object PostKeywordFilter {
         val thread: String? = null,
         val linksOnly: Boolean = false,
         val anchorsOnly: Boolean = false,
-        val analysisWord: String? = null
+        val analysisWord: String? = null,
+        val analysisUrls: Set<String> = emptySet(),
+        val priorWords: Set<String> = emptySet()
     ) {
         val active: Boolean get() = text.isNotBlank() || exclude.isNotBlank() ||
-            hour != null || quarter != null || thread != null || linksOnly || anchorsOnly || analysisWord != null
+            hour != null || quarter != null || thread != null || linksOnly || anchorsOnly || analysisWord != null ||
+            analysisUrls.isNotEmpty() || priorWords.isNotEmpty()
+        fun atHour(value: Int) = copy(hour = value)
+        fun withUrl(url: String) = copy(linksOnly = true, analysisUrls = analysisUrls + url)
+        fun withWord(word: String) = copy(analysisWord = word,
+            priorWords = if (analysisWord == null) priorWords else priorWords + analysisWord)
         fun terms(): List<String> = if (mode == Mode.EXACT)
             listOf(text).filter { it.isNotBlank() } else split(text)
         fun excluded(): List<String> = split(exclude)
@@ -52,6 +59,20 @@ internal object PostKeywordFilter {
     fun highlight(text: String, criteria: Criteria): List<Match> =
         merge(criteria.terms().flatMap { ranges(text, it, criteria.ignoreCase) })
 
+    private fun urlMatches(body: String, required: Set<String>): List<Match>? {
+        if (required.isEmpty()) return emptyList()
+        val remaining = required.toMutableSet()
+        val matches = ArrayList<Match>()
+        for (match in PostAnalysis.urlsIn(body)) {
+            HttpResponseReader.checkInterrupted()
+            if (match.value in required) {
+                remaining.remove(match.value)
+                matches.add(Match(match.range.first, match.range.last + 1))
+            }
+        }
+        return matches.takeIf { remaining.isEmpty() }
+    }
+
     private fun merge(matches: List<Match>): List<Match> {
         val merged = ArrayList<Match>()
         for (match in matches.sortedBy { it.start }) {
@@ -72,7 +93,8 @@ internal object PostKeywordFilter {
         val terms = criteria.terms()
         val excluded = criteria.excluded()
         val hits = ArrayList<Hit>()
-        val wordBoundaries = criteria.analysisWord?.let { android.icu.text.BreakIterator.getWordInstance(java.util.Locale.JAPANESE) }
+        val words = criteria.priorWords + listOfNotNull(criteria.analysisWord)
+        val wordBoundaries = if (words.isEmpty()) null else android.icu.text.BreakIterator.getWordInstance(java.util.Locale.JAPANESE)
         for ((index, post) in posts.withIndex()) {
             HttpResponseReader.checkInterrupted()
             if (criteria.thread != null && PostIndex.threadKey(post.link) != criteria.thread) continue
@@ -81,9 +103,16 @@ internal object PostKeywordFilter {
                 if (criteria.hour != null && time.hour != criteria.hour) continue
                 if (criteria.quarter != null && time.hour * 4 + time.minute / 15 != criteria.quarter) continue
             }
-            if (criteria.linksOnly && !PostAnalysis.hasLink(post.body)) continue
+            val urlRanges = urlMatches(post.body, criteria.analysisUrls) ?: continue
+            if (criteria.linksOnly && urlRanges.isEmpty() && !PostAnalysis.hasLink(post.body)) continue
             if (criteria.anchorsOnly && !PostAnalysis.hasAnchor(post.body)) continue
-            if (wordBoundaries != null && !PostAnalysis.tokens(post.body, wordBoundaries).any { it == criteria.analysisWord }) continue
+            if (wordBoundaries != null) {
+                val remaining = words.toMutableSet()
+                for (token in PostAnalysis.tokens(post.body, wordBoundaries)) {
+                    if (token != null && remaining.remove(token) && remaining.isEmpty()) break
+                }
+                if (remaining.isNotEmpty()) continue
+            }
             val fields = when (criteria.field) {
                 Field.ALL -> listOf(post.title, post.author, post.meta, post.body)
                 Field.BODY -> listOf(post.body)
@@ -98,7 +127,7 @@ internal object PostKeywordFilter {
                     merge(terms.flatMap { ranges(text, it, criteria.ignoreCase) }) else emptyList()
             hits.add(Hit(index, matches(post.title, Field.TITLE), matches(post.author, Field.AUTHOR),
                 if (criteria.field == Field.ALL) matches(post.meta, Field.ALL) else emptyList(),
-                matches(post.body, Field.BODY)))
+                matches(post.body, Field.BODY).let { if (urlRanges.isEmpty()) it else merge(it + urlRanges) }))
         }
         return hits
     }

@@ -20,6 +20,10 @@ internal object PostAnalysis {
     internal fun threadSegments(rankedCounts: List<Int>, unknown: Int): List<Int> =
         rankedCounts.take(5).let { it + List(5 - it.size) { 0 } } + listOf(rankedCounts.drop(5).sum(), unknown)
 
+    internal fun urlsIn(body: String) = url.findAll(body)
+
+    internal fun expressionText(body: String): String = url.replace(body, " ")
+
     internal fun hasLink(body: String): Boolean = url.containsMatchIn(body)
     internal fun hasAnchor(body: String): Boolean = anchor.containsMatchIn(body)
 

@@ -157,7 +157,7 @@ internal class AnalysisContent(
                 setOnClickListener {
                     val hour = consumeSelectedBin()
                     if (hour != null) {
-                        if (activateBin(hour) && summary.hourly[hour] > 0) onFilter(base.copy(hour = hour, quarter = null))
+                        if (activateBin(hour) && summary.hourly[hour] > 0) onFilter(base.atHour(hour))
                     } else if (wasPointerClick()) activateBin(null)
                     else pickHour(false, if (cum) cumulative else null)
                 }
@@ -176,7 +176,7 @@ internal class AnalysisContent(
         }
         ThemedMenu.choose(activity, "投稿時間帯", labels.toTypedArray(), -1) { which ->
             val i = indices[which]
-            onFilter(if (quarter) base.copy(hour = null, quarter = i) else base.copy(hour = i, quarter = null))
+            onFilter(if (quarter) base.copy(hour = null, quarter = i) else base.atHour(i))
         }
     }
     private fun LinearLayout.heatmap(interactive: Boolean) {
@@ -591,7 +591,7 @@ internal class AnalysisContent(
                 note((if (deduplicated) "重複除外" else "全投稿") + " / " +
                     (if (byPosts) "出現投稿数" else "出現回数") + " · タップで詳細、再タップで投稿一覧")
                 fun select(i: Int) {
-                    onFilter(base.copy(analysisWord = entries[i].first))
+                    onFilter(base.withWord(entries[i].first))
                 }
                 if (entries.isEmpty()) note("集計対象の単語がありません")
                 else if (cloud) {
@@ -816,7 +816,7 @@ internal class AnalysisContent(
             addView(text("${PostAnalysis.linkKindLabels[kind]} · ${count}回出現",12f,muted))
             contentDescription="$url、${count}回出現、投稿一覧"
             minimumHeight=dp(48);TouchFeedback.foreground(this);isFocusable=true
-            setOnClickListener { onFilter(base.copy(text=url,mode=PostKeywordFilter.Mode.EXACT,field=PostKeywordFilter.Field.BODY,linksOnly=true)) }
+            setOnClickListener { onFilter(base.withUrl(url)) }
         },LinearLayout.LayoutParams(0,-2,1f))
         fun icon(name:String,description:String,action:()->Unit) {
             addView(AnalysisGlyph(activity,name,primary).apply {

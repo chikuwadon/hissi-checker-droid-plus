@@ -116,7 +116,7 @@ class ResultActivity : CheckerActivity() {
     private var analysisExport: (() -> Unit)? = null
     private var previousListTab = 0
     private var activeDashboard: AnalysisDashboard? = null
-    private data class AnalysisReturn(val owner: CheckerResult, val dashboard: AnalysisDashboard,
+    private data class AnalysisReturn(val owner: CheckerResult, val acquired: Int, val dashboard: AnalysisDashboard,
         val criteria: PostKeywordFilter.Criteria, val hits: List<PostKeywordFilter.Hit>?,
         val filtered: Boolean, val expanded: Boolean, val hit: Int, val export: (() -> Unit)?,
         val position: Int, val offset: Int)
@@ -125,14 +125,14 @@ class ResultActivity : CheckerActivity() {
     private fun rememberAnalysisReturn() {
         val dashboard = activeDashboard ?: return
         dashboard.rememberViewport()
-        analysisReturn = AnalysisReturn(result, dashboard, displayedCriteria, keywordHits,
+        analysisReturn = AnalysisReturn(result, result.posts.size, dashboard, displayedCriteria, keywordHits,
             analysisFiltered, keywordExpanded, currentHit, analysisExport, positions[0], offsets[0])
     }
 
     private fun restoreAnalysisReturn(): Boolean {
         val saved = analysisReturn ?: return false
         analysisReturn = null
-        if (saved.owner !== result || loading || paging) return false
+        if (saved.owner !== result || saved.acquired != result.posts.size || loading || paging) return false
         keywordTask?.cancel(true)
         keywordGeneration++
         criteria = saved.criteria
@@ -1016,6 +1016,7 @@ class ResultActivity : CheckerActivity() {
             pending -> "検索中…"
             hits == null -> "取得済み投稿を検索"
             hits.isEmpty() -> "一致なし"
+            displayedCriteria.analysisUrls.isNotEmpty() -> "URL一致 · ${currentHit + 1}/${hits.size}投稿"
             displayedCriteria.analysisWord != null -> "${displayedCriteria.analysisWord} · ${currentHit + 1}/${hits.size}投稿"
             displayedCriteria.text.isBlank() -> "${currentHit + 1}/${hits.size}投稿"
             else -> "${currentHit + 1}/${hits.size}投稿 · ${hits.sumOf { it.count }}箇所"
@@ -1070,7 +1071,7 @@ class ResultActivity : CheckerActivity() {
         val case = toggle("英字の大小を区別しない", previous.ignoreCase)
         val links = toggle("URL付きのみ", previous.linksOnly)
         val anchors = toggle("アンカー付きのみ", previous.anchorsOnly)
-        if (previous.hour != null || previous.quarter != null || previous.thread != null || previous.analysisWord != null) {
+        if (previous.hour != null || previous.quarter != null || previous.thread != null || previous.analysisWord != null || previous.analysisUrls.isNotEmpty()) {
             panel.addView(TextView(this).apply { text = "グラフからの絞り込みも適用中（解除で全条件をクリア）" })
         }
         val container = android.widget.ScrollView(this).apply { addView(panel) }
@@ -1168,10 +1169,15 @@ class ResultActivity : CheckerActivity() {
         updateKeywordPanel()
     }
 
-    private fun highlightKeyword(value: CharSequence, field: PostKeywordFilter.Field): CharSequence {
+    private fun highlightKeyword(value: CharSequence, field: PostKeywordFilter.Field,
+        prepared: List<PostKeywordFilter.Match>? = null): CharSequence {
+        if (prepared != null) return highlightRanges(value, prepared)
         if (keywordHits == null || displayedCriteria.text.isBlank() ||
             (displayedCriteria.field != PostKeywordFilter.Field.ALL && displayedCriteria.field != field)) return value
-        val matches = PostKeywordFilter.highlight(value.toString(), displayedCriteria)
+        return highlightRanges(value, PostKeywordFilter.highlight(value.toString(), displayedCriteria))
+    }
+
+    private fun highlightRanges(value: CharSequence, matches: List<PostKeywordFilter.Match>): CharSequence {
         if (matches.isEmpty()) return value
         val spans = SpannableString(value)
         for (match in matches) {
@@ -1995,7 +2001,9 @@ class ResultActivity : CheckerActivity() {
             thread = state.getString("filter_thread"),
             linksOnly = state.getBoolean("filter_links"),
             anchorsOnly = state.getBoolean("filter_anchors"),
-            analysisWord = state.getString("filter_analysis_word"))
+            analysisWord = state.getString("filter_analysis_word"),
+            analysisUrls = state.getStringArrayList("filter_analysis_urls").orEmpty().toSet(),
+            priorWords = state.getStringArrayList("filter_prior_words").orEmpty().toSet())
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -2026,6 +2034,8 @@ class ResultActivity : CheckerActivity() {
             outState.putBoolean("filter_links", filter.linksOnly)
             outState.putBoolean("filter_anchors", filter.anchorsOnly)
             outState.putString("filter_analysis_word", filter.analysisWord)
+            outState.putStringArrayList("filter_analysis_urls", ArrayList(filter.analysisUrls))
+            outState.putStringArrayList("filter_prior_words", ArrayList(filter.priorWords))
         }
         super.onSaveInstanceState(outState)
     }
@@ -2145,7 +2155,7 @@ class ResultActivity : CheckerActivity() {
                     bindResultText(title, highlightKeyword(post.title, PostKeywordFilter.Field.TITLE), reused || keywordHits != null || title.text is Spanned)
                     subtitle.visibility = View.VISIBLE
                     bindResultText(subtitle, highlightKeyword(displayHeader(post), PostKeywordFilter.Field.AUTHOR), reused || keywordHits != null || subtitle.text is Spanned)
-                    bindResultText(body, highlightKeyword(post.body, PostKeywordFilter.Field.BODY), reused || keywordHits != null || body.text is Spanned)
+                    bindResultText(body, highlightKeyword(post.body, PostKeywordFilter.Field.BODY, keywordHits?.getOrNull(index)?.body), reused || keywordHits != null || body.text is Spanned)
                     body.visibility = View.VISIBLE
                 }
                 1 -> {

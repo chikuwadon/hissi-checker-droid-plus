@@ -49,9 +49,15 @@ internal object AnalysisTopics {
         d.phrases.firstOrNull()?.let { (w,n) -> add("頻出フレーズ",w,"${n}回",2,"message",0,50,true) }
         if (d.wordPosts.isNotEmpty()) add("集計された単語","${d.wordPosts.size}種"+if(d.vocabularyTruncated)"以上" else "","表示対象の単語数",2,"note",1,15)
         val laughter = Regex("(?i)w{2,}|草|ワロタ")
-        val laugh = posts.count { p -> HttpResponseReader.checkInterrupted(); laughter.containsMatchIn(p.body) }
+        var laugh = 0
+        var punctuation = 0
+        for (post in posts) {
+            HttpResponseReader.checkInterrupted()
+            val text = PostAnalysis.expressionText(post.body)
+            if (laughter.containsMatchIn(text)) laugh++
+            if (text.any { it in "!?！？" }) punctuation++
+        }
         if(laugh>0) add("笑いの表現",pct(laugh),"${laugh}件 / 表記上の集計",2,"message",2,45)
-        val punctuation = posts.count { p -> HttpResponseReader.checkInterrupted(); p.body.any { it in "!?！？" } }
         if(punctuation>0) add("感嘆・疑問表現",pct(punctuation),"${punctuation}投稿",2,"message",2,35)
         if(s.anchorPosts>0) add("アンカー付き投稿",pct(s.anchorPosts),"${s.anchorPosts}件",2,"reply",1,38)
         if(d.repeated.repeatedPosts>0) add("同一本文の投稿","${d.repeated.repeatedPosts}件","完全一致グループ内",2,"copy",2,60)

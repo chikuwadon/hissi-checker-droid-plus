@@ -70,7 +70,7 @@ internal class AnalysisInfographic(private val activity: ResultActivity,private 
                 val colors=listOf(1,0,3,2)
                 for(i in 0..3) {
                     box(i*step+dp(2),dp(7),(i+1)*step-dp(2),dp(29),AnalysisChart.palette(activity,colors[i]),dp(6))
-                    label((i+.5f)*step,dp(22),"25%",dp(11),android.graphics.Color.rgb(15,32,40),step-dp(7))
+                    label((i+.5f)*step,dp(22),"25%",dp(11),activity.getColor(R.color.on_accent),step-dp(7))
                     label((i+.5f)*step,dp(48),AnalysisFormat.duration(values[i]),dp(11),muted,step-dp(4))
                 }
                 p.color=accent;p.strokeWidth=dp(1)
