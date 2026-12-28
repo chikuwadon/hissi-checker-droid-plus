@@ -6,8 +6,14 @@ internal object EdgeAnalysisPresentation {
     data class Narrative(val text: String) : Item
     data class Metric(val label: String, val value: String) : Item {
         val percent: Int? = value.takeIf { it.endsWith("%") }?.dropLast(1)?.toIntOrNull()
+        val numericPercent: Double? = value.trim().takeIf { it.endsWith("%") || it.endsWith("％") }?.dropLast(1)?.trim()?.toDoubleOrNull()
     }
     data class Distribution(val metrics: List<Metric>) : Item
+
+    fun distributionSweeps(metrics: List<Metric>): List<Float> {
+        val total = metrics.sumOf { it.numericPercent ?: 0.0 }
+        return metrics.map { if (total > 0.0) ((it.numericPercent ?: 0.0) / total * 360.0).toFloat() else 0f }
+    }
 
     fun topPercent(detail: String): Float? =
         Regex("""上位\s*(\d+(?:\.\d+)?)\s*[%％]""").find(detail)
@@ -15,20 +21,20 @@ internal object EdgeAnalysisPresentation {
 
     fun splitTrend(title: String, items: List<Item>): Boolean =
         title == "投稿診断" && items.lastOrNull() is Distribution &&
-            items.dropLast(1).any { it is Metric && it.percent == null }
+            items.dropLast(1).any { it is Metric && it.numericPercent == null }
 
     fun compactPickup(title: String, body: String) =
         title.contains("ピックアップ") && body.trim() == "今回は選出なし"
 
-    private val metricPattern = Regex("([^/:：\\n]{1,30})\\s*[:：]\\s*(\\d{1,3}%|[SABCDEF][+-]?)(?=\\s|/|$)")
+    private val metricPattern = Regex("([^/:：\\n]{1,30})\\s*[:：]\\s*(\\d{1,3}(?:\\.\\d+)?\\s*[%％]|[SABCDEF][+-]?)(?=\\s|/|$)")
     private fun clean(text: String) = text.trim().trim('/').trim()
 
     fun items(body: String): List<Item> {
         val result = mutableListOf<Item>()
         val pending = mutableListOf<Metric>()
         fun flush() {
-            if (pending.size >= 2 && pending.all { it.percent?.let { percent -> percent in 0..100 } == true } &&
-                pending.sumOf { it.percent ?: 0 } == 100) {
+            if (pending.size >= 2 && pending.all { it.numericPercent?.let { percent -> percent in 0.0..100.0 } == true } &&
+                kotlin.math.abs(pending.sumOf { it.numericPercent ?: 0.0 } - 100.0) <= 1.0) {
                 result.add(Distribution(pending.toList()))
             } else {
                 result.addAll(pending)
@@ -48,7 +54,7 @@ internal object EdgeAnalysisPresentation {
             if (label.isEmpty()) continue
             narrative(body.substring(cursor, match.range.first))
             val metric = Metric(label, match.groupValues[2])
-            if (metric.percent == null) {
+            if (metric.numericPercent == null) {
                 flush()
                 result.add(metric)
             } else {
@@ -73,8 +79,8 @@ internal object DistributionPalette {
                 else -> -1
             }
         }
-        val available = (0..5).filterNot { it in known }.iterator()
-        return known.mapIndexed { i, k -> if (k >= 0) k else if (available.hasNext()) available.next() else i % 6 }
+        val available = (0..6).filterNot { it in known }.iterator()
+        return known.mapIndexed { i, k -> if (k >= 0) k else if (available.hasNext()) available.next() else i % 7 }
     }
 
     fun gap(sweep: Float) = if (sweep >= 359.99f) 0f else minOf(3.6f, sweep / 3f)

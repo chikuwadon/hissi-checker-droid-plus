@@ -131,16 +131,20 @@ internal object PostAnalysis {
             candidates.size, limited || groups.size > 100 || pairs.size > 30)
     }
 
+    private val imageExtensions = setOf("jpg", "jpeg", "png", "gif", "webp", "avif", "svg")
+    private val videoExtensions = setOf("mp4", "webm", "mov", "m3u8")
+    private val fileExtensions = setOf("pdf", "zip", "apk", "txt", "docx", "xlsx", "7z")
+
     val linkKindLabels = listOf("Web", "画像", "動画", "ファイル", "不明")
     fun linkKind(value: String): Int {
         val uri = runCatching { java.net.URI(value) }.getOrNull() ?: return 4
         val host = uri.host?.lowercase(Locale.ROOT) ?: return 4
         val extension = uri.path.orEmpty().substringAfterLast('.', "").lowercase(Locale.ROOT)
         return when {
-            extension in setOf("jpg", "jpeg", "png", "gif", "webp", "avif", "svg") -> 1
-            extension in setOf("mp4", "webm", "mov", "m3u8") || host == "youtu.be" ||
+            extension in imageExtensions -> 1
+            extension in videoExtensions || host == "youtu.be" ||
                 host == "youtube.com" || host.endsWith(".youtube.com") || host == "video.twimg.com" -> 2
-            extension in setOf("pdf", "zip", "apk", "txt", "docx", "xlsx", "7z") -> 3
+            extension in fileExtensions -> 3
             else -> 0
         }
     }
@@ -233,12 +237,13 @@ internal object PostAnalysis {
             .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
             .take(100).map { it.key to it.value }
         val sortedTimeline = timeline.sortedWith(compareBy<TimelineEntry> { it.time }.thenBy { it.sourceIndex })
+        val rankedWordPosts = ranked(wordPosts)
         return Detail(sortedTimeline,
-            ranked(words), ranked(links), truncated || words.size > 100 || uniqueWords.size > 100 || wordPosts.size > 100 || uniqueWordPosts.size > 100 || phrases.size > 100, duplicateIndexes, ranked(uniqueWords), ranked(wordPosts), ranked(uniqueWordPosts),
+            ranked(words), ranked(links), truncated || words.size > 100 || uniqueWords.size > 100 || wordPosts.size > 100 || uniqueWordPosts.size > 100 || phrases.size > 100, duplicateIndexes, ranked(uniqueWords), rankedWordPosts, ranked(uniqueWordPosts),
             ranked(phrases.filterValues { it > 1 }), repeatedPosts(posts),
             urlsTruncated || links.size > 100, links.size, kinds.toList(), links.count { it.value > 1 },
             crossThread.size, sessions(sortedTimeline), ranked(names),
-            cooccurrences(wordIndex, ranked(wordPosts).take(12).map { it.first }))
+            cooccurrences(wordIndex, rankedWordPosts.take(12).map { it.first }))
     }
 
     data class Summary(

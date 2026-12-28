@@ -4,6 +4,12 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 class EdgeAnalysisPresentationTest {
+    @Test fun multipleCardsAndNewHeadingLevelsPreserveUnknownSections() {
+        val result = EdgeAnalysis.parse("""<div id="wt"><div class="d-box"><h5>新分類</h5><div>A:60% / B:40%</div></div><div class="d-box"><h6>追加分析</h6><div>未知の説明</div></div></div>""")
+        assertEquals(listOf("新分類", "追加分析"), result.sections.map { it.title })
+        assertTrue(result.sections[1].body.contains("未知の説明"))
+    }
+
     @Test fun completeSiteDistributionKeepsEachLabelAndZeroWithoutDuplicateRows() {
         val section = EdgeAnalysis.parse("""
             <div id="wt"><div class="d-box"><h3>投稿分類</h3>
@@ -22,6 +28,23 @@ class EdgeAnalysisPresentationTest {
             val items = EdgeAnalysisPresentation.items(body)
             assertTrue(items.all { it is EdgeAnalysisPresentation.Metric })
             assertEquals(body.count { it == '%' }, items.size)
+        }
+    }
+
+    @Test fun manyUnknownMetricsPreserveOrderAndZeroValues() {
+        val labels = (1..10).map { "新項目$it" }
+        val body = labels.mapIndexed { i, label -> "$label:${if (i == 0) 100 else 0}%" }.joinToString(" / ")
+        val distribution = EdgeAnalysisPresentation.items(body).single() as EdgeAnalysisPresentation.Distribution
+        assertEquals(labels, distribution.metrics.map { it.label })
+        assertEquals(listOf(360f) + List(9) { 0f }, EdgeAnalysisPresentation.distributionSweeps(distribution.metrics))
+        assertTrue(DistributionPalette.slots(labels).all { it in 0..6 })
+    }
+
+    @Test fun roundedAndDecimalDistributionsKeepReportedValues() {
+        for (body in listOf("A:33% / B:33% / C:33%", "A:50.5％ / B:49.5%", "A:51% / B:50%")) {
+            val distribution = EdgeAnalysisPresentation.items(body).single() as EdgeAnalysisPresentation.Distribution
+            assertEquals(360f, EdgeAnalysisPresentation.distributionSweeps(distribution.metrics).sum(), .001f)
+            assertEquals(body.count { it == '%' || it == '％' }, distribution.metrics.size)
         }
     }
 

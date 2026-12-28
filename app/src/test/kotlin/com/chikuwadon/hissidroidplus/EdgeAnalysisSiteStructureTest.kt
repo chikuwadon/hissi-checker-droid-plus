@@ -35,4 +35,26 @@ class EdgeAnalysisSiteStructureTest {
         assertEquals("順位は集計中", section.body)
         assertTrue(section.rankings.isEmpty())
     }
+    @Test fun emptyPreferredRootFallsBackToAlternateResult() {
+        val html = "<div id='toggle-w-tawindow'></div><div id='wt'><div class='d-box'>" +
+            "<h3>新項目</h3><div>説明</div></div></div>"
+        assertEquals("説明", EdgeAnalysis.parse(html).sections.single().body)
+    }
+
+    @Test fun fullWidthRankingSeparatorIsRecognized() {
+        val html = "<div id='wt'><h3>順位</h3><div class='ranking'>総合:1／10</div></div>"
+        assertEquals("10", EdgeAnalysis.parse(html).sections.single().rankings.single().total)
+    }
+    @Test fun directTextAfterNestedHeadingIsPreserved() {
+        val html = "<div id='wt'><article><h3>新項目</h3>直接の説明<div>補足</div></article></div>"
+        val section = EdgeAnalysis.parse(html).sections.single()
+        assertEquals("直接の説明\n補足", section.body)
+    }
+
+    @Test fun nestedDetailsAreNotDuplicated() {
+        val html = "<div id='wt'><h3>新項目</h3><div><details><summary>外側</summary>" +
+            "外側の説明<details><summary>内側</summary>内側の説明</details></details></div></div>"
+        val section = EdgeAnalysis.parse(html).sections.single()
+        assertEquals("外側の説明\n内側の説明", section.notes)
+    }
 }
