@@ -673,7 +673,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
                 val angle = if (segmented) event.x / (chart.width.coerceAtLeast(1) * fraction.coerceAtLeast(.0001f)) * 360f else
                     ((Math.toDegrees(kotlin.math.atan2(y.toDouble(), x.toDouble())) + 450.0) % 360.0).toFloat()
                 val stroke = dp(21).toFloat()
-                val ringRadius = (min(chart.width, chart.height) - stroke * 1.35f) / 2f
+                val ringRadius = AnalysisRing.radius(chart.width, chart.height, stroke)
                 var start = 0f
                 hit = sweeps.indices.firstOrNull { i ->
                     val sweep = sweeps[i]
@@ -686,8 +686,8 @@ class EdgeAnalysisActivity : CheckerActivity() {
                         val gap = if (right >= chart.width - .01f) 0f else min(dp(3).toFloat(), (right - left) / 3f)
                         kotlin.math.abs(y) <= half && event.x >= left && event.x < right - gap
                     } else {
-                        val r = ringRadius + stroke * .1f * extra
-                        val half = stroke * (1f + .12f * extra) / 2f
+                        val r = AnalysisRing.selectedRadius(ringRadius, stroke, extra)
+                        val half = AnalysisRing.selectedStroke(stroke, extra) / 2f
                         val gap = DistributionPalette.gap(sweep)
                         radius in (r - half)..(r + half) && angle >= start + gap / 2f &&
                             angle < min(end - gap / 2f, fraction * 360f)
