@@ -70,6 +70,37 @@ jobs:
           upload: always
           upload-database: false
 
+      - name: Inspect CodeQL extraction diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          db="$RUNNER_TEMP/codeql_databases/java"
+          cli=$(find "$RUNNER_TEMP" -path '*/codeql/codeql' -type f -print -quit)
+          test -x "$cli"
+          for query in SuccessfullyExtractedFiles ExtractionErrors; do
+            result=$(find "$db/results" -path "*/Diagnostics/$query.bqrs" -print -quit)
+            test -f "$result"
+            "$cli" bqrs decode --format=json "$result" > "$RUNNER_TEMP/$query.json"
+          done
+          python3 - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])
+          expected = subprocess.check_output(["git", "ls-files", "app/src/main", "app/src/test"], text=True).splitlines()
+          expected = [p for p in expected if p.endswith((".kt", ".java"))]
+          for name in ("SuccessfullyExtractedFiles", "ExtractionErrors"):
+              data = json.loads((root / (name + ".json")).read_text())
+              print(name, "result sets:", {k: len(v.get("tuples", [])) for k, v in data.items() if isinstance(v, dict)})
+              if name == "SuccessfullyExtractedFiles":
+                  serialized = json.dumps(data).replace("\\\\", "/")
+                  missing = [p for p in expected if p not in serialized]
+                  print("Tracked Kotlin/Java sources:", len(expected), "unmatched:", len(missing))
+                  for path in missing:
+                      print("Unmatched:", path)
+              else:
+                  print(json.dumps(data)[:12000])
+          PY
+
   scripts:
     name: Analyze ${{ matrix.language }}
     runs-on: ubuntu-24.04
