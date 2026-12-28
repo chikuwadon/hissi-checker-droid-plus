@@ -29,7 +29,7 @@ gradle.projectsEvaluated {
 
     doLast {
       def resolved = new LinkedHashMap<String, Map>()
-      def scanned = []
+      int scanned = 0
       def configurationsToScan = [[root.path, 'buildscript.classpath', root.buildscript.configurations.classpath]]
 
       root.allprojects.each { project ->
@@ -122,7 +122,7 @@ gradle.projectsEvaluated {
           count++
         }
         println "Resolved dependency graph: ${projectPath}:${configName}, components=${count}"
-        scanned << "${projectPath}:${configName}"
+        scanned++
       }
 
       if (!resolved.containsKey('com.android.tools.build:gradle:9.5.3')) {
@@ -162,7 +162,7 @@ gradle.projectsEvaluated {
       def output = root.file(root.findProperty('resolvedSnapshotOutput') ?: 'build/reports/dependencies/resolved-snapshot.json')
       output.parentFile.mkdirs()
       output.text = JsonOutput.prettyPrint(JsonOutput.toJson(snapshot)) + '\n'
-      println "Generated selected Gradle snapshot: ${resolved.size()} module versions, ${scanned.size()} configurations, file=${output}"
+      println "Generated selected Gradle snapshot: ${resolved.size()} module versions, ${scanned} configurations, file=${output}"
     }
   }
 }
