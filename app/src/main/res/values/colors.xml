@@ -24,4 +24,8 @@
     <color name="amoled_panel_pressed">#0F302F</color>
     <color name="amoled_glass_top">#131F20</color>
     <color name="amoled_glass_bottom">#081011</color>
+    <color name="analysis_blue">#245EA8</color>
+    <color name="analysis_gold">#806000</color>
+    <color name="analysis_green">#376E34</color>
+    <color name="analysis_orange">#9C4F1C</color>
 </resources>

@@ -72,6 +72,7 @@ class HomeActivity : CheckerActivity() {
     private var restoreResultOnResume = false
     private var suppressInitialVisit = false
     private var retainHostForDeepLink = false
+    private var hostedSectionsInitialized = false
     var activeDestination = MainNavigation.Destination.HOME
         private set
 
@@ -221,6 +222,9 @@ class HomeActivity : CheckerActivity() {
                 cancelHomeWork()
                 if (hissiAnyDate.isChecked) {
                     searchHissiRecent(query.board, query.id)
+                } else if (AppSettings.fiveChKyodemo(this)) {
+                    val code = requireNotNull(KyodemoId.fiveBoard(query.board)) { "板コードが不正です" }
+                    openEdgeDirect(code, query.date, query.id, false)
                 } else {
                     startActivity(Intent(this, ResultActivity::class.java)
                         .putExtra("board", query.board)
@@ -297,26 +301,29 @@ class HomeActivity : CheckerActivity() {
         }
         pendingDestination = null
         val manager = supportFragmentManager
-        val transaction = manager.beginTransaction().setReorderingAllowed(true)
-        for (section in MainNavigation.hosted.filter { it != MainNavigation.Destination.HOME }) {
-            val fragment = manager.findFragmentByTag(section.name)
-            if (section == target) {
-                val screen = fragment ?: when (section) {
-                    MainNavigation.Destination.ARCHIVE -> ArchiveFragment()
-                    MainNavigation.Destination.HISTORY -> HistoryFragment()
-                    MainNavigation.Destination.FAVORITES -> FavoritesFragment()
-                    MainNavigation.Destination.SETTINGS -> SettingsFragment()
-                    else -> error("Unsupported hosted section: $section")
+        if (!hostedSectionsInitialized || target != activeDestination) {
+            val transaction = manager.beginTransaction().setReorderingAllowed(true)
+            for (section in MainNavigation.hosted.filter { it != MainNavigation.Destination.HOME }) {
+                val fragment = manager.findFragmentByTag(section.name)
+                if (section == target) {
+                    val screen = fragment ?: when (section) {
+                        MainNavigation.Destination.ARCHIVE -> ArchiveFragment()
+                        MainNavigation.Destination.HISTORY -> HistoryFragment()
+                        MainNavigation.Destination.FAVORITES -> FavoritesFragment()
+                        MainNavigation.Destination.SETTINGS -> SettingsFragment()
+                        else -> error("Unsupported hosted section: $section")
+                    }
+                    if (fragment == null) transaction.add(R.id.main_section_container, screen, section.name)
+                    else transaction.show(screen)
+                    transaction.setMaxLifecycle(screen, Lifecycle.State.RESUMED)
+                } else if (fragment != null) {
+                    transaction.hide(fragment)
+                    transaction.setMaxLifecycle(fragment, Lifecycle.State.STARTED)
                 }
-                if (fragment == null) transaction.add(R.id.main_section_container, screen, section.name)
-                else transaction.show(screen)
-                transaction.setMaxLifecycle(screen, Lifecycle.State.RESUMED)
-            } else if (fragment != null) {
-                transaction.hide(fragment)
-                transaction.setMaxLifecycle(fragment, Lifecycle.State.STARTED)
             }
+            transaction.commitNow()
+            hostedSectionsInitialized = true
         }
-        transaction.commitNow()
         activeDestination = target
         if (!restoreResultOnResume && !suppressInitialVisit) MainNavigation.rememberDestination(this, target)
         searchMotion?.show(busy && target == MainNavigation.Destination.HOME)
@@ -390,6 +397,12 @@ class HomeActivity : CheckerActivity() {
                     searchHissiRecent(request.board, request.id)
                 } else {
                     hissiAnyDate.isChecked = false
+                    if (AppSettings.fiveChKyodemo(this)) {
+                        val code = requireNotNull(KyodemoId.fiveBoard(request.board)) { "板コードが不正です" }
+                        finishAfterDeepLink = true
+                        openEdgeDirect(code, request.date, request.id, false)
+                        return
+                    }
                     startActivity(Intent(this, ResultActivity::class.java)
                         .putExtra(ResultActivity.EXTRA_CONNECTED_ORIGIN, !AppSettings.standalone(this))
                         .putExtra("board", request.board)
@@ -438,14 +451,34 @@ class HomeActivity : CheckerActivity() {
     /** Seven one-day lookups at most. Never traverse the whole archive. */
     private fun searchHissiRecent(code: String, user: String) {
         if (busy) return
+        val useKyodemo = AppSettings.fiveChKyodemo(this)
+        val kyodemoBoard = if (useKyodemo) requireNotNull(KyodemoId.fiveBoard(code)) { "板コードが不正です" } else null
+        val revision = KyodemoCookieControl.revision()
         val request = homeRequests.begin()
         searchMotion?.show(true)
         toast("5chの直近7日を検索中…")
         pendingHomeWork = worker.submit {
+            var prefetched: ResultRepository.ResolvedEdge? = null
             val found = try {
                 HissiRecentSearch.find(
                 code, user, LocalDate.now(ZoneId.of("Asia/Tokyo"))
             ) { boardName, day, idValue ->
+                if (kyodemoBoard != null) {
+                    KyodemoCookieControl.requireCurrent(revision)
+                    val query = KyodemoId.search(kyodemoBoard, idValue, day)
+                    val check = EdgeAdapter().loadForVerification(query)
+                    KyodemoCookieControl.requireCurrent(revision)
+                    // Only the parser's explicit no-ID response is a confirmed miss.
+                    // Unknown markup, unavailable boards and retry notices stop the lookup.
+                    if (check.noMatchingId) return@find false
+                    check.edgeRetryNotice?.let { throw IOException(it) }
+                    if (check.posts.isEmpty()) {
+                        throw IOException("取得ページの形式を確認できませんでした")
+                    }
+                    val matched = check.posts.any { EdgeSearchValidation.matches(it, day, idValue) }
+                    if (matched) prefetched = ResultRepository.ResolvedEdge(query, check, revision)
+                    return@find matched
+                }
                 val url = HissiAdapter.resultUrl(boardName, day, idValue)
                 val html = HttpTransport.getForVerification(url, Charset.forName("Shift_JIS"))
                 val check = HissiAdapter.parse(html, url)
@@ -460,6 +493,23 @@ class HomeActivity : CheckerActivity() {
             runOnUiThread {
                 if (!completeHomeWork(request)) return@runOnUiThread
                 if (found.day != null) {
+                    if (kyodemoBoard != null) {
+                        if (revision != KyodemoCookieControl.revision()) {
+                            toast("セッションが変更されました。再検索してください")
+                            return@runOnUiThread
+                        }
+                        val resolved = requireNotNull(prefetched)
+                        val token = EdgeResultTransfer.shared.offer(resolved)
+                        if (token != null) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                            { EdgeResultTransfer.shared.expire(token) }, EdgeResultTransfer.TTL_MILLIS)
+                        startActivity(Intent(this, ResultActivity::class.java)
+                            .setData(resolved.query.url.toUri())
+                            .putExtra(ResultActivity.EXTRA_EDGE_TRANSFER, token)
+                            .putExtra(ResultActivity.EXTRA_VERIFY_EDGE_SEARCH_DATE, true)
+                            .putExtra(ResultActivity.EXTRA_CONNECTED_ORIGIN, finishAfterDeepLink && !AppSettings.standalone(this)))
+                        if (finishAfterDeepLink && !retainHostForDeepLink) finish()
+                        return@runOnUiThread
+                    }
                     startActivity(Intent(this, ResultActivity::class.java)
                         .putExtra(ResultActivity.EXTRA_CONNECTED_ORIGIN, finishAfterDeepLink && !AppSettings.standalone(this))
                         .putExtra("board", code)
@@ -490,7 +540,7 @@ class HomeActivity : CheckerActivity() {
             savedLabel else service?.let { s ->
                 KyodemoOtherBoards.knownBoards(s).firstOrNull { it.code == code }?.name
             } ?: OtherBoardSelection.allFavorites(this).firstOrNull { it.code == code }?.label ?: code
-        findViewById<Button>(R.id.choose_network).text = "$network・$label  ▾"
+        findViewById<Button>(R.id.choose_network).text = getString(R.string.network_board_value, network, label)
     }
 
     private fun setKyodemoBoard(code: String, label: String? = null) {
@@ -555,6 +605,7 @@ class HomeActivity : CheckerActivity() {
             val query = KyodemoId.search(code, user, date.takeUnless { anyDate })
             startActivity(Intent(this, ResultActivity::class.java)
                 .setData(query.url.toUri())
+                .putExtra(ResultActivity.EXTRA_VERIFY_EDGE_SEARCH_DATE, !anyDate && code.startsWith("5_"))
                 .putExtra(ResultActivity.EXTRA_CONNECTED_ORIGIN, finishAfterDeepLink && !AppSettings.standalone(this)))
             if (finishAfterDeepLink && !retainHostForDeepLink) finish()
             return
@@ -834,6 +885,13 @@ class HomeActivity : CheckerActivity() {
         MainNavigation.refresh(this)
         if (!isFinishing && themeAtCreation != AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)) {
             recreate()
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            (supportFragmentManager.findFragmentByTag(MainNavigation.Destination.ARCHIVE.name) as? ArchiveFragment)?.trimMemory()
         }
     }
 

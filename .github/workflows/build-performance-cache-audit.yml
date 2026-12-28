@@ -1,0 +1,100 @@
+name: Build Performance & Cache Audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Audit mode
+        type: choice
+        options: [performance, cache, full]
+        default: performance
+      samples:
+        description: Number of measurements per version (1-5)
+        type: choice
+        options: ['1', '2', '3', '4', '5']
+        default: '3'
+      baseline:
+        description: Published release tag (empty = latest stable release)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: ''
+      - uses: gradle/actions/setup-gradle@v6.5.0
+        with:
+          gradle-version: '9.9.4'
+          cache-disabled: true
+      - name: Ensure Android SDK is installed
+        shell: bash
+        run: bash tools/ci-android-sdk.sh
+      - name: Measure clean builds and verify isolated caches
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUDIT_MODE: ${{ inputs.mode }}
+          AUDIT_SAMPLES: ${{ inputs.samples }}
+          AUDIT_BASELINE: ${{ inputs.baseline }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/hissi-build-audit"
+          baseline_sha=""
+          args=(--mode "$AUDIT_MODE" --samples "$AUDIT_SAMPLES")
+          if [[ "$AUDIT_MODE" != cache ]]; then
+            tag="$AUDIT_BASELINE"
+            if [[ -z "$tag" ]]; then
+              tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name')"
+            fi
+            [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq 'select(.draft == false and .prerelease == false) | .tag_name' | grep -Fx "$tag"
+            git fetch --no-tags --depth=1 origin "refs/tags/$tag"
+            baseline_sha="$(git rev-parse 'FETCH_HEAD^{commit}')"
+            baseline="$(mktemp -d "$RUNNER_TEMP/hissi-baseline.XXXXXX")"
+            trap 'rm -rf "$baseline"' EXIT
+            git archive "$baseline_sha" | tar -x -C "$baseline"
+            args+=(--baseline-dir "$baseline" --baseline-label "$tag")
+          fi
+          unset GH_TOKEN
+          audit_exit=0
+          python3 tools/audit_build_performance.py "${args[@]}" \
+            --output "$RUNNER_TEMP/hissi-build-audit/build-audit.json" || audit_exit=$?
+          BASELINE_SHA="$baseline_sha" python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          metadata = {
+              "checkout_sha": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+              "baseline_sha": os.environ["BASELINE_SHA"],
+              "run_id": os.environ["GITHUB_RUN_ID"],
+              "runner_os": os.environ.get("RUNNER_OS"),
+              "image_version": os.environ.get("ImageVersion"),
+          }
+          (Path(os.environ["RUNNER_TEMP"]) / "hissi-build-audit" / "metadata.json").write_text(
+              json.dumps(metadata, indent=2) + "\n", encoding="utf-8"
+          )
+          PY
+          exit "$audit_exit"
+      - name: Upload build audit results
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: hissi-build-audit
+          path: ${{ runner.temp }}/hissi-build-audit/
+          if-no-files-found: error
+          retention-days: 14

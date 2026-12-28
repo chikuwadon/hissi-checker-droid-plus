@@ -113,7 +113,7 @@ class SwipeTabInteractionContractTest {
         assertTrue(feedback.contains("fun pulse(view: View)"))
         assertTrue(feedback.contains("ripple.state = intArrayOf(android.R.attr.state_enabled, android.R.attr.state_pressed)"))
         assertTrue(feedback.contains("}, 170L)"))
-        assertEquals(3, result.split(Regex("TouchFeedback.pulse\\(it\\)")).size - 1)
+        assertEquals(4, result.split(Regex("TouchFeedback.pulse\\(it\\)")).size - 1)
     }
 
     @Test fun dialogCloseTouchAreaIsOnlyTheButton() {
@@ -138,6 +138,7 @@ class SwipeTabInteractionContractTest {
         assertTrue(menu.contains("onToggle(enabled)"))
         assertTrue(home.contains("MainNavigation.Destination.HOME"))
         assertFalse(result.contains("ThemedMenu.showOverflowToggle(this, anchor"))
-        assertTrue(result.contains("ThemedMenu.showOverflow(this, anchor, actions.map"))
+        assertTrue(result.contains("ThemedMenu.showOverflow(this, anchor, labels.toTypedArray())"))
+        assertTrue(result.contains("val labels = actions.map { it.label }"))
     }
 }

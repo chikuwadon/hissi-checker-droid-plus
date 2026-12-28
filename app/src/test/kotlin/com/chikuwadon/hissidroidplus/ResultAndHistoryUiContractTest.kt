@@ -44,4 +44,37 @@ class ResultAndHistoryUiContractTest {
         assertTrue(settings.contains("HistoryRetention.label(pendingLimit)"))
         assertTrue(settings.contains("ThemedMenu.formButton(this, \"保存件数を適用\")"))
     }
+    @Test fun analysisAndSearchHaveDedicatedSurfacesAndNoRawMaterialDialog() {
+        val xml = Files.readString(Paths.get("src/main/res/layout/activity_results.xml"))
+        val result = source("ResultActivity.kt")
+        assertTrue(xml.contains("@+id/tab_analysis"))
+        assertTrue(xml.contains("@+id/analysis_panel"))
+        assertTrue(xml.contains("@+id/toolbar_search"))
+        assertTrue(xml.contains("@+id/keyword_panel"))
+        assertFalse(xml.contains("@+id/edge_analysis_link"))
+        assertTrue(result.contains("analysisPanel.isVisible = index == 3"))
+        assertTrue(result.contains("analysisTask?.cancel(true)"))
+        assertTrue(result.contains("取得済み投稿を端末内で分析中"))
+        assertTrue(result.contains("applyPostFilter(it, restoring = true)"))
+        assertTrue(result.contains("showTabContents(if (restoring || tab == 3) tab else 0)"))
+        assertTrue(result.contains("keyword_current_hit"))
+        assertFalse(result.contains("MaterialAlertDialogBuilder(this)"))
+        assertFalse(result.contains("MaterialCheckBox(this)"))
+        assertFalse(result.contains("ChipGroup(this)"))
+        assertFalse(result.contains("MaterialCardView(this)"))
+        assertTrue(result.contains("AnalysisDashboard(this, header, controls, analysisCategory)"))
+        assertTrue(result.contains("root.addView(header, 0, LinearLayout.LayoutParams(-1, -2))"))
+        assertTrue(result.contains("val position = if (filtered) index else sourceIndex"))
+        val dashboard = source("AnalysisDashboard.kt")
+        assertTrue(dashboard.contains("SCROLL_FLAG_ENTER_ALWAYS"))
+        assertTrue(dashboard.contains("AppBarLayout.ScrollingViewBehavior()"))
+        assertTrue(dashboard.contains("TabLayout.MODE_FIXED"))
+        assertFalse(dashboard.contains("TabLayout.MODE_AUTO"))
+        assertFalse(result.contains("val chips = LinearLayout"))
+        assertTrue(result.contains("分析画像を出力"))
+        for (activity in listOf(result, source("EdgeAnalysisActivity.kt"))) {
+            assertTrue(activity.indexOf("super.onCreate(state)") < activity.indexOf("analysisImages = AnalysisImageExport(this)"))
+        }
+    }
 }
+

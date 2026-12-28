@@ -34,6 +34,8 @@ internal class NukoBrowserFallback(private val host: Activity) {
         view?.stopLoading()
         view?.destroy()
     }
+    // The fallback reads the rendered DOM with evaluateJavascript. No JS bridge or file access.
+    @Suppress("SetJavaScriptEnabled")
     fun load(url: String, done: (Result<String>) -> Unit) {
         callback = done
         if (!allowed(url)) {

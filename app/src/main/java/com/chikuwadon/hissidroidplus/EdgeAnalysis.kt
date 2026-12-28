@@ -34,8 +34,16 @@ class EdgeAnalysis private constructor(
     fun hasResult(): Boolean = sections.isNotEmpty()
 
     companion object {
+        private val RANKING_PATTERN = Regex("""^(.{1,40}?)\s*[:：]\s*([\d,，]+)\s*/\s*([\d,，]+)(?:\s*[（(]([^）)]*)[）)])?\s*$""")
+        private val NARRATIVE_PREFIX = Regex("^[\\s/]+")
+        private fun isHeading(element: Element): Boolean =
+            element.hasClass("title") || when (element.tagName()) {
+                "h2", "h3", "h4" -> true
+                else -> false
+            }
+
         internal fun narrativeRemainder(body: String, pattern: java.util.regex.Pattern): String =
-            pattern.matcher(body).replaceAll(" ").replace(Regex("^[\\s/]+"), "").trim()
+            pattern.matcher(body).replaceAll(" ").replace(NARRATIVE_PREFIX, "").trim()
 
         @JvmStatic
         fun parse(html: String?): EdgeAnalysis {
@@ -67,8 +75,7 @@ class EdgeAnalysis private constructor(
                 val topics = ArrayList<Topic>()
                 val rankings = ArrayList<Ranking>()
                 for (child in analysisChildren(box)) {
-                    val heading = child.hasClass("title") ||
-                        child.tagName().matches(Regex("h2|h3|h4"))
+                    val heading = isHeading(child)
                     if (heading) {
                         append(result, title, body, notes, explanations, topics, rankings)
                         title = child.text().trim()
@@ -78,6 +85,7 @@ class EdgeAnalysis private constructor(
                         topics.clear()
                         rankings.clear()
                     } else if (title.isNotEmpty() && child.tagName() != "br") {
+                        // Isolate sibling-sensitive extraction from adjacent analysis sections.
                         val safe = child.clone()
                         for (reason in safe.select("details")) {
                             parseExplanations(reason, explanations, notes)
@@ -87,7 +95,7 @@ class EdgeAnalysis private constructor(
                         extractTopics(safe, topics)
                         extractRanking(safe, rankings)
                         for (metric in safe.select("span,li")) {
-                            if (metric.selectFirst("b,strong") != null && metric.text().contains(Regex("[:：]"))) metric.after("<br>")
+                            if (metric.selectFirst("b,strong") != null && metric.text().any { it == ':' || it == '：' }) metric.after("<br>")
                         }
                         val value = safe.wholeText().replace('\u00a0', ' ').trim()
                         if (value.isNotEmpty()) {
@@ -124,11 +132,10 @@ class EdgeAnalysis private constructor(
         }
 
         private fun extractRanking(element: Element, rankings: MutableList<Ranking>) {
-            val pattern = Regex("""^(.{1,40}?)\s*[:：]\s*([\d,，]+)\s*/\s*([\d,，]+)(?:\s*[（(]([^）)]*)[）)])?\s*$""")
             val candidates = if (element.hasClass("ranking")) listOf(element)
                 else element.select(".ranking").toList()
             for (candidate in candidates) {
-                val match = pattern.matchEntire(candidate.text().trim()) ?: continue
+                val match = RANKING_PATTERN.matchEntire(candidate.text().trim()) ?: continue
                 val (label, position, total, detail) = match.destructured
                 rankings.add(Ranking(label.trim(), position, total, detail))
                 if (candidate !== element) candidate.remove()
@@ -141,23 +148,24 @@ class EdgeAnalysis private constructor(
             explanations: MutableMap<String, String>,
             extras: StringBuilder
         ) {
-            val content = note.selectFirst(".details-c") ?: note.clone().apply { select("summary").remove() }
-            val copy = content.clone()
+            // Preserve nested details for subsequent extraction from the original subtree.
+            val copy = (note.selectFirst(".details-c") ?: note).clone()
             copy.select("script,style,summary,template").remove()
-            for (label in copy.select(".bx-label")) {
+            val labelNodes = copy.select(".bx-label")
+            for (label in labelNodes) {
                 label.before("<br>")
                 label.after("<br>")
             }
             var label = ""
             val description = StringBuilder()
-            val labels = copy.select(".bx-label").map { it.text().trim() }.toSet()
+            val labels = labelNodes.map { it.text().trim() }.toSet()
             fun flush() {
                 val value = description.toString().trim()
                 if (label.isNotEmpty() && value.isNotEmpty()) explanations[label] = value
                 else addExtra(extras, value)
                 description.setLength(0)
             }
-            for (line in copy.wholeText().lines().map { it.trim() }.filter { it.isNotEmpty() }) {
+            for (line in copy.wholeText().lineSequence().map { it.trim() }.filter { it.isNotEmpty() }) {
                 if (line in labels) {
                     flush()
                     label = line
@@ -172,8 +180,7 @@ class EdgeAnalysis private constructor(
         private fun analysisChildren(box: Element): List<Element> {
             val result = ArrayList<Element>()
             for (child in box.children()) {
-                val heading = child.hasClass("title") ||
-                    child.tagName().matches(Regex("h2|h3|h4"))
+                val heading = isHeading(child)
                 if (!heading && child.selectFirst(".title,h2,h3,h4") != null)
                     result.addAll(analysisChildren(child))
                 else result.add(child)

@@ -1464,6 +1464,11 @@ internal class ArchiveContent(host: Activity, private val state: ArchiveScreenSt
         }
     }
 
+    fun trimMemory() {
+        rememberPosition()
+        state.pages.trimToRecent(8)
+    }
+
     fun dispose() {
         saveKeyword()
         rememberPosition()

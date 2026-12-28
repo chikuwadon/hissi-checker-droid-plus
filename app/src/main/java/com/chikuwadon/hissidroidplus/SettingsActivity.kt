@@ -226,6 +226,17 @@ internal class SettingsContent(host: Activity) : SectionContent(host) {
             body.addView(navRow, LinearLayout.LayoutParams(-1, -2))
             separator(body)
         }
+        caption(body, "検索設定")
+        val providerLabels = arrayOf("必死チェッカー（hissi.org）", "ビュアデモ（kyodemo.net）")
+        fun providerIndex() = if (AppSettings.fiveChKyodemo(host)) 1 else 0
+        fun providerTitle() = "5chの検索サービス：" + providerLabels[providerIndex()]
+        lateinit var providerRow: TextView
+        providerRow = row(body, settingValue(providerTitle())) {
+            ThemedMenu.choose(this, "5chの検索サービス", providerLabels, providerIndex()) {
+                AppSettings.setFiveChKyodemo(host, it == 1)
+                providerRow.text = settingValue(providerTitle())
+            }
+        }
         caption(body, "外部アプリ連携")
         val readerLabels = arrayOf("毎回選択", "ChMateで開く", "Haiagaruで開く",
                 "他のアプリで開く", "外部ブラウザで開く")

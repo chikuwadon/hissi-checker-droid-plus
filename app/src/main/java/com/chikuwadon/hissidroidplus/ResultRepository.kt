@@ -65,7 +65,7 @@ class ResultRepository @JvmOverloads constructor(private val transport: Transpor
             if (target.site == CheckerQuery.Site.EDGE && parsed.posts.isEmpty()) {
                 parsed.edgeRetryNotice?.let { return Load.SearchError(target, it) }
             }
-            val verify = target.site == CheckerQuery.Site.EDGE && KyodemoId.legacy(target.board) && (inbound || verifyDate)
+            val verify = target.site == CheckerQuery.Site.EDGE && (KyodemoId.legacy(target.board) || target.board.startsWith("5_")) && (inbound || verifyDate) && target.date.isNotEmpty()
             val result = if (verify && parsed.posts.isNotEmpty()) {
                 EdgeSearchValidation.matchingPosts(parsed, target.date, target.id)
             } else parsed
@@ -90,6 +90,39 @@ class ResultRepository @JvmOverloads constructor(private val transport: Transpor
     }
 
     fun nextPage(url: String, page: Int): CheckerResult = transport.nextPage(url, page)
+
+    /** Owner-thread pagination state; recreate whenever the result is replaced. */
+    internal class PageAppender(private val current: CheckerResult) {
+        private val seen = HashSet<Pair<String, String>>().apply {
+            current.posts.forEach { add(it.link to it.meta) }
+        }
+        val size: Int get() = current.posts.size
+        fun postsAfter(start: Int): List<CheckerResult.Post> =
+            current.posts.subList(start, current.posts.size).toList()
+
+        fun indexInput(names: List<String>, threads: Map<String, String>): CheckerResult {
+            if (current.names !== names) {
+                current.names.clear()
+                current.names.addAll(names)
+            }
+            if (current.threads !== threads) {
+                current.threads.clear()
+                current.threads.putAll(threads)
+            }
+            return current
+        }
+
+        fun append(addition: CheckerResult): Boolean {
+            var added = false
+            for (post in addition.posts) {
+                if (seen.add(post.link to post.meta)) {
+                    current.posts.add(post)
+                    added = true
+                }
+            }
+            return added
+        }
+    }
 
     companion object {
         /** Run on the model owner thread; no partial or duplicate posts are inserted. */

@@ -22,6 +22,8 @@ class CheckerResult {
     @JvmField var diagnostic: String = ""
     /** Explicit site-side retry notice, not an empty or unsupported result. */
     internal var edgeRetryNotice: String? = null
+    /** Explicit no-ID response; never inferred from an empty parser result. */
+    internal var noMatchingId: Boolean = false
     @JvmField var sourceThreadSummary: String = ""
     @JvmField var reportedPostCount: Int = -1
     @JvmField var hourlyCounts: IntArray? = null

@@ -1,5 +1,7 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.net.toUri
+
 import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
 import androidx.core.view.isVisible
@@ -84,12 +86,83 @@ class ResultActivity : CheckerActivity() {
     private var inboundEdgeSearch = false
     private var result = CheckerResult()
     private var threadRows: List<PostIndex.ThreadRow> = emptyList()
+    private var pageAppender: ResultRepository.PageAppender? = null
+    private var incrementalIndex = PostIndex.IncrementalDisplayIndex()
     private var postKeys: List<String> = emptyList()
     private var chartDated: Int? = null
     private var nameCounts: Map<String, Int> = emptyMap()
     private val headerCache = android.util.LruCache<CheckerResult.Post, String>(128)
     private val countLabelCache = BoundedLruMap<Pair<String, Int>, CharSequence>(128)
     private val leadingPostNumber = Pattern.compile("^\\d+")
+    private lateinit var analysisImages: AnalysisImageExport
+    private val keywordWorker = Executors.newSingleThreadExecutor()
+    private var keywordTask: java.util.concurrent.Future<*>? = null
+    private var keywordGeneration = 0
+    private var criteria = PostKeywordFilter.Criteria()
+    private var displayedCriteria = PostKeywordFilter.Criteria()
+    private var restoreCriteria: PostKeywordFilter.Criteria? = null
+    private var keywordHits: List<PostKeywordFilter.Hit>? = null
+    private var keywordPosition = 0
+    private var keywordOffset = 0
+    private var currentHit = 0
+    private var keywordExpanded = false
+    private lateinit var keywordInput: android.widget.EditText
+    private lateinit var keywordLabel: TextView
+    private lateinit var keywordPrevious: TextView
+    private lateinit var keywordNext: TextView
+    private lateinit var analysisPanel: LinearLayout
+    private var analysisTask: java.util.concurrent.Future<*>? = null
+    private var analysisGeneration = 0
+    private var analysisFiltered = false
+    private var analysisCategory = 0
+    private var analysisExport: (() -> Unit)? = null
+    private var previousListTab = 0
+    private var activeDashboard: AnalysisDashboard? = null
+    private data class AnalysisReturn(val owner: CheckerResult, val acquired: Int, val dashboard: AnalysisDashboard,
+        val criteria: PostKeywordFilter.Criteria, val hits: List<PostKeywordFilter.Hit>?,
+        val filtered: Boolean, val expanded: Boolean, val hit: Int, val export: (() -> Unit)?,
+        val position: Int, val offset: Int)
+    private var analysisReturn: AnalysisReturn? = null
+
+    private fun rememberAnalysisReturn() {
+        val dashboard = activeDashboard ?: return
+        dashboard.rememberViewport()
+        analysisReturn = AnalysisReturn(result, result.posts.size, dashboard, displayedCriteria, keywordHits,
+            analysisFiltered, keywordExpanded, currentHit, analysisExport, positions[0], offsets[0])
+    }
+
+    private fun restoreAnalysisReturn(): Boolean {
+        val saved = analysisReturn ?: return false
+        analysisReturn = null
+        if (saved.owner !== result || saved.acquired != result.posts.size || loading || paging) return false
+        keywordTask?.cancel(true)
+        keywordGeneration++
+        criteria = saved.criteria
+        displayedCriteria = saved.criteria
+        keywordHits = saved.hits
+        keywordExpanded = saved.expanded
+        currentHit = saved.hit
+        analysisFiltered = saved.filtered
+        positions[0] = saved.position
+        offsets[0] = saved.offset
+        if (keywordInput.text.toString() != criteria.text) keywordInput.setText(criteria.text)
+        val header = findViewById<View>(R.id.result_header)
+        (header.parent as? ViewGroup)?.removeView(header)
+        saved.dashboard.restoreHeader(header)
+        activeDashboard = saved.dashboard
+        analysisExport = saved.export
+        // The status row belongs to the relocated header, not the Activity while detached.
+        header.findViewById<View>(R.id.result_status_row).visibility = View.GONE
+        (saved.dashboard.root.parent as? ViewGroup)?.removeView(saved.dashboard.root)
+        analysisPanel.removeAllViews()
+        analysisPanel.addView(saved.dashboard.root, LinearLayout.LayoutParams(-1, -1))
+        saved.dashboard.restoreViewport()
+        updateFilteredCount()
+        return true
+    }
+    private fun sourcePostIndex(index: Int): Int =
+        keywordHits?.getOrNull(index)?.sourceIndex ?: if (keywordHits == null) index else -1
+
     private var tab = 0
     private val positions = IntArray(3)
     private val offsets = IntArray(3)
@@ -101,11 +174,15 @@ class ResultActivity : CheckerActivity() {
         set(value) {
             field = value
             workMotion?.show(value || paging)
+            if (!value && !paging && tab == 3 && ::analysisPanel.isInitialized && analysisPanel.isVisible)
+                analysisPanel.post { if (tab == 3 && !loading && !paging) openLocalAnalysis() }
         }
     private var paging = false
         set(value) {
             field = value
             workMotion?.show(loading || value)
+            if (!value && !loading && tab == 3 && ::analysisPanel.isInitialized && analysisPanel.isVisible)
+                analysisPanel.post { if (tab == 3 && !loading && !paging) openLocalAnalysis() }
         }
     private var noMorePages = false
     private var nextPage = 1
@@ -142,6 +219,7 @@ class ResultActivity : CheckerActivity() {
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        analysisImages = AnalysisImageExport(this)
         if (redirectNonCheckerWebLink()) return
         if (state == null && routeStandaloneLinkToOwnTask()) return
         setContentView(R.layout.activity_results)
@@ -157,7 +235,8 @@ class ResultActivity : CheckerActivity() {
         HttpTransport.setUserAgent(WebSettings.getDefaultUserAgent(this))
         HttpTransport.enableWebViewCookies()
         applySystemInsets()
-        findViewById<View>(R.id.edge_analysis_link).setOnClickListener { openEdgeAnalysis() }
+        analysisPanel = findViewById(R.id.analysis_panel)
+        setupKeywordPanel()
         status = findViewById(R.id.status)
         workMotion = WorkIndicator(this).also {
             findViewById<android.widget.LinearLayout>(R.id.result_root).addView(it, 1,
@@ -181,12 +260,13 @@ class ResultActivity : CheckerActivity() {
             override fun onRelease(dx: Float, dy: Float, velocityX: Float) {
                 val previous = if (previewFrom >= 0) previewFrom else tab
                 val target = TabSwipePolicy.destination(
-                    previous, 3, dx, dy, velocityX,
+                    previous, 4, dx, dy, velocityX,
                     dp(42).toFloat(), dp(15).toFloat(), dp(480).toFloat()
                 )
                 if (previewFrom >= 0) {
                     finishTabPreview(target == previewTo)
                 } else if (target != tab) {
+                    if (target == 3) analysisCategory = 0
                     selectTab(target)
                 } else {
                     settleEdgeSwipe()
@@ -210,17 +290,33 @@ class ResultActivity : CheckerActivity() {
             TouchFeedback.pulse(it)
             selectTab(2)
         }
+        findViewById<View>(R.id.tab_analysis).setOnClickListener {
+            TouchFeedback.pulse(it)
+            selectTab(3)
+        }
         // Foreground ripples preserve the selected tab's underline and background.
         intArrayOf(
             R.id.tab_posts, R.id.tab_threads, R.id.tab_names,
-            R.id.toolbar_more, R.id.stat_summary,
-            R.id.edge_analysis_link
+            R.id.toolbar_more, R.id.stat_summary, R.id.tab_analysis, R.id.toolbar_search
         ).forEach { TouchFeedback.foreground(findViewById(it)) }
         AppBar.setIcon(this, findViewById<ImageButton>(R.id.toolbar_more), AppBar.Icon.MORE, false)
         findViewById<View>(R.id.toolbar_more).setOnClickListener { anchor ->
             val edge = query?.site == CheckerQuery.Site.EDGE
-            val actions = ResultMenuAction.forSite(edge)
-            ThemedMenu.showOverflow(this, anchor, actions.map { it.label }.toTypedArray()) { which ->
+            val actions = ResultMenuAction.forSite(edge).filter { it != ResultMenuAction.ANALYSIS }
+            val alternate = alternateQuery() != null
+            val export = if (tab == 3) analysisExport else null
+            val labels = actions.map { it.label } +
+                (if (alternate) listOf("別サービスで再検索") else emptyList()) +
+                (if (export != null) listOf("分析画像を出力") else emptyList())
+            ThemedMenu.showOverflow(this, anchor, labels.toTypedArray()) { which ->
+                if (which == actions.size && alternate) {
+                    searchAlternateService()
+                    return@showOverflow
+                }
+                if (which == actions.size + (if (alternate) 1 else 0)) {
+                    export?.invoke()
+                    return@showOverflow
+                }
                 when (actions.getOrNull(which)) {
                     ResultMenuAction.ANALYSIS -> openEdgeAnalysis()
                     ResultMenuAction.BROWSER -> openExternalBrowser(resultUrl())
@@ -233,6 +329,7 @@ class ResultActivity : CheckerActivity() {
             }
         }
         restoreNavigationState(state)
+        updateKeywordPanel()
         refreshTabLabels()
         list.setOnItemClickListener { _, _, index, _ -> showEntryAfterRipple(index) }
         list.setOnScrollListener(object : AbsListView.OnScrollListener {
@@ -363,7 +460,7 @@ class ResultActivity : CheckerActivity() {
 
     private fun loadNextPage() {
         val current = query ?: return
-        if (current.site != CheckerQuery.Site.HISSI || loading || paging || noMorePages ||
+        if (criteria.active || restoreCriteria?.active == true || current.site != CheckerQuery.Site.HISSI || loading || paging || noMorePages ||
             result.sourceUrl.isEmpty() || result.posts.isEmpty() || nextPage > 20 ||
             result.reportedPostCount < 0 ||
             result.posts.size >= result.reportedPostCount
@@ -371,24 +468,42 @@ class ResultActivity : CheckerActivity() {
         paging = true
         val page = nextPage
         val sourceUrl = result.sourceUrl
+        val owner = result
+        val index = incrementalIndex
+        val detached = CheckerResult().apply {
+            if (pageAppender == null) posts.addAll(owner.posts)
+            names.addAll(owner.names)
+            threads.putAll(owner.threads)
+        }
+        val appender = pageAppender ?: ResultRepository.PageAppender(detached)
         worker.execute {
             try {
                 val addition = repository.nextPage(sourceUrl, page)
+                val before = appender.size
+                val added = appender.append(addition)
+                val newPosts = appender.postsAfter(before)
+                val display = if (added) index.snapshot(appender.indexInput(detached.names, detached.threads)) else null
                 runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    val added = ResultRepository.appendPage(result, addition)
+                    if (isFinishing || isDestroyed || result !== owner || incrementalIndex !== index) return@runOnUiThread
+                    pageAppender = appender
                     if (!added) noMorePages = true
                     nextPage = page + 1
-                    paging = false
-                    if (added) {
-                        rebuildIndexes()
+                    if (display != null) {
+                        result.posts.addAll(newPosts)
+                        applyDisplayIndex(display)
+                        if (criteria.active) applyPostFilter(criteria)
                         adapter.notifyDataSetChanged()
                         updateHeader()
                     }
                     rememberLoadedResult()
+                    paging = false
                 }
             } catch (_: Exception) {
                 runOnUiThread {
+                    if (isFinishing || isDestroyed || result !== owner || incrementalIndex !== index) return@runOnUiThread
+                    pageAppender = null
+                    incrementalIndex = PostIndex.IncrementalDisplayIndex()
+                    incrementalIndex.snapshot(result)
                     paging = false
                     noMorePages = true
                     if (!isFinishing && !isDestroyed) {
@@ -457,6 +572,13 @@ class ResultActivity : CheckerActivity() {
     }
 
     private fun backFromResult() {
+        if (tab == 3) { if (activeDashboard?.back() != true) selectTab(previousListTab); return }
+        if (analysisReturn != null) {
+            clearTabPreview(previewCompletion)
+            showTabContents(3)
+            return
+        }
+        if (keywordExpanded && !criteria.active) { keywordExpanded = false; hideKeywordKeyboard(); updateKeywordPanel(); return }
         // Every entry path, including ChMate/Haiagaru, consumes the same actual tab history.
         if (MainNavigation.backToPrevious(this, MainNavigation.Destination.RESULT)) return
         MainNavigation.exitFromResult(this)
@@ -480,21 +602,286 @@ class ResultActivity : CheckerActivity() {
             else getString(R.string.result_reported_count, result.reportedPostCount)
         status.text = getString(R.string.result_summary_status, source,
             request.id.ifEmpty { request.board }, result.posts.size, reported)
-        findViewById<TextView>(R.id.tab_posts).text =
-            getString(R.string.result_post_tab, result.posts.size)
+        updateFilteredCount()
+
         findViewById<TextView>(R.id.tab_threads).text =
             getString(R.string.result_thread_tab, threadRows.size)
         findViewById<TextView>(R.id.tab_names).text =
             getString(R.string.result_name_tab, result.names.size)
         refreshTabLabels()
         updateStats()
+        restoreCriteria?.let {
+            restoreCriteria = null
+            if (it.active) applyPostFilter(it, restoring = true)
+        }
+    }
+
+    private fun alternateQuery(): CheckerQuery? {
+        val current = query ?: return null
+        if (loading || paging || current.date.isEmpty() || current.id.isEmpty()) return null
+        return runCatching {
+            if (current.site == CheckerQuery.Site.HISSI) {
+                KyodemoId.search(requireNotNull(KyodemoId.fiveBoard(current.board)), current.id, current.date)
+            } else if (current.board.startsWith("5_")) {
+                CheckerQuery.hissi(KyodemoId.path(current.board), current.date, current.id)
+            } else null
+        }.getOrNull()
+    }
+
+    private fun searchAlternateService() {
+        val target = alternateQuery() ?: return
+        val label = if (target.site == CheckerQuery.Site.EDGE) "ビュアデモ" else "hissi.org"
+        AlertDialog.Builder(this).setTitle("別サービスで再検索")
+            .setMessage("$label で同じ板・日付・IDを検索します。取得先設定は変更しません。")
+            .setNegativeButton("キャンセル", null)
+            .setPositiveButton("検索") { _, _ ->
+                val request = Intent(this, ResultActivity::class.java)
+                    .putExtra(EXTRA_CONNECTED_ORIGIN, launchedExternally())
+                if (target.site == CheckerQuery.Site.EDGE) {
+                    request.data = target.url.toUri()
+                    request.putExtra(EXTRA_VERIFY_EDGE_SEARCH_DATE, true)
+                } else {
+                    request.putExtra("board", target.board)
+                        .putExtra("date", target.date).putExtra("id", target.id)
+                }
+                startActivity(request)
+            }.show()
+    }
+
+    private fun stopLocalAnalysis() {
+        val suspended = activeDashboard != null && analysisReturn?.dashboard === activeDashboard
+        activeDashboard = null
+        if (!suspended) {
+            analysisGeneration++
+            analysisTask?.cancel(true)
+            analysisTask = null
+        }
+        analysisExport = null
+        // Restore the original header before removing its temporary AppBar host.
+        val root = findViewById<LinearLayout>(R.id.result_root)
+        val header = findViewById<View>(R.id.result_header)
+        if (header != null && header.parent !== root) {
+            (header.parent as? ViewGroup)?.removeView(header)
+            root.addView(header, 0, LinearLayout.LayoutParams(-1, -2))
+        }
+        findViewById<View>(R.id.result_status_row).visibility = View.VISIBLE
+        analysisPanel.removeAllViews()
+    }
+
+    private fun openLocalAnalysis() {
+        if (tab != 3 || isFinishing || isDestroyed) return
+        stopLocalAnalysis()
+        if (loading || paging) {
+            analysisPanel.addView(TextView(this).apply {
+                text = "投稿を取得中…"
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(-1, dp(72)))
+            return
+        }
+        val filtered = analysisFiltered && keywordHits != null && criteria == displayedCriteria
+        if (!filtered && restoreCriteria == null && criteria == displayedCriteria) analysisFiltered = false
+        showLocalAnalysis(filtered)
+    }
+
+    private fun showLocalAnalysis(filtered: Boolean) {
+        val generation = analysisGeneration
+        val live = { tab == 3 && analysisGeneration == generation && !isDestroyed && !isFinishing }
+        val analysisHits = keywordHits
+        val sourceIndexes = if (filtered) analysisHits.orEmpty().map { it.sourceIndex }
+            else result.posts.indices.toList()
+        val snapshot = sourceIndexes.map { result.posts[it] }
+        val analysisResult = result
+        val source = if (query?.site == CheckerQuery.Site.EDGE) "ビュアデモ" else "hissi.org"
+        val scope = if (filtered) "絞り込み" else "取得済み全投稿"
+        val acquired = result.posts.size
+        val reported = result.reportedPostCount.takeIf { it >= 0 }?.toString() ?: "不明"
+        val requestedDate = query?.date.orEmpty()
+        val scopeText = "取得元: $source\n対象日: ${requestedDate.ifBlank { "指定なし" }}\n集計範囲: $scope (${snapshot.size}/${acquired}件)\nサイト報告件数: $reported\n取得完全性: 不明（取得済みデータのみ）"
+        val controls = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), 0, dp(8), 0)
+        }
+        if (query?.site == CheckerQuery.Site.EDGE) {
+            val theme = Expressive.themed(this)
+            val group = com.google.android.material.button.MaterialButtonToggleGroup(theme).apply {
+                isSingleSelection = true
+                isSelectionRequired = true
+            }
+            val buttons = listOf("独自分析", "ビュアデモ").map { label ->
+                com.google.android.material.button.MaterialButton(theme, null,
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                    id = View.generateViewId()
+                    text = label
+                    textSize = 12f
+                    isAllCaps = false
+                    minWidth = 0
+                    minimumWidth = 0
+                    setPadding(dp(4), 0, dp(4), 0)
+                    val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+                    backgroundTintList = android.content.res.ColorStateList(states, intArrayOf(
+                        ThemeColors.color(this@ResultActivity, R.color.panel_pressed),
+                        ThemeColors.color(this@ResultActivity, R.color.button_surface)))
+                    setTextColor(android.content.res.ColorStateList(states, intArrayOf(
+                        getColor(R.color.accent), getColor(R.color.text_primary))))
+                    strokeColor = android.content.res.ColorStateList.valueOf(ThemeColors.color(this@ResultActivity, R.color.divider))
+                    rippleColor = android.content.res.ColorStateList.valueOf(getColor(R.color.ripple))
+                    group.addView(this, LinearLayout.LayoutParams(0, dp(48), 1f))
+                }
+            }
+            group.check(buttons[0].id)
+            group.addOnButtonCheckedListener { _, id, checked ->
+                if (checked && id == buttons[1].id && live()) {
+                    group.post { group.check(buttons[0].id); if (live()) openEdgeAnalysis() }
+                }
+            }
+            controls.addView(group, LinearLayout.LayoutParams(0, dp(48), 1f))
+        }
+        controls.addView(ThemedMenu.formAction(this, "${snapshot.size}/${acquired}件 ▾").apply {
+            textSize = 12f
+            contentDescription = "分析範囲: $scope、${snapshot.size}/${acquired}件"
+            setOnClickListener {
+                if (!live()) return@setOnClickListener
+                val available = analysisHits != null && criteria == displayedCriteria
+                val labels = if (available) arrayOf("取得済み全投稿", "絞り込み中の投稿", "取得状況の詳細")
+                    else arrayOf("取得状況の詳細")
+                ThemedMenu.choose(this@ResultActivity, "分析範囲", labels,
+                    if (available) (if (filtered) 1 else 0) else -1) { which ->
+                    if (live()) {
+                        if (!available || which == 2) ThemedMenu.information(this@ResultActivity, "取得範囲",
+                            status.text.toString() + "\n" + scopeText)
+                        else if (analysisFiltered != (which == 1)) {
+                            analysisFiltered = which == 1
+                            openLocalAnalysis()
+                        }
+                    }
+                }
+            }
+        }, LinearLayout.LayoutParams(-2, dp(48)))
+        controls.addView(AppBar.action(this, AppBar.Icon.SEARCH, "投稿内検索").apply {
+            setOnClickListener { if (live()) findViewById<View>(R.id.toolbar_search).performClick() }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        // Reparent rather than duplicate the result actions and accessibility nodes.
+        findViewById<View>(R.id.result_status_row).visibility = View.GONE
+        val header = findViewById<View>(R.id.result_header)
+        (header.parent as ViewGroup).removeView(header)
+        val dashboard = try {
+            AnalysisDashboard(this, header, controls, analysisCategory) { analysisCategory = it }
+        } catch (_: Exception) {
+            (header.parent as? ViewGroup)?.removeView(header)
+            findViewById<LinearLayout>(R.id.result_root).addView(header, 0, LinearLayout.LayoutParams(-1, -2))
+            findViewById<View>(R.id.result_status_row).visibility = View.VISIBLE
+            showAnalysisFailure(analysisPanel)
+            return
+        }
+        activeDashboard = dashboard
+        dashboard.onPreviousTab = { selectTab(2) }
+        analysisPanel.addView(dashboard.root, LinearLayout.LayoutParams(-1, -1))
+        val content = dashboard.content
+        val progress = WorkIndicator(this, morph = true)
+        content.addView(progress, LinearLayout.LayoutParams(-1, -2))
+        content.addView(TextView(this).apply {
+            text = "取得済み投稿を端末内で分析中…"
+            gravity = Gravity.CENTER
+            setTextColor(getColor(R.color.text_secondary))
+            setPadding(0, dp(12), 0, dp(12))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        })
+        progress.show(true)
+        analysisTask = keywordWorker.submit {
+            try {
+                val summary = PostAnalysis.analyze(snapshot)
+                val detail = PostAnalysis.details(snapshot)
+                val topics = AnalysisTopics.build(summary, detail, snapshot)
+                runOnUiThread {
+                    if (!live()) return@runOnUiThread
+                    progress.show(false)
+                    content.removeAllViews()
+                    try {
+                        fun validAnalysis(): Boolean = live() && result === analysisResult &&
+                            keywordHits === analysisHits && criteria == displayedCriteria &&
+                            result.posts.size == acquired && !paging && !loading
+                        val baseFilter = if (filtered) displayedCriteria else PostKeywordFilter.Criteria()
+                        fun applyFromAnalysis(next: PostKeywordFilter.Criteria) {
+                            if (!validAnalysis()) { toast("検索結果が変更されました"); return }
+                            rememberAnalysisReturn()
+                            clearTabPreview(previewCompletion)
+                            showTabContents(0)
+                            applyPostFilter(next)
+                        }
+                        fun jumpToPost(index: Int) {
+                            if (!validAnalysis()) { toast("検索結果が変更されました"); return }
+                            val sourceIndex = sourceIndexes.getOrNull(index) ?: return
+                            rememberAnalysisReturn()
+                            if (!filtered && criteria.active) clearKeywordSearch()
+                            clearTabPreview(previewCompletion)
+                            showTabContents(0)
+                            // The filtered adapter uses hit positions, not source corpus indices.
+                            val position = if (filtered) index else sourceIndex
+                            if (filtered) {
+                                currentHit = position
+                                updateKeywordPanel()
+                            }
+                            list.setSelectionFromTop(position, 0)
+                        }
+                        val renderer = AnalysisContent(this, summary, detail, snapshot, topics, buildMap {
+                            putAll(threadRows.associate { PostIndex.threadKey(it.key) to it.value }.filterValues { it.isNotBlank() })
+                            for (post in snapshot) if (post.title.isNotBlank() && post.link.isNotBlank()) {
+                                val key = PostIndex.threadKey(post.link)
+                                if (get(key).isNullOrBlank() || get(key) == "スレッド") put(key, post.title)
+                            }
+                        }, dashboard::navigate,
+                            ::applyFromAnalysis, baseFilter, ::jumpToPost)
+                        dashboard.ready { category ->
+                            if (validAnalysis()) {
+                                try { renderer.render(content, category) }
+                                catch (_: Exception) { showAnalysisFailure(content) }
+                            }
+                        }
+                        analysisExport = {
+                            if (validAnalysis()) {
+                                val report = renderer.report(scopeText)
+                                val width = content.width
+                                if (width > 0) {
+                                    report.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                                    report.layout(0, 0, width, report.measuredHeight)
+                                    analysisImages.start(report, { validAnalysis() })
+                                }
+                            }
+                        }
+                    } catch (_: Exception) {
+                        if (live()) showAnalysisFailure(content)
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    if (live()) {
+                        progress.show(false)
+                        showAnalysisFailure(content)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showAnalysisFailure(content: LinearLayout) {
+        analysisExport = null
+        content.removeAllViews()
+        content.addView(TextView(this).apply {
+            text = "分析を完了できませんでした。再試行してください。"
+            setTextColor(getColor(R.color.text_primary))
+            setPadding(0, dp(16), 0, dp(16))
+        })
+        content.addView(ThemedMenu.formButton(this, "再試行").apply {
+            setOnClickListener { openLocalAnalysis() }
+        }, LinearLayout.LayoutParams(-1, dp(48)))
     }
 
     private fun openEdgeAnalysis() {
         val request = query ?: return
         if (request.site != CheckerQuery.Site.EDGE) return
         val url = result.sourceUrl.ifEmpty { request.url }
-        if (url.isEmpty()) return
+        if (url.isEmpty()) { toast("分析元のURLを取得できませんでした"); return }
         startActivity(Intent(this, EdgeAnalysisActivity::class.java)
             .putExtra(EdgeAnalysisActivity.EXTRA_URL, url))
     }
@@ -503,13 +890,11 @@ class ResultActivity : CheckerActivity() {
         val block = findViewById<View>(R.id.stat_block)
         val summary = findViewById<TextView>(R.id.stat_summary)
         val chart = findViewById<HourlyChartView>(R.id.hourly_chart)
-        if (result.posts.isEmpty()) {
+        if (tab == 3 || result.posts.isEmpty()) {
             block.visibility = View.GONE
             return
         }
         block.visibility = View.VISIBLE
-        findViewById<View>(R.id.edge_analysis_link).visibility =
-            if (query?.site == CheckerQuery.Site.EDGE) View.VISIBLE else View.GONE
         val dated = chartDated ?: run {
             val counts = result.hourlyCounts
             val computed = if (counts != null) {
@@ -543,21 +928,295 @@ class ResultActivity : CheckerActivity() {
         } else summary.text
     }
 
+    private fun updateFilteredCount() {
+        val hits = keywordHits
+        findViewById<TextView>(R.id.tab_posts).text = if (hits == null)
+            getString(R.string.result_post_tab, result.posts.size)
+        else "投稿 ${hits.size}/${result.posts.size}"
+    }
+
+    private fun setupKeywordPanel() {
+        val panel = findViewById<LinearLayout>(R.id.keyword_panel)
+        val inputRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        keywordInput = ThemedMenu.formInput(this, "").apply {
+            hint = "投稿内検索"
+            filters = arrayOf(android.text.InputFilter.LengthFilter(256))
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            setOnEditorActionListener { _, action, _ ->
+                if (action == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
+                    submitKeyword()
+                    true
+                } else false
+            }
+        }
+        inputRow.addView(keywordInput, LinearLayout.LayoutParams(0, dp(48), 1f))
+        inputRow.addView(ThemedMenu.formButton(this, "検索").apply {
+            setOnClickListener { submitKeyword() }
+        }, LinearLayout.LayoutParams(-2, dp(48)).apply { marginStart = dp(6) })
+        inputRow.addView(ThemedMenu.formButton(this, "条件").apply {
+            contentDescription = "詳細な検索条件"
+            setOnClickListener { showKeywordSearch() }
+        }, LinearLayout.LayoutParams(-2, dp(48)).apply { marginStart = dp(6) })
+        panel.addView(inputRow)
+        val hitRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        keywordLabel = TextView(this).apply {
+            textSize = 12f
+            setTextColor(getColor(R.color.text_secondary))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        hitRow.addView(keywordLabel, LinearLayout.LayoutParams(0, -2, 1f))
+        fun navigation(label: String, description: String, action: () -> Unit) =
+            ThemedMenu.formAction(this, label).apply {
+                contentDescription = description
+                minWidth = dp(48)
+                minHeight = dp(48)
+                setOnClickListener { action() }
+                hitRow.addView(this)
+            }
+        keywordPrevious = navigation("‹", "前の一致投稿") { moveKeywordHit(-1) }
+        keywordNext = navigation("›", "次の一致投稿") { moveKeywordHit(1) }
+        navigation("解除", "検索条件を解除") { clearKeywordSearch() }
+        panel.addView(hitRow)
+        val search = findViewById<ImageButton>(R.id.toolbar_search)
+        AppBar.setIcon(this, search, AppBar.Icon.SEARCH, false)
+        search.setOnClickListener {
+            if (loading || paging || query == null) { toast("投稿の取得をお待ちください"); return@setOnClickListener }
+            val wasPosts = tab == 0
+            if (!wasPosts) selectTab(0)
+            keywordExpanded = if (wasPosts) !keywordExpanded else true
+            updateKeywordPanel()
+            if (keywordExpanded) {
+                keywordInput.requestFocus()
+                keywordInput.post {
+                    (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+                        .showSoftInput(keywordInput, 0)
+                }
+            } else hideKeywordKeyboard()
+        }
+    }
+
+    private fun hideKeywordKeyboard() {
+        if (!::keywordInput.isInitialized) return
+        (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+            .hideSoftInputFromWindow(keywordInput.windowToken, 0)
+        keywordInput.clearFocus()
+    }
+
+    private fun submitKeyword() {
+        if (loading || paging || query == null) { toast("投稿の取得をお待ちください"); return }
+        hideKeywordKeyboard()
+        applyPostFilter(criteria.copy(text = keywordInput.text.toString()))
+    }
+
+    private fun updateKeywordPanel() {
+        if (!::keywordInput.isInitialized) return
+        findViewById<View>(R.id.keyword_panel).isVisible = tab == 0 && (keywordExpanded || criteria.active)
+        AppBar.setIcon(this, findViewById(R.id.toolbar_search), AppBar.Icon.SEARCH, criteria.active || keywordExpanded)
+        val hits = keywordHits
+        val pending = criteria != displayedCriteria
+        keywordLabel.text = when {
+            pending -> "検索中…"
+            hits == null -> "取得済み投稿を検索"
+            hits.isEmpty() -> "一致なし"
+            displayedCriteria.analysisUrls.isNotEmpty() -> "URL一致 · ${currentHit + 1}/${hits.size}投稿"
+            displayedCriteria.analysisWord != null -> "${displayedCriteria.analysisWord} · ${currentHit + 1}/${hits.size}投稿"
+            displayedCriteria.text.isBlank() -> "${currentHit + 1}/${hits.size}投稿"
+            else -> "${currentHit + 1}/${hits.size}投稿 · ${hits.sumOf { it.count }}箇所"
+        }
+        keywordPrevious.isEnabled = !pending && !hits.isNullOrEmpty()
+        keywordNext.isEnabled = keywordPrevious.isEnabled
+        keywordPrevious.alpha = if (keywordPrevious.isEnabled) 1f else .4f
+        keywordNext.alpha = keywordPrevious.alpha
+    }
+
+    private fun showKeywordSearch() {
+        if (loading || paging || query == null) return
+        val previous = criteria.copy(text = keywordInput.text.toString())
+        val input = ThemedMenu.formInput(this, previous.text).apply {
+            setSingleLine(true)
+            hint = "キーワード"
+            setText(previous.text)
+            filters = arrayOf(android.text.InputFilter.LengthFilter(256))
+        }
+        val exclude = ThemedMenu.formInput(this, previous.exclude).apply {
+            setSingleLine(true)
+            hint = "除外語（空白区切り）"
+            setText(previous.exclude)
+            filters = arrayOf(android.text.InputFilter.LengthFilter(256))
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), dp(8))
+            addView(input, LinearLayout.LayoutParams(-1, dp(48)))
+        }
+        fun spinner(label: String, options: List<String>, selected: Int): android.widget.Spinner {
+            panel.addView(TextView(this).apply { text = label; setPadding(0, dp(8), 0, 0) })
+            return android.widget.Spinner(this).apply {
+                adapter = android.widget.ArrayAdapter(this@ResultActivity, android.R.layout.simple_spinner_dropdown_item, options)
+                setSelection(selected)
+                panel.addView(this, LinearLayout.LayoutParams(-1, dp(48)))
+            }
+        }
+        val mode = spinner("一致条件", listOf("文字列全体", "すべての語 (AND)", "いずれかの語 (OR)"), previous.mode.ordinal)
+        val field = spinner("対象", listOf("全項目", "本文", "スレッド名", "名前欄"), previous.field.ordinal)
+        panel.addView(exclude, LinearLayout.LayoutParams(-1, dp(48)))
+        fun toggle(label: String, enabled: Boolean) = android.widget.CheckBox(this).apply {
+            buttonTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(getColor(R.color.accent), getColor(R.color.text_secondary)))
+            setTextColor(getColor(R.color.text_primary))
+            minHeight = dp(48)
+            text = label
+            isChecked = enabled
+            panel.addView(this)
+        }
+        val case = toggle("英字の大小を区別しない", previous.ignoreCase)
+        val links = toggle("URL付きのみ", previous.linksOnly)
+        val anchors = toggle("アンカー付きのみ", previous.anchorsOnly)
+        if (previous.hour != null || previous.quarter != null || previous.thread != null || previous.analysisWord != null || previous.analysisUrls.isNotEmpty()) {
+            panel.addView(TextView(this).apply { text = "グラフからの絞り込みも適用中（解除で全条件をクリア）" })
+        }
+        val container = android.widget.ScrollView(this).apply { addView(panel) }
+        AlertDialog.Builder(this).setTitle("検索条件").setView(container)
+            .setNegativeButton("キャンセル", null)
+            .setNeutralButton("解除") { _, _ -> clearKeywordSearch() }
+            .setPositiveButton("検索") { _, _ ->
+                val next = previous.copy(text = input.text.toString(), exclude = exclude.text.toString(),
+                    mode = PostKeywordFilter.Mode.entries[mode.selectedItemPosition],
+                    field = PostKeywordFilter.Field.entries[field.selectedItemPosition],
+                    ignoreCase = case.isChecked, linksOnly = links.isChecked, anchorsOnly = anchors.isChecked)
+                applyPostFilter(next)
+            }.show()
+    }
+
+    private fun applyPostFilter(value: PostKeywordFilter.Criteria, restoring: Boolean = false) {
+        if (!value.active) { clearKeywordSearch(); return }
+        if (!restoring && !criteria.active) {
+            if (tab == 0) rememberTabPosition()
+            keywordPosition = positions[0]
+            keywordOffset = offsets[0]
+        }
+        criteria = value
+        if (!restoring) keywordExpanded = true
+        if (keywordInput.text.toString() != value.text) keywordInput.setText(value.text)
+        updateKeywordPanel()
+        val generation = ++keywordGeneration
+        keywordTask?.cancel(true)
+        val owner = result
+        val snapshot = owner.posts.toList()
+        keywordTask = keywordWorker.submit {
+            val hits = try {
+                PostKeywordFilter.search(snapshot, value)
+            } catch (_: Exception) {
+                runOnUiThread {
+                    if (!isDestroyed && !isFinishing && generation == keywordGeneration && result === owner) {
+                        criteria = displayedCriteria
+                        updateKeywordPanel()
+                        toast("検索を完了できませんでした")
+                    }
+                }
+                return@submit
+            }
+            runOnUiThread {
+                if (isDestroyed || isFinishing || generation != keywordGeneration || result !== owner) return@runOnUiThread
+                displayedCriteria = value
+                keywordHits = hits
+                currentHit = if (restoring) currentHit.coerceIn(0, (hits.size - 1).coerceAtLeast(0)) else 0
+                if (!restoring) {
+                    positions[0] = 0
+                    offsets[0] = 0
+                }
+                clearTabPreview(previewCompletion)
+                if (!restoring && tab != 0 && tab != 3) rememberTabPosition()
+                showTabContents(if (restoring || tab == 3) tab else 0)
+                updateFilteredCount()
+                refreshTabLabels()
+                updateKeywordPanel()
+            }
+        }
+    }
+
+    private fun clearKeywordSearch() {
+        if (!criteria.active && keywordHits == null) {
+            if (::keywordInput.isInitialized) keywordInput.setText("")
+            updateKeywordPanel()
+            return
+        }
+        keywordGeneration++
+        keywordTask?.cancel(true)
+        criteria = PostKeywordFilter.Criteria()
+        displayedCriteria = PostKeywordFilter.Criteria()
+        keywordHits = null
+        currentHit = 0
+        analysisFiltered = false
+        if (::keywordInput.isInitialized) keywordInput.setText("")
+        positions[0] = keywordPosition
+        offsets[0] = keywordOffset
+        if (tab == 0) showTabContents(0)
+        updateFilteredCount()
+        refreshTabLabels()
+        updateKeywordPanel()
+    }
+
+    private fun moveKeywordHit(delta: Int) {
+        val hits = keywordHits ?: return
+        if (hits.isEmpty() || criteria != displayedCriteria) return
+        clearTabPreview(previewCompletion)
+        if (tab != 0) {
+            rememberTabPosition()
+            showTabContents(0)
+        }
+        currentHit = PostKeywordFilter.nextHitIndex(currentHit, delta, hits.size) ?: return
+        list.setSelectionFromTop(currentHit, 0)
+        updateKeywordPanel()
+    }
+
+    private fun highlightKeyword(value: CharSequence, field: PostKeywordFilter.Field,
+        prepared: List<PostKeywordFilter.Match>? = null): CharSequence {
+        if (prepared != null) return highlightRanges(value, prepared)
+        if (keywordHits == null || displayedCriteria.text.isBlank() ||
+            (displayedCriteria.field != PostKeywordFilter.Field.ALL && displayedCriteria.field != field)) return value
+        return highlightRanges(value, PostKeywordFilter.highlight(value.toString(), displayedCriteria))
+    }
+
+    private fun highlightRanges(value: CharSequence, matches: List<PostKeywordFilter.Match>): CharSequence {
+        if (matches.isEmpty()) return value
+        val spans = SpannableString(value)
+        for (match in matches) {
+            spans.setSpan(android.text.style.BackgroundColorSpan(getColor(R.color.accent)),
+                match.start, match.endExclusive, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            spans.setSpan(ForegroundColorSpan(getColor(R.color.on_accent)), match.start, match.endExclusive, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return spans
+    }
+
     private fun rememberTabPosition() {
-        if (adapter.count == 0) return
+        if (tab !in 0..2 || adapter.count == 0) return
         positions[tab] = list.firstVisiblePosition
         offsets[tab] = list.getChildAt(0)?.top ?: 0
     }
 
     private fun showTabContents(index: Int) {
+        val old = tab
+        if (old == 3 && index != 3) stopLocalAnalysis()
+        if (old == 0 && index != 0) hideKeywordKeyboard()
+        if (index == 3 && old in 0..2 && analysisReturn == null) previousListTab = old
         tab = index
         adapter.notifyDataSetChanged()
-        if (adapter.count > 0) list.setSelectionFromTop(positions[index].coerceIn(0, adapter.count - 1), offsets[index])
+        swipeContainer.isVisible = index != 3
+        analysisPanel.isVisible = index == 3
+        if (index == 3) {
+            if (!restoreAnalysisReturn()) openLocalAnalysis()
+        } else {
+            if (adapter.count > 0) list.setSelectionFromTop(positions[index].coerceIn(0, adapter.count - 1), offsets[index])
+        }
+        updateStats()
+        updateKeywordPanel()
         refreshTabLabels()
     }
 
     private fun refreshTabLabels() {
-        val tabs = intArrayOf(R.id.tab_posts, R.id.tab_threads, R.id.tab_names)
+        val tabs = intArrayOf(R.id.tab_posts, R.id.tab_threads, R.id.tab_names, R.id.tab_analysis)
         tabs.forEachIndexed { position, res ->
             val button = findViewById<TextView>(res)
             if (position == tab && !button.isSelected) Expressive.selected(button)
@@ -603,7 +1262,8 @@ class ResultActivity : CheckerActivity() {
 
     /** Capture only the visible page; no off-screen posts or WebViews are copied. */
     private fun beginTabPreview(index: Int): Boolean {
-        if (index !in 0..2 || index == tab || list.width <= 0 || list.height <= 0) {
+        if (tab == 3 || index !in 0..2 || index == tab || list.width <= 0 || list.height <= 0 ||
+            (keywordExpanded || criteria.active) && (index == 0 || tab == 0)) {
             return false
         }
         // Skip snapshots on oversized windows and when system motion is disabled.
@@ -698,7 +1358,7 @@ class ResultActivity : CheckerActivity() {
     }
 
     private fun selectTab(index: Int) {
-        if (index !in 0..2) return
+        if (index !in 0..3) return
         clearTabPreview(previewCompletion)
         if (index == tab) {
             refreshTabLabels()
@@ -719,9 +1379,12 @@ class ResultActivity : CheckerActivity() {
     private fun showEntryAfterRipple(index: Int) {
         if (rowActionPending) return
         val tappedTab = tab
+        val tappedGeneration = keywordGeneration
+        val tappedHits = keywordHits
         rowActionPending = true
         list.postOnAnimation {
             rowActionPending = false
+            if (tappedGeneration != keywordGeneration || tappedHits !== keywordHits) return@postOnAnimation
             if (!isFinishing && !isDestroyed && hasWindowFocus() && tappedTab == tab) showEntry(index)
         }
     }
@@ -730,8 +1393,7 @@ class ResultActivity : CheckerActivity() {
         if (loading || query == null) return
         when (tab) {
             0 -> {
-                if (index >= result.posts.size) return
-                val post = result.posts[index]
+                val post = result.posts.getOrNull(sourcePostIndex(index)) ?: return
                 showMenu(post.title, arrayOf(
                     "スレを開く", "スレタイと全体をコピー", "全体をコピー",
                     "本文をコピー", "スレタイと全体を追加コピー", "全体を追加コピー",
@@ -900,8 +1562,16 @@ class ResultActivity : CheckerActivity() {
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
 
-    private fun rebuildIndexes() {
-        val index = PostIndex.displayIndex(result)
+    private fun rebuildIndexes(append: Boolean = false) {
+        if (!append) {
+            incrementalIndex = PostIndex.IncrementalDisplayIndex()
+            pageAppender = null
+            paging = false
+        }
+        applyDisplayIndex(incrementalIndex.snapshot(result))
+    }
+
+    private fun applyDisplayIndex(index: PostIndex.DisplayIndex) {
         threadRows = index.threads
         postKeys = index.postKeys
         nameCounts = index.nameCounts
@@ -913,7 +1583,7 @@ class ResultActivity : CheckerActivity() {
     }
 
     private fun applySystemInsets() {
-        applyContentInsets(findViewById(android.R.id.content))
+        applyContentInsets(findViewById(android.R.id.content), resizeForIme = true)
     }
 
     private fun showEmpty() {
@@ -1274,7 +1944,8 @@ class ResultActivity : CheckerActivity() {
     private fun copyAllVisible() {
         val builder = StringBuilder()
         val titlesAdded = HashSet<String>()
-        for (post in result.posts) {
+        val visiblePosts = keywordHits?.mapNotNull { result.posts.getOrNull(it.sourceIndex) } ?: result.posts
+        for (post in visiblePosts) {
             if (builder.isNotEmpty()) builder.append("\n\n")
             val key = PostIndex.threadKey(post.link)
             val first = titlesAdded.add(key)
@@ -1309,11 +1980,32 @@ class ResultActivity : CheckerActivity() {
 
     private fun restoreNavigationState(state: Bundle?) {
         if (state == null) return
-        tab = state.getInt("result_tab", 0).coerceIn(0, 2)
+        tab = state.getInt("result_tab", 0).coerceIn(0, 3)
+        previousListTab = state.getInt("previous_list_tab", 0).coerceIn(0, 2)
+        keywordExpanded = state.getBoolean("keyword_expanded")
+        currentHit = state.getInt("keyword_current_hit", 0)
+        analysisCategory = state.getInt("analysis_category", 0).coerceIn(AnalysisDashboard.CATEGORIES.indices)
+        analysisFiltered = state.getBoolean("analysis_filtered", false)
+        keywordPosition = state.getInt("keyword_position", 0)
+        keywordOffset = state.getInt("keyword_offset", 0)
         state.getIntArray("result_positions")?.takeIf { it.size == positions.size }?.copyInto(positions)
         state.getIntArray("result_offsets")?.takeIf { it.size == offsets.size }?.copyInto(offsets)
         backDestination = MainNavigation.hostDestination(state.getString("result_back_destination"))
         enteredViaNavigation = state.getBoolean("result_entered_via_navigation")
+        restoreCriteria = PostKeywordFilter.Criteria(
+            text = state.getString("filter_text").orEmpty(),
+            mode = PostKeywordFilter.Mode.entries.getOrElse(state.getInt("filter_mode")) { PostKeywordFilter.Mode.EXACT },
+            ignoreCase = state.getBoolean("filter_case"),
+            exclude = state.getString("filter_exclude").orEmpty(),
+            field = PostKeywordFilter.Field.entries.getOrElse(state.getInt("filter_field")) { PostKeywordFilter.Field.ALL },
+            hour = state.getInt("filter_hour", -1).takeIf { it in 0..23 },
+            quarter = state.getInt("filter_quarter", -1).takeIf { it in 0..95 },
+            thread = state.getString("filter_thread"),
+            linksOnly = state.getBoolean("filter_links"),
+            anchorsOnly = state.getBoolean("filter_anchors"),
+            analysisWord = state.getString("filter_analysis_word"),
+            analysisUrls = state.getStringArrayList("filter_analysis_urls").orEmpty().toSet(),
+            priorWords = state.getStringArrayList("filter_prior_words").orEmpty().toSet())
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -1321,10 +2013,31 @@ class ResultActivity : CheckerActivity() {
             clearTabPreview(previewCompletion)
             rememberTabPosition()
             outState.putInt("result_tab", tab)
+            outState.putInt("previous_list_tab", previousListTab)
+            outState.putBoolean("keyword_expanded", keywordExpanded)
+            outState.putInt("keyword_current_hit", currentHit)
+            outState.putInt("analysis_category", analysisCategory)
+            outState.putBoolean("analysis_filtered", analysisFiltered)
+            outState.putInt("keyword_position", keywordPosition)
+            outState.putInt("keyword_offset", keywordOffset)
             outState.putIntArray("result_positions", positions.copyOf())
             outState.putIntArray("result_offsets", offsets.copyOf())
             outState.putString("result_back_destination", backDestination.name)
             outState.putBoolean("result_entered_via_navigation", enteredViaNavigation)
+            val filter = restoreCriteria ?: criteria
+            outState.putString("filter_text", filter.text)
+            outState.putInt("filter_mode", filter.mode.ordinal)
+            outState.putBoolean("filter_case", filter.ignoreCase)
+            outState.putString("filter_exclude", filter.exclude)
+            outState.putInt("filter_field", filter.field.ordinal)
+            outState.putInt("filter_hour", filter.hour ?: -1)
+            outState.putInt("filter_quarter", filter.quarter ?: -1)
+            outState.putString("filter_thread", filter.thread)
+            outState.putBoolean("filter_links", filter.linksOnly)
+            outState.putBoolean("filter_anchors", filter.anchorsOnly)
+            outState.putString("filter_analysis_word", filter.analysisWord)
+            outState.putStringArrayList("filter_analysis_urls", ArrayList(filter.analysisUrls))
+            outState.putStringArrayList("filter_prior_words", ArrayList(filter.priorWords))
         }
         super.onSaveInstanceState(outState)
     }
@@ -1343,6 +2056,11 @@ class ResultActivity : CheckerActivity() {
         MainNavigation.unregisterResult(this)
         if (::swipeContainer.isInitialized) swipeContainer.callback = null
         clearTabPreview(previewCompletion)
+        keywordGeneration++
+        keywordTask?.cancel(true)
+        analysisTask?.cancel(true)
+        if (::analysisImages.isInitialized) analysisImages.close()
+        keywordWorker.shutdownNow()
         worker.shutdownNow()
         cleanupWebView(fallbackView)
         super.onDestroy()
@@ -1409,9 +2127,10 @@ class ResultActivity : CheckerActivity() {
 
     private inner class RowAdapter : BaseAdapter() {
         override fun getCount(): Int = when (tab) {
-            0 -> result.posts.size
+            0 -> keywordHits?.size ?: result.posts.size
             1 -> threadRows.size
-            else -> result.names.size
+            2 -> result.names.size
+            else -> 0
         }
 
         override fun getItem(position: Int): Any = position
@@ -1431,13 +2150,14 @@ class ResultActivity : CheckerActivity() {
             val body = row.body
             when (tab) {
                 0 -> {
-                    val post = result.posts[index]
-                    val sameThread = index > 0 && postKeys[index] == postKeys[index - 1]
+                    val source = sourcePostIndex(index)
+                    val post = result.posts[source]
+                    val sameThread = keywordHits == null && index > 0 && postKeys[index] == postKeys[index - 1]
                     title.visibility = if (sameThread) View.GONE else View.VISIBLE
-                    bindResultText(title, post.title, reused)
+                    bindResultText(title, highlightKeyword(post.title, PostKeywordFilter.Field.TITLE), reused || keywordHits != null || title.text is Spanned)
                     subtitle.visibility = View.VISIBLE
-                    bindResultText(subtitle, displayHeader(post), reused)
-                    bindResultText(body, post.body, reused)
+                    bindResultText(subtitle, highlightKeyword(displayHeader(post), PostKeywordFilter.Field.AUTHOR), reused || keywordHits != null || subtitle.text is Spanned)
+                    bindResultText(body, highlightKeyword(post.body, PostKeywordFilter.Field.BODY, keywordHits?.getOrNull(index)?.body), reused || keywordHits != null || body.text is Spanned)
                     body.visibility = View.VISIBLE
                 }
                 1 -> {
@@ -1461,3 +2181,6 @@ class ResultActivity : CheckerActivity() {
         }
     }
 }
+
+
+

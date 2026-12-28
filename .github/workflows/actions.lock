@@ -9,6 +9,12 @@ workflows:
         - 'actions/upload-artifact@v7.0.2'
         - 'android-actions/setup-android@v4.0.4'
         - 'gradle/actions@v6.5.0'
+    '.github/workflows/build-performance-cache-audit.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-java@v6.3.0'
+        - 'actions/upload-artifact@v7.0.2'
+        - 'android-actions/setup-android@v4.0.4'
+        - 'gradle/actions@v6.5.0'
     '.github/workflows/codeql-advanced.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-java@v6.3.0'

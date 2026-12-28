@@ -10,7 +10,11 @@ object ArchiveKeywordHistory {
     private const val LIMIT = 100
     fun read(context: Context): List<String> {
         val raw = AppSettings.prefs(context).getString(KEY, "[]") ?: "[]"
-        val json = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        val json = runCatching {
+            require(raw.length <= 50000)
+            BackupIntegrity.checkDepth(raw)
+            JSONArray(raw)
+        }.getOrNull() ?: return emptyList()
         return (0 until minOf(json.length(), LIMIT)).mapNotNull {
             json.optString(it).takeIf { word -> word.isNotBlank() && word.length <= 200 }
         }.distinct()

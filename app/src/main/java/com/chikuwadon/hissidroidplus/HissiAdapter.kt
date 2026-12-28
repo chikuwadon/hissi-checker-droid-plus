@@ -50,7 +50,7 @@ class HissiAdapter {
                 val parsed = parse(secondary.html, secondary.url)
                 if (parsed.posts.isNotEmpty() || result.reportedPostCount < 0) {
                     result = parsed
-                    url = secondary.url.replaceFirst(Regex("[?&]thread=all&name=all$"), "")
+                    url = secondary.url.replaceFirst(ALL_FILTER_SUFFIX, "")
                 }
             } catch (failure: IOException) {
                 if (primaryError != null) failure.addSuppressed(primaryError)
@@ -77,6 +77,11 @@ class HissiAdapter {
     }
 
     companion object {
+        private val WHITESPACE = Regex("\\s+")
+        private val ALL_FILTER_SUFFIX = Regex("[?&]thread=all&name=all$")
+        private val RANK_SPACING = Regex("(\\d)\\s*ID中")
+        private val HTML_BREAK = Regex("(?i)<br\\s*/?>")
+
         private val HEADER_SEPARATOR = Regex("^(?:[:：]|\\uFFFD[Ff])\\s*")
         private val AUTHOR_SUFFIX = Regex("\\s+[（(][^）)]*[）)]\\s*$")
         private val BROKEN_SEPARATOR = Regex("\\uFFFD[Ff](?=20\\d{2}[/.-])")
@@ -129,14 +134,14 @@ class HissiAdapter {
             if (html.isNullOrEmpty()) return result
             HttpResponseReader.checkInterrupted()
             val doc = Jsoup.parse(html, base)
-            val flat = doc.text().replace(Regex("\\s+"), " ")
+            val flat = doc.text().replace(WHITESPACE, " ")
             val placement = RANK.matcher(flat)
             if (placement.find()) {
                 result.rank = placement.group(1) + "位 / " + placement.group(2) + " ID中"
             }
             val hourly = HOURLY.matcher(flat)
             if (hourly.find()) {
-                val values = hourly.group(1).trim().split(Regex("\\s+"))
+                val values = hourly.group(1).trim().split(WHITESPACE)
                 if (values.size == 24) {
                     result.hourlyCounts = try {
                         IntArray(24) { index -> values[index].toInt() }
@@ -150,7 +155,7 @@ class HissiAdapter {
                 if (result.rank.isEmpty()) {
                     result.rank = Jsoup.parseBodyFragment(count.group(1)).text()
                 }
-                result.rank = result.rank.replace(Regex("(\\d)\\s*ID中"), "$1 ID中")
+                result.rank = result.rank.replace(RANK_SPACING, "$1 ID中")
                 result.reportedPostCount = count.group(2).toIntOrNull() ?: result.reportedPostCount
             }
             val threadStart = html.indexOf("書き込んだスレッド一覧")
@@ -169,7 +174,7 @@ class HissiAdapter {
                 val first = fragment.selectFirst("td")
                 if (first != null) {
                     val names = LinkedHashSet<String>()
-                    for (part in first.html().split(Regex("(?i)<br\\s*/?>"))) {
+                    for (part in first.html().split(HTML_BREAK)) {
                         val name = Jsoup.parseBodyFragment(part).text().trim()
                         if (name.isNotEmpty() && name.length < 128 &&
                             !name.contains("書き込んだスレッド一覧")

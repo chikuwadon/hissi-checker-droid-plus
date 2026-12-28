@@ -16,6 +16,15 @@ object AppSettings {
     const val ARCHIVE_SEARCH_BOTTOM = "archive_search_bottom"
     const val ARCHIVE_FONT_PERCENT = "archive_font_percent"
     const val KEEP_SEARCH_RESULTS = "keep_search_results"
+    private const val FIVE_CH_KYODEMO = "five_ch_kyodemo"
+
+    fun fiveChKyodemo(context: Context): Boolean =
+        prefs(context).getBoolean(FIVE_CH_KYODEMO, false)
+
+    fun setFiveChKyodemo(context: Context, enabled: Boolean) {
+        prefs(context).edit { putBoolean(FIVE_CH_KYODEMO, enabled) }
+    }
+
     const val THREAD_OPEN_MODE = "thread_open_mode"
     const val THREAD_ASK = "ask"
     const val THREAD_CHMATE = "chmate"

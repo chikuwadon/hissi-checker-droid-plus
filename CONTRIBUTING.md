@@ -41,3 +41,14 @@ gh actions-lock --verify
 PRでは `Verify Actions Lockfile` が依存関係の固定内容を検証します。DependabotのGitHub Actions更新PRでも、登録済みワークフローのロックファイルが更新されます。
 
 ロックファイルに記録されたActionのコミット変更は、マージ前に差分を確認してください。
+
+## Build Performance & Cache Audit
+
+通常CIとは独立した手動監査です。署名鍵は使用せず、リモートBuild Cacheは禁止します。性能測定とキャッシュ検証は個別に実行できます。
+
+```bash
+python3 tools/audit_build_performance.py --mode performance --baseline-dir /path/to/trusted-baseline --baseline-label v1.4.0 --samples 3 --output /tmp/build-audit.json
+python3 tools/audit_build_performance.py --mode cache --output /tmp/cache-audit.json
+```
+
+比較対象は信頼済みの正式タグから展開したソースを使用してください。専用の隔離環境で実行し、測定中は他のビルドを行わないでください。キャッシュヒットがない場合は INCONCLUSIVE として扱います。APK全体のハッシュと内部コンテンツの比較結果は別々に確認してください。

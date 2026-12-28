@@ -1,5 +1,11 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.view.isEmpty
+
+import androidx.core.view.isVisible
+
+import androidx.core.view.isGone
+
 import android.annotation.SuppressLint
 import android.animation.ValueAnimator
 import android.graphics.Canvas
@@ -53,9 +59,11 @@ class EdgeAnalysisActivity : CheckerActivity() {
     private var resumed = false
     private lateinit var runButton: TextView
     private var loaded = false
+    private var checkingSite = false
     private var started = false
     private var refreshNeeded = false
     private var refreshInProgress = false
+    private lateinit var analysisImages: AnalysisImageExport
     private val parserWorker = Executors.newSingleThreadExecutor()
     private val analysisHandler = Handler(Looper.getMainLooper())
     private var parsingPage = false
@@ -81,6 +89,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        analysisImages = AnalysisImageExport(this)
         themeAtCreation = AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)
         AppSettings.configureBars(this)
         url = try {
@@ -111,16 +120,16 @@ class EdgeAnalysisActivity : CheckerActivity() {
         toolbar.addView(back, LinearLayout.LayoutParams(dp(48), -1))
         back.setOnClickListener { finish() }
         toolbar.addView(
-            AppBar.title(this, "書き込み分析", false),
+            AppBar.title(this, "ビュアデモ分析", false),
             LinearLayout.LayoutParams(0, -1, 1f)
         )
-        val open = makeText("サイトで開く", 12, getColor(R.color.accent)).apply {
-            gravity = Gravity.CENTER
+        val overflow = AppBar.action(this, AppBar.Icon.MORE, "分析メニュー")
+        toolbar.addView(overflow, LinearLayout.LayoutParams(dp(48), -1))
+        overflow.setOnClickListener {
+            ThemedMenu.showOverflow(this, overflow, arrayOf("サイトで開く", "画像出力")) { which ->
+                if (which == 0) openBrowser() else exportAnalysis()
+            }
         }
-        open.setPadding(dp(8), 0, dp(8), 0)
-        TouchFeedback.foreground(open, 14)
-        toolbar.addView(open, LinearLayout.LayoutParams(-2, -1))
-        open.setOnClickListener { openBrowser() }
 
         notice = makeText("サイトの分析情報を確認しています…", 13,
             getColor(R.color.text_secondary))
@@ -150,7 +159,11 @@ class EdgeAnalysisActivity : CheckerActivity() {
         }
         root.addView(runButton, buttonParams)
         runButton.setOnClickListener {
-            if (refreshNeeded) refreshSiteAnalysis() else startSiteAnalysis()
+            when {
+                !loaded -> checkSitePage()
+                refreshNeeded -> refreshSiteAnalysis()
+                else -> startSiteAnalysis()
+            }
         }
 
         Expressive.press(runButton)
@@ -167,7 +180,13 @@ class EdgeAnalysisActivity : CheckerActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), 0, dp(12), dp(16))
         }
-        scroll.addView(entries)
+        scroll.addView(entries, FrameLayout.LayoutParams(-1, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        scroll.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
+            if (r - l != oldR - oldL) {
+                val target = minOf(r - l, dp(760))
+                if (entries.layoutParams.width != target) entries.layoutParams = entries.layoutParams.apply { width = target }
+            }
+        }
         resultPage = scroll
 
         // Keep a same-origin WebView alive for the site's own JS/session,
@@ -217,13 +236,49 @@ class EdgeAnalysisActivity : CheckerActivity() {
             override fun onPageFinished(view: WebView, at: String) {
                 if (web !== view || isFinishing || isDestroyed || !ExternalUrlPolicy.isCheckerWebOrigin(at) ||
                     !ExternalUrlPolicy.isCheckerWebOrigin(view.url)) return
-                loaded = true
+                if (lastHttpError != 0) return
                 inspectPage()
             }
         }
         root.addView(siteWeb, LinearLayout.LayoutParams(dp(1), dp(1)))
         siteWeb.alpha = 0.01f
-        siteWeb.loadUrl(url)
+        checkSitePage()
+    }
+
+    private fun checkSitePage() {
+        val currentWeb = web ?: return
+        cycle++
+        val mark = cycle
+        analysisHandler.removeCallbacksAndMessages(null)
+        parsingPage = false
+        loaded = false
+        refreshNeeded = false
+        checkingSite = true
+        lastHttpError = 0
+        runButton.visibility = View.GONE
+        runButton.isEnabled = false
+        entries.removeAllViews()
+        showNotice("サイトの分析情報を確認しています…", busy = true)
+        currentWeb.stopLoading()
+        loadFreshPage()
+        analysisHandler.postDelayed({
+            if (web === currentWeb && mark == cycle && checkingSite && !isFinishing && !isDestroyed) {
+                currentWeb.stopLoading()
+                showInitialRetry("サイトの分析情報を取得できませんでした。再試行できます。")
+            }
+        }, 15000L)
+    }
+
+    private fun showInitialRetry(message: String) {
+        checkingSite = false
+        loaded = false
+        cycle++
+        parsingPage = false
+        analysisHandler.removeCallbacksAndMessages(null)
+        showNotice(message)
+        runButton.text = "再試行"
+        runButton.visibility = View.VISIBLE
+        runButton.isEnabled = true
     }
 
     /** Status is visible only while checking, waiting or reporting errors. */
@@ -232,7 +287,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
         notice.text = value
         busyPage.visibility = if (busy) View.VISIBLE else View.GONE
         resultPage.visibility = if (busy) View.GONE else View.VISIBLE
-        loadingIndicator.show(busy, if (refreshInProgress) "分析結果を更新中…" else "書き込みを分析中…")
+        loadingIndicator.show(busy, value)
     }
 
     private fun hideNotice() {
@@ -245,17 +300,18 @@ class EdgeAnalysisActivity : CheckerActivity() {
     private fun inspectPage() {
         val currentWeb = web ?: return
         if (isFinishing || isDestroyed || parsingPage ||
+            (!checkingSite && !loaded && !refreshInProgress && !started) ||
             !ExternalUrlPolicy.isCheckerWebOrigin(currentWeb.url)) return
         parsingPage = true
         val requestedCycle = cycle
         currentWeb.evaluateJavascript(
             "(function(){var h=document.documentElement.outerHTML;return h.length<=4194304?h:null;})()"
         ) { json ->
-            if (json == null || json == "null" || json.length > 12 * 1024 * 1024 ||
-                isFinishing || isDestroyed || web !== currentWeb || requestedCycle != cycle ||
-                !ExternalUrlPolicy.isCheckerWebOrigin(currentWeb.url)
-            ) {
+            if (isFinishing || isDestroyed || web !== currentWeb || requestedCycle != cycle ||
+                !ExternalUrlPolicy.isCheckerWebOrigin(currentWeb.url)) return@evaluateJavascript
+            if (json == null || json == "null" || json.length > 12 * 1024 * 1024) {
                 parsingPage = false
+                if (checkingSite) showInitialRetry("分析情報を読み取れません。再試行できます。")
                 return@evaluateJavascript
             }
             try {
@@ -264,12 +320,17 @@ class EdgeAnalysisActivity : CheckerActivity() {
                         val html = JSONArray("[" + json + "]").getString(0)
                         val analysis = EdgeAnalysis.parse(html)
                         runOnUiThread {
-                            parsingPage = false
                             if (isFinishing || isDestroyed || requestedCycle != cycle) {
                                 return@runOnUiThread
                             }
+                            parsingPage = false
                             if (web !== currentWeb || !ExternalUrlPolicy.isCheckerWebOrigin(currentWeb.url)) {
                                 return@runOnUiThread
+                            }
+                            if (checkingSite) {
+                                checkingSite = false
+                                loaded = true
+                                analysisHandler.removeCallbacksAndMessages(null)
                             }
                             if (analysis.hasResult()) {
                                 started = false
@@ -298,7 +359,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
                                 } else {
                                     runButton.visibility = View.GONE
                                     if (lastHttpError == 0) {
-                                        showNotice(
+                                        showInitialRetry(
                                             if (analysis.hasStartButton)
                                                 "サイト側の分析ボタンが利用できません。サイトで確認してください。"
                                             else
@@ -310,10 +371,11 @@ class EdgeAnalysisActivity : CheckerActivity() {
                         }
                     } catch (_: Exception) {
                         runOnUiThread {
+                            if (requestedCycle != cycle) return@runOnUiThread
                             parsingPage = false
                             if (!isFinishing && !isDestroyed && web === currentWeb &&
-                                requestedCycle == cycle && !started && !refreshInProgress) {
-                                showNotice("分析情報を読み取れません。サイトで確認してください。")
+                                !started && !refreshInProgress) {
+                                showInitialRetry("分析情報を読み取れません。再試行できます。")
                             }
                         }
                     }
@@ -327,7 +389,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
     private fun renderResults(sections: List<EdgeAnalysis.Section>) {
         resultAnimator?.end()
         frames.clear()
-        sections.flatMap { it.rankings }.forEach(::renderRanking)
+        for (section in sections) section.rankings.forEach(::renderRanking)
         var trend: LinearLayout? = null
         for (section in sections) {
             val join = trend?.takeIf { section.title.contains("反応") }
@@ -335,6 +397,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
         }
         if (resumed && ValueAnimator.areAnimatorsEnabled()) {
             for (i in 0 until min(6, entries.childCount)) Expressive.enter(entries.getChildAt(i), 32L * i)
+            if (frames.isEmpty()) return
             ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = 850L
                 interpolator = android.view.animation.DecelerateInterpolator()
@@ -404,24 +467,12 @@ class EdgeAnalysisActivity : CheckerActivity() {
     }
 
     private fun newPanel(): LinearLayout {
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = GradientDrawable().apply {
-                setColor(ThemeColors.color(this@EdgeAnalysisActivity, R.color.panel))
-                cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), ThemeColors.color(this@EdgeAnalysisActivity, R.color.divider))
-            }
-        }
+        val panel = AnalysisUi.panel(this)
         entries.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         return panel
     }
 
-    private fun heading(title: String) = makeText(title, 16, getColor(R.color.accent)).apply {
-        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-        androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
-        setPadding(0, 0, 0, dp(6))
-    }
+    private fun heading(title: String) = AnalysisUi.heading(this, title)
 
     private fun renderSection(section: EdgeAnalysis.Section, join: LinearLayout?): LinearLayout? {
         val items = EdgeAnalysisPresentation.items(section.body)
@@ -534,7 +585,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
     private fun numberText(value: String, size: Int) =
         makeText(value, size, getColor(R.color.accent)).apply {
             fontFeatureSettings = "tnum"
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
 
     private fun addDivider(parent: LinearLayout) {
@@ -552,16 +603,13 @@ class EdgeAnalysisActivity : CheckerActivity() {
         segmented: Boolean,
         explanation: (LinearLayout, String) -> Unit
     ) {
-        val dark = androidx.core.graphics.ColorUtils.calculateLuminance(ThemeColors.color(this, R.color.panel)) < .5
-        val palette = if (dark) intArrayOf(0xff28dfc4.toInt(), 0xff76baff.toInt(), 0xffffa16b.toInt(),
-            0xffb4bec8.toInt(), 0xffffda68.toInt(), 0xffa2dc68.toInt())
-        else intArrayOf(0xff006d5c.toInt(), 0xff145bb0.toInt(), 0xffac4000.toInt(),
-            0xff525e6c.toInt(), 0xff785900.toInt(), 0xff426719.toInt())
-        val colors = DistributionPalette.slots(values.map { it.label }).map { palette[it] }
+        val semanticSlots = intArrayOf(0, 1, 4, 5, 2, 3)
+        val colors = DistributionPalette.slots(values.map { it.label }).map { AnalysisChart.palette(this, semanticSlots[it]) }
         fun amount(index: Int, size: Int): TextView {
             val value = values[index].value
             return counted(numberText(value, size), value).apply { setTextColor(colors[index]) }
         }
+        val sweeps = values.map { (it.percent ?: 0) * 3.6f }
         val chart = object : View(this) {
             private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             private val bounds = RectF()
@@ -582,30 +630,15 @@ class EdgeAnalysisActivity : CheckerActivity() {
                         left = right
                     }
                 } else {
-                    val stroke = dp(14).toFloat()
-                    val radius = (min(width, height) - stroke) / 2f
-                    if (radius <= 0f) return
-                    val cx = width / 2f
-                    val cy = height / 2f
-                    bounds.set(cx-radius, cy-radius, cx+radius, cy+radius)
-                    paint.style = Paint.Style.STROKE
-                    paint.strokeWidth = stroke
-                    var angle = -90f
-                    values.forEachIndexed { index, item ->
-                        val sweep = (item.percent ?: 0) * 3.6f
-                        paint.color = colors[index]
-                        val gap = DistributionPalette.gap(sweep)
-                        val visible = min(sweep - gap, fraction * 360f - (angle + 90f) - gap / 2f)
-                        if (visible > 0f) canvas.drawArc(bounds, angle + gap / 2f, visible, false, paint)
-                        angle += sweep
-                    }
+                    AnalysisRing.draw(canvas, paint, bounds, width, height, dp(21).toFloat(),
+                        sweeps, colors, fraction)
                 }
             }
         }
         // The textual legend carries every value, including zero. No duplicate rows/readout.
         frames.add { chart.fraction = it; chart.invalidate() }
         chart.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        val horizontal = !segmented && resources.configuration.screenWidthDp >= 340 &&
+        val horizontal = !segmented && resources.configuration.screenWidthDp >= 560 && values.all { it.label.length <= 12 } &&
             resources.configuration.fontScale <= 1.25f
         val group = LinearLayout(this).apply {
             orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
@@ -740,9 +773,10 @@ class EdgeAnalysisActivity : CheckerActivity() {
             refreshNeeded = true
             cycle++
             analysisHandler.removeCallbacksAndMessages(null)
+            parsingPage = false
             showRefreshAvailable(message)
         } else {
-            showNotice(message)
+            showInitialRetry(message)
         }
     }
 
@@ -799,6 +833,19 @@ class EdgeAnalysisActivity : CheckerActivity() {
         }
     }
 
+    private fun exportAnalysis() {
+            if (!noticeRow.isGone || !resultPage.isVisible ||
+                entries.isEmpty() || started || refreshInProgress || parsingPage) {
+                android.widget.Toast.makeText(this, "分析結果の表示後に出力できます", android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                resultAnimator?.end()
+                for (i in 0 until entries.childCount) entries.getChildAt(i).clearAnimation()
+                val generation = cycle
+                analysisImages.start(entries, { cycle == generation && !started && !refreshInProgress &&
+                    noticeRow.isGone && resultPage.isVisible }, sensitive = true)
+            }
+    }
+
     private fun openBrowser() {
         BrowserLauncher.open(this, url + "#wt")
     }
@@ -813,6 +860,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
     }
 
     override fun onDestroy() {
+        if (::analysisImages.isInitialized) analysisImages.close()
         resultAnimator?.end()
         cycle++
         analysisHandler.removeCallbacksAndMessages(null)
@@ -827,3 +875,5 @@ class EdgeAnalysisActivity : CheckerActivity() {
         super.onDestroy()
     }
 }
+
+
