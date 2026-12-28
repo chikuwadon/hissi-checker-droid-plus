@@ -76,6 +76,13 @@ gradle.projectsEvaluated {
         }
       }
 
+      // AGP resolves AAPT2 in a detached configuration when processing resources.
+      // Resolve the same AGP tool explicitly so the fast graph retains its node.
+      def app = root.project(':app')
+      def aapt2 = app.configurations.detachedConfiguration(
+          app.dependencies.create('com.android.tools.build:aapt2:9.5.3-16666295'))
+      configurationsToScan << [app.path, 'aapt2Tool', aapt2]
+
       // Every resolved configuration observed during compilation and Lint is
       // included in the submitted graph, not just AGP project classpaths.
       new ArrayList(buildResolutions).each { event ->
