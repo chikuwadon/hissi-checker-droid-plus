@@ -524,8 +524,8 @@ class EdgeAnalysisActivity : CheckerActivity() {
                     row.addView(column, LinearLayout.LayoutParams(0, -2, 1f))
                     column.addView(makeText(item.label, 13, getColor(R.color.text_primary)))
                     explanation(column, item.label)
-                    row.addView(numberText(item.value, if (item.percent == null) 22 else 16).apply {
-                        if (item.percent == null) {
+                    row.addView(numberText(item.value, if (item.numericPercent == null) 22 else 16).apply {
+                        if (item.numericPercent == null) {
                             gravity = Gravity.CENTER
                             frames.add { fraction ->
                                 val size = 1f + .10f * kotlin.math.sin(fraction * Math.PI).toFloat()
@@ -538,7 +538,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
                             background = roundedColor(ThemeColors.color(context, R.color.button_surface), 12)
                         }
                     }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
-                    item.percent?.takeIf { it in 0..100 }?.let { percent ->
+                    item.numericPercent?.takeIf { it in 0.0..100.0 }?.let { percent ->
                         val track = LinearLayout(this).apply {
                             background = roundedColor(ThemeColors.color(this@EdgeAnalysisActivity, R.color.panel_pressed), 3)
                             weightSum = 100f
@@ -609,7 +609,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
             val value = values[index].value
             return counted(numberText(value, size), value).apply { setTextColor(colors[index]) }
         }
-        val sweeps = values.map { (it.percent ?: 0) * 3.6f }
+        val sweeps = EdgeAnalysisPresentation.distributionSweeps(values)
         var selected: Int? = null
         var emphasis = 1f
         val legends = mutableMapOf<Int, View>()
@@ -629,8 +629,8 @@ class EdgeAnalysisActivity : CheckerActivity() {
                 if (segmented) {
                     var left = 0f
                     paint.style = Paint.Style.FILL
-                    values.forEachIndexed { index, item ->
-                        val right = left + width * fraction * (item.percent ?: 0) / 100f
+                    values.forEachIndexed { index, _ ->
+                        val right = left + width * fraction * sweeps[index] / 360f
                         paint.color = colors[index]
                         paint.alpha = if (selected == null || selected == index) 255 else 120
                         if (right > left) {
@@ -648,7 +648,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
             }
         }
         fun select(index: Int?) {
-            if (index != null && (values[index].percent ?: 0) <= 0) return
+            if (index != null && (values[index].numericPercent ?: 0.0) <= 0) return
             selected = if (selected == index) null else index
             legends.forEach { (i, view) ->
                 view.isSelected = selected == i
@@ -687,7 +687,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
         fun bindLegend(index: Int, view: View) {
             legends[index] = view
             view.minimumHeight = dp(if (segmented || resources.configuration.fontScale > 1.25f) 48 else 28)
-            if ((values[index].percent ?: 0) > 0) {
+            if ((values[index].numericPercent ?: 0.0) > 0) {
                 view.isFocusable = true
                 view.setOnClickListener { select(index) }
             }
@@ -712,7 +712,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
             }
             group.addView(ring, ringParams)
             ring.addView(chart, FrameLayout.LayoutParams(-1, -1))
-            val leading = values.maxByOrNull { it.percent ?: 0 }
+            val leading = values.maxByOrNull { it.numericPercent ?: 0.0 }
             if (leading != null && resources.configuration.fontScale <= 1.25f) {
                 val center = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -732,7 +732,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
                 ring.addView(center, FrameLayout.LayoutParams(-1, -1))
             }
         }
-        if (segmented && values.size == 3 && resources.configuration.fontScale <= 1.3f &&
+        if (segmented && values.size in 2..3 && resources.configuration.fontScale <= 1.3f &&
             resources.configuration.screenWidthDp >= 320 && values.all { it.label.length <= 5 }) {
             val columns = LinearLayout(this)
             group.addView(columns, LinearLayout.LayoutParams(-1, -2))

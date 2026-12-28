@@ -25,6 +25,14 @@ class EdgeAnalysisPresentationTest {
         }
     }
 
+    @Test fun roundedAndDecimalDistributionsKeepReportedValues() {
+        for (body in listOf("A:33% / B:33% / C:33%", "A:50.5％ / B:49.5%", "A:51% / B:50%")) {
+            val distribution = EdgeAnalysisPresentation.items(body).single() as EdgeAnalysisPresentation.Distribution
+            assertEquals(360f, EdgeAnalysisPresentation.distributionSweeps(distribution.metrics).sum(), .001f)
+            assertEquals(body.count { it == '%' || it == '％' }, distribution.metrics.size)
+        }
+    }
+
     @Test fun narrativeAndGradeSeparateIndependentDistributions() {
         val items = EdgeAnalysisPresentation.items(
             "A:60% / B:40%\n追加説明です\nC:0% / D:100%\n文章力: B\n未知の補足"
