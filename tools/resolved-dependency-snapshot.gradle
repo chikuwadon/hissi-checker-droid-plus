@@ -27,6 +27,7 @@ gradle.projectsEvaluated {
     group = 'verification'
     description = 'Generate a GitHub dependency snapshot from actually selected Gradle modules'
 
+    mustRunAfter(root.allprojects.collectMany { project -> project.tasks.matching { task -> task.name in ['compileDebugUnitTestKotlin', 'lintDebug', 'assembleDebug'] }.toList() })
     doLast {
       def resolved = new LinkedHashMap<String, Map>()
       def scanned = []
