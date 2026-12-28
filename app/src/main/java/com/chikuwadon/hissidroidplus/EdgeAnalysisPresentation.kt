@@ -79,8 +79,8 @@ internal object DistributionPalette {
                 else -> -1
             }
         }
-        val available = (0..5).filterNot { it in known }.iterator()
-        return known.mapIndexed { i, k -> if (k >= 0) k else if (available.hasNext()) available.next() else i % 6 }
+        val available = (0..6).filterNot { it in known }.iterator()
+        return known.mapIndexed { i, k -> if (k >= 0) k else if (available.hasNext()) available.next() else i % 7 }
     }
 
     fun gap(sweep: Float) = if (sweep >= 359.99f) 0f else minOf(3.6f, sweep / 3f)

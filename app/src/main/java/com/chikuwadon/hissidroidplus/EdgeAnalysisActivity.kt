@@ -603,7 +603,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
         segmented: Boolean,
         explanation: (LinearLayout, String) -> Unit
     ) {
-        val semanticSlots = intArrayOf(0, 1, 4, 5, 2, 3)
+        val semanticSlots = intArrayOf(0, 1, 4, 5, 2, 3, 6)
         val colors = DistributionPalette.slots(values.map { it.label }).map { AnalysisChart.palette(this, semanticSlots[it]) }
         fun amount(index: Int, size: Int): TextView {
             val value = values[index].value
@@ -656,14 +656,9 @@ class EdgeAnalysisActivity : CheckerActivity() {
             }
             centerUpdate?.invoke(selected)
             chart.selectionAnimator?.cancel()
-            emphasis = 1f
-            if (selected != null && AppSettings.tabAnimations(this) && ValueAnimator.areAnimatorsEnabled()) {
-                chart.selectionAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                    duration = AnalysisSelectionMotion.DURATION
-                    interpolator = AnalysisSelectionMotion.interpolator()
-                    addUpdateListener { emphasis = it.animatedValue as Float; chart.invalidate() }
-                    start()
-                }
+            chart.selectionAnimator = AnalysisSelectionMotion.start(this, selected != null) {
+                emphasis = it
+                chart.invalidate()
             }
             chart.invalidate()
         }

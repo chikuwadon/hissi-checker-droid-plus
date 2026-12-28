@@ -254,14 +254,9 @@ internal class AnalysisChart(
         activeBin = index
         selectionChanged?.invoke(index)
         selectionAnimator?.cancel()
-        selectionProgress = 1f
-        if (index != null && AppSettings.tabAnimations(activity) && android.animation.ValueAnimator.areAnimatorsEnabled()) {
-            selectionAnimator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = AnalysisSelectionMotion.DURATION
-                interpolator = AnalysisSelectionMotion.interpolator()
-                addUpdateListener { selectionProgress = it.animatedValue as Float; invalidate() }
-                start()
-            }
+        selectionAnimator = AnalysisSelectionMotion.start(activity, index != null) {
+            selectionProgress = it
+            invalidate()
         }
         invalidate()
         return false
