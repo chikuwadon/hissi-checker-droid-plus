@@ -642,7 +642,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
                         left = right
                     }
                 } else {
-                    AnalysisRing.draw(canvas, paint, bounds, width, height, min(width, height) * .12f,
+                    AnalysisRing.draw(canvas, paint, bounds, width, height, dp(21).toFloat(),
                         sweeps, colors, fraction, selected, emphasis)
                 }
             }
@@ -676,7 +676,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
                 val radius = kotlin.math.sqrt(x*x+y*y)
                 val angle = if (segmented) event.x / chart.width.coerceAtLeast(1) * 360f else
                     ((Math.toDegrees(kotlin.math.atan2(y.toDouble(), x.toDouble())) + 450.0) % 360.0).toFloat()
-                if (segmented || radius in (min(chart.width, chart.height) * .34f)..(min(chart.width, chart.height) / 2f)) {
+                if (segmented || radius in (min(chart.width, chart.height) / 2f - dp(21) * 1.675f)..(min(chart.width, chart.height) / 2f)) {
                     var end = 0f
                     hit = sweeps.indices.firstOrNull { i -> end += sweeps[i]; angle < end }
                 }
@@ -686,7 +686,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
         chart.setOnClickListener { select(hit); hit = null }
         fun bindLegend(index: Int, view: View) {
             legends[index] = view
-            view.minimumHeight = dp(if (segmented) 48 else 36)
+            view.minimumHeight = dp(if (segmented || resources.configuration.fontScale > 1.25f) 48 else 28)
             if ((values[index].percent ?: 0) > 0) {
                 view.isFocusable = true
                 view.setOnClickListener { select(index) }
