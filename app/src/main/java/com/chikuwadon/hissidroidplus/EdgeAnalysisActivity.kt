@@ -692,7 +692,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
         chart.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         val compactLabels = values.size <= 6 && values.all { it.label.length <= 12 } &&
             resources.configuration.fontScale <= 1.25f
-        val horizontal = !segmented && compactLabels
+        val horizontal = !segmented && compactLabels && resources.configuration.screenWidthDp >= 360
         val group = LinearLayout(this).apply {
             orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -716,8 +716,11 @@ class EdgeAnalysisActivity : CheckerActivity() {
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 }
                 val name = makeText(leading.label, 11, getColor(R.color.text_secondary))
-                if (name.paint.measureText(leading.label) <= dp(ringSize / 2)) center.addView(name, -2, -2)
-                val centerAmount = amount(values.indexOf(leading), 18)
+                name.maxLines = 1
+                name.ellipsize = android.text.TextUtils.TruncateAt.END
+                center.addView(name, dp(ringSize / 2), -2)
+                name.gravity = Gravity.CENTER
+                val centerAmount = numberText(leading.value, 18).apply { setTextColor(colors[values.indexOf(leading)]) }
                 center.addView(centerAmount, -2, -2)
                 centerUpdate = { index ->
                     val i = index ?: values.indexOf(leading)

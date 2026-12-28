@@ -31,6 +31,15 @@ class EdgeAnalysisPresentationTest {
         }
     }
 
+    @Test fun manyUnknownMetricsPreserveOrderAndZeroValues() {
+        val labels = (1..10).map { "新項目$it" }
+        val body = labels.mapIndexed { i, label -> "$label:${if (i == 0) 100 else 0}%" }.joinToString(" / ")
+        val distribution = EdgeAnalysisPresentation.items(body).single() as EdgeAnalysisPresentation.Distribution
+        assertEquals(labels, distribution.metrics.map { it.label })
+        assertEquals(listOf(360f) + List(9) { 0f }, EdgeAnalysisPresentation.distributionSweeps(distribution.metrics))
+        assertTrue(DistributionPalette.slots(labels).all { it in 0..6 })
+    }
+
     @Test fun roundedAndDecimalDistributionsKeepReportedValues() {
         for (body in listOf("A:33% / B:33% / C:33%", "A:50.5％ / B:49.5%", "A:51% / B:50%")) {
             val distribution = EdgeAnalysisPresentation.items(body).single() as EdgeAnalysisPresentation.Distribution

@@ -21,7 +21,7 @@ internal object EdgeAnalysisPresentation {
 
     fun splitTrend(title: String, items: List<Item>): Boolean =
         title == "投稿診断" && items.lastOrNull() is Distribution &&
-            items.dropLast(1).any { it is Metric && it.percent == null }
+            items.dropLast(1).any { it is Metric && it.numericPercent == null }
 
     fun compactPickup(title: String, body: String) =
         title.contains("ピックアップ") && body.trim() == "今回は選出なし"
