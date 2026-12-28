@@ -71,6 +71,8 @@ class ResultAndHistoryUiContractTest {
         assertFalse(result.contains("取得状況の詳細"))
         assertTrue(result.contains("arrayOf(\"取得済み全投稿\", \"絞り込み中の投稿\")"))
         assertTrue(result.contains("val identityRow = if (narrow)"))
+        assertTrue(result.contains("identityRow.addView(identity, 0,"))
+        assertTrue(result.contains("identity.gravity = Gravity.START or Gravity.CENTER_VERTICAL"))
         val analysisControls = result.substringAfter("val controls = LinearLayout(this)").substringBefore("// Reparent rather")
         assertFalse(analysisControls.contains("AppBar.Icon.SEARCH"))
         assertFalse(analysisControls.contains("R.id.toolbar_search"))

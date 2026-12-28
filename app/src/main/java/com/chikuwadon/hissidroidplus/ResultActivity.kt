@@ -762,10 +762,13 @@ class ResultActivity : CheckerActivity() {
         val identityRow = if (narrow) LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), 0, dp(8), 0)
-            controlRows.addView(this, LinearLayout.LayoutParams(-1, -2))
+            controlRows.addView(this, 0, LinearLayout.LayoutParams(-1, -2))
         } else controls
-        identityRow.addView(identity, if (narrow || query?.site != CheckerQuery.Site.EDGE)
-            LinearLayout.LayoutParams(0, dp(48), 1f) else LinearLayout.LayoutParams(-2, dp(48)))
+        identity.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        identityRow.addView(identity, 0, if (narrow || query?.site != CheckerQuery.Site.EDGE)
+            LinearLayout.LayoutParams(0, dp(48), 1f) else LinearLayout.LayoutParams(-2, dp(48)).apply {
+                marginEnd = dp(4)
+            })
         if (analysisHits != null && criteria == displayedCriteria) {
             controlRows.addView(ThemedMenu.formAction(this, "分析対象: $scope (${snapshot.size}/${acquired}件)").apply {
                 setOnClickListener {
