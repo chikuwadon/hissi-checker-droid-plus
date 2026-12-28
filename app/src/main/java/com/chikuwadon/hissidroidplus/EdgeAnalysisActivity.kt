@@ -79,6 +79,10 @@ class EdgeAnalysisActivity : CheckerActivity() {
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).roundToInt()
 
+    private fun availablePageWidth(): Int = minOf(
+        resultPage.width.takeIf { it > 0 } ?: dp(resources.configuration.screenWidthDp), dp(760)
+    )
+
     private fun makeText(value: String, size: Int, color: Int): TextView =
         TextView(this).apply {
             text = value
@@ -465,7 +469,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
         val total = makeText(" / " + rank.total, 15, getColor(R.color.text_secondary))
         val detail = numberText(rank.detail, 15)
         val needed = listOf(score, total, detail).sumOf { it.paint.measureText(it.text.toString()).toDouble() }
-        val fits = needed + dp(64) <= dp(resources.configuration.screenWidthDp)
+        val fits = needed + dp(64) <= availablePageWidth()
         line.addView(score, LinearLayout.LayoutParams(-2, -2))
         line.addView(total, LinearLayout.LayoutParams(0, -2, 1f))
         if (rank.detail.isNotBlank()) {
@@ -504,7 +508,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
         if (plain && EdgeAnalysisPresentation.compactPickup(section.title, section.body)) {
             val empty = makeText(section.body.trim(), 13, getColor(R.color.text_secondary))
             val needed = title.paint.measureText(section.title) + empty.paint.measureText(section.body.trim())
-            if (needed + dp(60) <= dp(resources.configuration.screenWidthDp)) {
+            if (needed + dp(60) <= availablePageWidth()) {
                 val line = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
                 title.setPadding(0, 0, 0, 0)
                 line.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
@@ -669,6 +673,8 @@ class EdgeAnalysisActivity : CheckerActivity() {
                 }
             }
         }
+        fun legendDescription(index: Int, active: Boolean): String =
+            values[index].let { "${it.label}、${it.value}" } + if (active) "、選択中" else ""
         fun select(index: Int?) {
             if (index != null && (values[index].numericPercent ?: 0.0) <= 0) return
             selected = if (selected == index) null else index
@@ -676,6 +682,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
                 ?: distributionSelections.remove(selectionKey)
             legends.forEach { (i, view) ->
                 view.isSelected = selected == i
+                view.contentDescription = legendDescription(i, selected == i)
                 view.alpha = if (selected == null || selected == i) 1f else .63f
             }
             centerUpdate?.invoke(selected)
@@ -730,6 +737,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
         chart.setOnClickListener { hit?.let { select(it) }; hit = null }
         fun bindLegend(index: Int, view: View) {
             legends[index] = view
+            view.contentDescription = legendDescription(index, false)
             view.minimumHeight = dp(if (segmented || resources.configuration.fontScale > 1.25f) 48 else 28)
             if ((values[index].numericPercent ?: 0.0) > 0) {
                 view.isFocusable = true
@@ -781,7 +789,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
             }
         }
         if (segmented && values.size in 2..3 && resources.configuration.fontScale <= 1.3f &&
-            resources.configuration.screenWidthDp >= 320 && values.all { it.label.length <= 5 }) {
+            availablePageWidth() >= dp(320) && values.all { it.label.length <= 5 }) {
             val columns = LinearLayout(this)
             group.addView(columns, LinearLayout.LayoutParams(-1, -2))
             values.forEachIndexed { index, item ->
