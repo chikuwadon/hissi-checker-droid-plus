@@ -52,13 +52,12 @@ jobs:
       - name: Ensure Android SDK is installed
         shell: bash
         run: bash tools/ci-android-sdk.sh
-      - name: Compile and capture actually resolved dependencies
+      - name: Resolve and capture actual dependency classpaths
         shell: bash
         run: |
           set -euo pipefail
           bash tools/gradle-retry.sh -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=4 --daemon --no-configuration-cache --build-cache \
             -I tools/resolved-dependency-snapshot.gradle \
-            :app:compileDebugUnitTestKotlin :app:lintDebug :app:assembleDebug \
             exportResolvedDependencySnapshot
           python3 tools/validate_resolved_dependency_snapshot.py \
             build/reports/dependencies/resolved-snapshot.json

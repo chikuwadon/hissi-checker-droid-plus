@@ -64,6 +64,18 @@ gradle.projectsEvaluated {
         }
       }
 
+      // Resolve the isolated tool classpaths explicitly, without running compilation or Lint.
+      root.allprojects.each { project ->
+        project.configurations.each { configuration ->
+          if (configuration.canBeResolved && configuration.name in [
+              'androidLintTool', 'lintChecks', 'debugLintChecksClasspath',
+              'kotlinBuildToolsApiClasspath', 'kotlinCompilerPluginClasspath',
+              'debugAnnotationProcessorClasspath', 'androidApis', 'debugReverseMetadataValues']) {
+            configurationsToScan << [project.path, configuration.name, configuration]
+          }
+        }
+      }
+
       // Every resolved configuration observed during compilation and Lint is
       // included in the submitted graph, not just AGP project classpaths.
       new ArrayList(buildResolutions).each { event ->
