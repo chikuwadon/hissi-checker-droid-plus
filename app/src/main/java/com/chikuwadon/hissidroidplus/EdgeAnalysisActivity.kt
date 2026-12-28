@@ -669,16 +669,36 @@ class EdgeAnalysisActivity : CheckerActivity() {
                 val x = event.x - chart.width / 2f
                 val y = event.y - chart.height / 2f
                 val radius = kotlin.math.sqrt(x*x+y*y)
-                val angle = if (segmented) event.x / chart.width.coerceAtLeast(1) * 360f else
+                val fraction = chart.fraction.coerceIn(0f, 1f)
+                val angle = if (segmented) event.x / (chart.width.coerceAtLeast(1) * fraction.coerceAtLeast(.0001f)) * 360f else
                     ((Math.toDegrees(kotlin.math.atan2(y.toDouble(), x.toDouble())) + 450.0) % 360.0).toFloat()
-                if (segmented || radius in (min(chart.width, chart.height) / 2f - dp(21) * 1.675f)..(min(chart.width, chart.height) / 2f)) {
-                    var end = 0f
-                    hit = sweeps.indices.firstOrNull { i -> end += sweeps[i]; angle < end }
+                val stroke = dp(21).toFloat()
+                val ringRadius = (min(chart.width, chart.height) - stroke * 1.35f) / 2f
+                var start = 0f
+                hit = sweeps.indices.firstOrNull { i ->
+                    val sweep = sweeps[i]
+                    val end = start + sweep
+                    val extra = if (selected == i) emphasis.coerceIn(0f, 1.15f) else 0f
+                    val inside = if (segmented) {
+                        val half = dp(6) + dp(4) * extra
+                        val right = chart.width * fraction * end / 360f
+                        val left = chart.width * fraction * start / 360f
+                        val gap = if (right >= chart.width - .01f) 0f else min(dp(3).toFloat(), (right - left) / 3f)
+                        kotlin.math.abs(y) <= half && event.x >= left && event.x < right - gap
+                    } else {
+                        val r = ringRadius + stroke * .1f * extra
+                        val half = stroke * (1f + .12f * extra) / 2f
+                        val gap = DistributionPalette.gap(sweep)
+                        radius in (r - half)..(r + half) && angle >= start + gap / 2f &&
+                            angle < min(end - gap / 2f, fraction * 360f)
+                    }
+                    start = end
+                    fraction > 0f && sweep > 0f && inside
                 }
             }
             false
         }
-        chart.setOnClickListener { select(hit); hit = null }
+        chart.setOnClickListener { hit?.let { select(it) }; hit = null }
         fun bindLegend(index: Int, view: View) {
             legends[index] = view
             view.minimumHeight = dp(if (segmented || resources.configuration.fontScale > 1.25f) 48 else 28)
