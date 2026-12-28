@@ -4,8 +4,8 @@
 
 **Hissi Checker Droid Plus**
 
-[![Latest Release](https://img.shields.io/badge/Release-v1.5.1-0D9488?style=flat-square)](https://github.com/chikuwadon/hissi-checker-droid-plus/releases/tag/v1.5.1)
-[![Download APK](https://img.shields.io/badge/Download-APK-0D9488?style=flat-square)](https://github.com/chikuwadon/hissi-checker-droid-plus/releases/download/v1.5.1/HissiCheckerDroidPlus-v1.5.1.apk)
+[![Latest Release](https://img.shields.io/badge/Release-v1.5.2-0D9488?style=flat-square)](https://github.com/chikuwadon/hissi-checker-droid-plus/releases/tag/v1.5.2)
+[![Download APK](https://img.shields.io/badge/Download-APK-0D9488?style=flat-square)](https://github.com/chikuwadon/hissi-checker-droid-plus/releases/download/v1.5.2/HissiCheckerDroidPlus-v1.5.2.apk)
 
 </div>
 
@@ -168,7 +168,7 @@ JPNKN・オルグ・ぷにぷにが利用できない場合、設定の「ビュ
 ## 動作環境
 
 - Android 8.0以降
-- 最新正式版：v1.5.1
+- 最新正式版：v1.5.2
 - アプリID：`com.chikuwadon.hissidroidplus`
 
 ## 利用上の注意
