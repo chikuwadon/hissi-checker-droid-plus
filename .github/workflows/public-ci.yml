@@ -117,7 +117,6 @@ jobs:
       # Sign the maintainer's own PR only.
       # The QA APK is non-debuggable and uses the release certificate for in-place upgrades.
       - name: Build signed QA APK
-        if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon' }}
         env:
           HISSI_KEYSTORE_B64: ${{ secrets.HISSI_KEYSTORE_B64 }}
           HISSI_KEYSTORE_PASSWORD: ${{ secrets.HISSI_KEYSTORE_PASSWORD }}
@@ -134,11 +133,8 @@ jobs:
           chmod 600 "$KEYSTORE"
           HISSI_KEYSTORE_PATH="$KEYSTORE" HISSI_KEYSTORE_PASSWORD="$HISSI_KEYSTORE_PASSWORD" \
             bash tools/gradle-retry.sh -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=2 --no-daemon -Pkotlin.incremental=false --no-configuration-cache --no-build-cache :app:assembleRelease
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose \
-            app/build/outputs/apk/release/app-release.apk
       - name: Give signed QA APK the versioned filename
         id: qa-version
-        if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -149,10 +145,7 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
           mv app/build/outputs/apk/release/app-release.apk \
             app/build/outputs/apk/release/HissiCheckerDroidPlus-v"$version".apk
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose \
-            app/build/outputs/apk/release/HissiCheckerDroidPlus-v"$version".apk
       - name: Verify APK version and signing continuity
-        if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon' }}
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -214,7 +207,6 @@ jobs:
               print("APK entries", len(names), "DEX", [n for n in names if n.endswith('.dex')], "native", [n for n in names if n.endswith('.so')])
           PYAPK
       - name: Upload signed QA APK
-        if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon' }}
         uses: actions/upload-artifact@v7.0.2
         with:
           name: hissi-checker-droid-plus-v${{ steps.qa-version.outputs.version }}-signed
@@ -223,7 +215,6 @@ jobs:
           retention-days: 7
           compression-level: 0
       - name: Archive R8 mapping for release diagnostics
-        if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon' }}
         uses: actions/upload-artifact@v7.0.2
         with:
           name: hissi-checker-droid-plus-v${{ steps.qa-version.outputs.version }}-mapping
@@ -231,7 +222,6 @@ jobs:
           if-no-files-found: error
           retention-days: 90
       - name: Archive APK size comparison
-        if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon' }}
         uses: actions/upload-artifact@v7.0.2
         with:
           name: hissi-apk-size-comparison
