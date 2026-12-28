@@ -540,7 +540,7 @@ class HomeActivity : CheckerActivity() {
             savedLabel else service?.let { s ->
                 KyodemoOtherBoards.knownBoards(s).firstOrNull { it.code == code }?.name
             } ?: OtherBoardSelection.allFavorites(this).firstOrNull { it.code == code }?.label ?: code
-        findViewById<Button>(R.id.choose_network).text = "$network・$label  ▾"
+        findViewById<Button>(R.id.choose_network).text = getString(R.string.network_board_value, network, label)
     }
 
     private fun setKyodemoBoard(code: String, label: String? = null) {

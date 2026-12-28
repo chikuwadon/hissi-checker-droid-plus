@@ -141,6 +141,8 @@ object ArchiveHistory {
         if (limit == HistoryRetention.UNLIMITED) return
         database.execSQL("DELETE FROM recent WHERE url IN (SELECT url FROM recent ORDER BY viewed_at DESC, url ASC LIMIT -1 OFFSET ?)", arrayOf<Any>(limit))
     }
+    // Keep the commit result so failed writes do not trim history.
+    @Suppress("UseKtx")
     fun updateLimit(context: Context, value: Int, completion: (Boolean) -> Unit) {
         val app = context.applicationContext
         SearchHistory.runAsync {

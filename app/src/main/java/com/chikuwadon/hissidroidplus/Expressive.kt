@@ -1,5 +1,7 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.graphics.withSave
+
 import android.animation.*
 import android.content.Context
 import android.graphics.*
@@ -194,6 +196,8 @@ internal class WorkIndicator @JvmOverloads constructor(c: Context, private val l
 }
 
 /** Observe a downward pull without replacing ListView touch or fast-scroll callbacks. */
+// Created only by Kotlin with a refresh callback. No XML inflation path.
+@Suppress("ViewConstructor")
 internal class RefreshFrame(
     c: Context, private val list: ListView, private val allowed: () -> Boolean,
     private val refresh: () -> Unit
@@ -244,11 +248,11 @@ internal class RefreshFrame(
         val cy = density * (12 + 30 * distance)
         val radius = density * (5 + 9 * distance)
         marker.set(cx - radius, cy - radius, cx + radius, cy + radius)
-        canvas.save()
-        val motion = ValueAnimator.areAnimatorsEnabled()
-        if (motion) canvas.rotate(distance * 135, cx, cy)
-        val corner = if (motion) radius * (1f - .68f * distance) else radius
-        canvas.drawRoundRect(marker, corner, corner, fill)
-        canvas.restore()
+        canvas.withSave {
+            val motion = ValueAnimator.areAnimatorsEnabled()
+            if (motion) canvas.rotate(distance * 135, cx, cy)
+            val corner = if (motion) radius * (1f - .68f * distance) else radius
+            canvas.drawRoundRect(marker, corner, corner, fill)
+        }
     }
 }

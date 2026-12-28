@@ -35,6 +35,8 @@ object SearchHistory {
         AppSettings.prefs(context).getInt(LIMIT_KEY, HistoryRetention.DEFAULT)
     )
 
+    // Keep the commit result so failed writes do not trim history.
+    @Suppress("UseKtx")
     fun updateLimit(context: Context, value: Int, completion: (Boolean) -> Unit) {
         val app = context.applicationContext
         runAsync {

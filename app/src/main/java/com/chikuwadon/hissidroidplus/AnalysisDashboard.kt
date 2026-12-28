@@ -164,10 +164,6 @@ internal class AnalysisDashboard(private val activity: ResultActivity, header: V
             }
             tabs.addTab(tabs.newTab().setText(title).setContentDescription(title).setCustomView(label))
         }
-        tabs.setOnTouchListener { _, event ->
-            if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) history.clear()
-            false
-        }
         tabs.getTabAt(CATEGORY_ORDER.indexOf(selected))?.select()
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
@@ -180,6 +176,7 @@ internal class AnalysisDashboard(private val activity: ResultActivity, header: V
             }
             override fun onTabUnselected(tab: TabLayout.Tab) = Unit
             override fun onTabReselected(tab: TabLayout.Tab) {
+                if (!detailNavigation) history.clear()
                 bar.setExpanded(true, android.animation.ValueAnimator.areAnimatorsEnabled())
                 scroll.smoothScrollTo(0, 0)
             }
@@ -224,6 +221,8 @@ internal class AnalysisDashboard(private val activity: ResultActivity, header: V
 }
 
 /** Compact native charts: axes and labels do not need a second full text table. */
+// Programmatic chart: values and type are required.
+@Suppress("ViewConstructor")
 internal class AnalysisChart(
     private val activity: ResultActivity,
     private val values: List<Int>,
@@ -292,6 +291,8 @@ internal class AnalysisChart(
     fun consumeSelectedBin(): Int? = selectedBin.also { selectedBin = null }
     private var pointerClick = false
     fun wasPointerClick(): Boolean = pointerClick.also { pointerClick = false }
+    // View.onTouchEvent dispatches performClick, including cancellation and long-press handling.
+    @Suppress("ClickableViewAccessibility")
     override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
         when (event.actionMasked) {
             android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_CANCEL -> { selectedBin = null; pointerClick = false }
@@ -322,6 +323,7 @@ internal class AnalysisChart(
         }
         return super.onTouchEvent(event)
     }
+    override fun performClick(): Boolean = super.performClick()
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (width < dp(60) || height < dp(40)) return

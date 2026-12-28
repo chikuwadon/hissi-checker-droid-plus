@@ -1,5 +1,11 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.view.isEmpty
+
+import androidx.core.view.isVisible
+
+import androidx.core.view.isGone
+
 import android.annotation.SuppressLint
 import android.animation.ValueAnimator
 import android.graphics.Canvas
@@ -828,15 +834,15 @@ class EdgeAnalysisActivity : CheckerActivity() {
     }
 
     private fun exportAnalysis() {
-            if (noticeRow.visibility != View.GONE || resultPage.visibility != View.VISIBLE ||
-                entries.childCount == 0 || started || refreshInProgress || parsingPage) {
+            if (!noticeRow.isGone || !resultPage.isVisible ||
+                entries.isEmpty() || started || refreshInProgress || parsingPage) {
                 android.widget.Toast.makeText(this, "分析結果の表示後に出力できます", android.widget.Toast.LENGTH_SHORT).show()
             } else {
                 resultAnimator?.end()
                 for (i in 0 until entries.childCount) entries.getChildAt(i).clearAnimation()
                 val generation = cycle
                 analysisImages.start(entries, { cycle == generation && !started && !refreshInProgress &&
-                    noticeRow.visibility == View.GONE && resultPage.visibility == View.VISIBLE }, sensitive = true)
+                    noticeRow.isGone && resultPage.isVisible }, sensitive = true)
             }
     }
 

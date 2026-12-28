@@ -170,6 +170,8 @@ internal object KyodemoLinkDialog {
             else if (checkingMenu) KyodemoSession.isMenuOrHome(raw)
             else raw == share || KyodemoSession.allowedLanding(raw)
 
+        // Required by the site login flow. Navigation and subresources are origin-restricted.
+        @Suppress("SetJavaScriptEnabled")
         fun start(token: String, callback: (LinkResult) -> Unit) {
             done = callback
             try {

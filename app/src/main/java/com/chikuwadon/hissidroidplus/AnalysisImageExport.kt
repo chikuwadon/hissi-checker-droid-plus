@@ -1,5 +1,7 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.graphics.createBitmap
+
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import android.content.ClipData
 import android.content.Intent
@@ -102,7 +104,7 @@ internal class AnalysisImageExport(private val activity: CheckerActivity) {
             val rows = min(step, height - y)
             var allocated: Bitmap? = null
             val bitmap = try {
-                Bitmap.createBitmap(width, rows, Bitmap.Config.ARGB_8888).also {
+                createBitmap(width, rows, Bitmap.Config.ARGB_8888).also {
                     allocated = it
                     val canvas = Canvas(it)
                     canvas.drawColor(ThemeColors.color(activity, R.color.surface))

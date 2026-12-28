@@ -11,6 +11,8 @@ import android.view.View
 import kotlin.math.*
 
 /** Measured whole-word packing. No external assets, random placement, or work during scrolling. */
+// Programmatic view: words and selection callback are required.
+@Suppress("ViewConstructor")
 internal class AnalysisWordCloud(private val activity: Activity,
     private val words: List<Pair<String, Int>>, private val onWord: (Int) -> Unit) : View(activity) {
     private data class Word(val index: Int, val bounds: RectF, val baseline: Float, val size: Float)
@@ -100,6 +102,8 @@ internal class AnalysisWordCloud(private val activity: Activity,
         }
         paint.alpha = 255
     }
+    // The superclass invokes performClick after a valid tap and preserves long-press behavior.
+    @Suppress("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             pressedWord = placed.firstOrNull { it.bounds.contains(event.x, event.y) }?.index ?: -1

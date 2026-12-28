@@ -1,5 +1,9 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.view.isVisible
+
+import androidx.core.view.isEmpty
+
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
@@ -534,7 +538,7 @@ internal class AnalysisContent(
                         val arrow=text("⌄",18f,muted)
                         val range=if(compactTime(start)==compactTime(end)) compactTime(start) else "${compactTime(start)} – ${compactTime(end)}"
                         fun expand(open:Boolean) {
-                            if(open && rows.childCount==0) rows.entries(session)
+                            if(open && rows.isEmpty()) rows.entries(session)
                             rows.visibility=if(open) View.VISIBLE else View.GONE
                             arrow.text=if(open) "⌃" else "⌄"
                             if(open) Expressive.enter(rows)
@@ -600,7 +604,7 @@ internal class AnalysisContent(
                     addView(AnalysisWordCloud(activity, entries) { i ->
                         if (active == i) select(i) else {
                             active = i
-                            info.text = "${entries[i].first} · ${entries[i].second} / 再タップで投稿一覧"
+                            info.text = activity.getString(R.string.analysis_word_selected, entries[i].first, entries[i].second)
                         }
                     }.apply { setOnLongClickListener {
                         if (active < 0) false else {
@@ -720,8 +724,8 @@ internal class AnalysisContent(
             if (singles.isNotEmpty()) {
                 val group = column().apply { visibility = View.GONE }
                 action("単発投稿のスレッド ${singles.size}件 ▾") {
-                    if (group.visibility == View.VISIBLE) group.visibility = View.GONE else {
-                        if (group.childCount == 0) group.paged(singles, 12, row=::row)
+                    if (group.isVisible) group.visibility = View.GONE else {
+                        if (group.isEmpty()) group.paged(singles, 12, row=::row)
                         group.visibility = View.VISIBLE; Expressive.enter(group)
                     }
                 }
@@ -770,8 +774,8 @@ internal class AnalysisContent(
                             addView(text("  ▾",16f,muted))
                             minimumHeight=dp(48);TouchFeedback.foreground(this);isFocusable=true
                             setOnClickListener {
-                                if(nested.visibility==View.VISIBLE) nested.visibility=View.GONE else {
-                                    if(nested.childCount==0) nested.paged(entry.value,4) { (url,count)->linkRow(url,count) }
+                                if(nested.isVisible) nested.visibility=View.GONE else {
+                                    if(nested.isEmpty()) nested.paged(entry.value,4) { (url,count)->linkRow(url,count) }
                                     nested.visibility=View.VISIBLE;Expressive.enter(nested)
                                 }
                             }
@@ -840,7 +844,7 @@ internal class AnalysisContent(
             for (i in shown until end) group.addView(row(items[i]), LinearLayout.LayoutParams(-1, -2).apply { if (i>0) topMargin=dp(gap) })
             shown = end
             if (shown < items.size) {
-                more.text = "さらに表示（残り ${items.size-shown}件）"
+                more.text = activity.getString(R.string.analysis_more_count, items.size-shown)
                 group.addView(more)
             }
         }

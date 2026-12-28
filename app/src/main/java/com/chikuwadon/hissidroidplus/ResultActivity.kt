@@ -1,5 +1,7 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.net.toUri
+
 import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
 import androidx.core.view.isVisible
@@ -636,7 +638,7 @@ class ResultActivity : CheckerActivity() {
                 val request = Intent(this, ResultActivity::class.java)
                     .putExtra(EXTRA_CONNECTED_ORIGIN, launchedExternally())
                 if (target.site == CheckerQuery.Site.EDGE) {
-                    request.data = android.net.Uri.parse(target.url)
+                    request.data = target.url.toUri()
                     request.putExtra(EXTRA_VERIFY_EDGE_SEARCH_DATE, true)
                 } else {
                     request.putExtra("board", target.board)

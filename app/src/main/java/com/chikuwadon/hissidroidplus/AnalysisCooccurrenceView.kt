@@ -8,6 +8,8 @@ import android.widget.LinearLayout
 import kotlin.math.*
 
 /** Small deterministic graph of the strongest same-post relationships, no network or assets. */
+// Programmatic graph: edges and their callback are required.
+@Suppress("ViewConstructor")
 internal class AnalysisCooccurrenceView(private val activity: ResultActivity,
     edges: List<PostAnalysis.Cooccurrence>) : View(activity) {
     private val links = edges.take(8)

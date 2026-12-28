@@ -1,5 +1,7 @@
 package com.chikuwadon.hissidroidplus
 
+import androidx.core.graphics.withTranslation
+
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -7,6 +9,8 @@ import android.view.View
 import kotlin.math.min
 
 /** Lightweight native illustrations; no image assets or dependencies. */
+// Programmatic chart: data and chart kind are required at construction.
+@Suppress("ViewConstructor")
 internal class AnalysisInfographic(private val activity: ResultActivity,private val values: List<Double>,private val kind: Kind): View(activity) {
     enum class Kind { MINI, QUARTILE, SPAN, NODE, PROGRESS, OCCUPANCY }
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
@@ -92,29 +96,33 @@ internal class AnalysisInfographic(private val activity: ResultActivity,private 
 }
 
 /** Vector glyphs drawn with the app's semantic palette. */
+// Programmatic icon: glyph and semantic color are required.
+@Suppress("ViewConstructor")
 internal class AnalysisGlyph(activity: ResultActivity,private val glyph:String,private val color:Int):View(activity) {
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glyphPath=android.graphics.Path()
     override fun onDraw(canvas:Canvas) {
         super.onDraw(canvas)
         val side=min(width,height)*.53f
-        canvas.save();canvas.translate((width-side)/2,(height-side)/2);canvas.scale(side/24,side/24)
-        p.color=color;p.style=Paint.Style.STROKE;p.strokeWidth=1.8f;p.strokeCap=Paint.Cap.ROUND;p.strokeJoin=Paint.Join.ROUND
-        fun line(x:Float,y:Float,a:Float,b:Float)=canvas.drawLine(x,y,a,b,p)
-        fun rect(l:Float,t:Float,r:Float,b:Float)=canvas.drawRoundRect(l,t,r,b,2f,2f,p)
-        fun path(vararg v:Float){val a=android.graphics.Path();a.moveTo(v[0],v[1]);for(i in 2 until v.size step 2)a.lineTo(v[i],v[i+1]);canvas.drawPath(a,p)}
-        when(glyph) {
-            "copy"->{rect(3f,7f,17f,21f);path(8f,4f,8f,3f,21f,3f,21f,16f,19f,16f)}
-            "open"->{path(11f,4f,3f,4f,3f,21f,20f,21f,20f,13f);path(15f,3f,21f,3f,21f,9f);line(12f,12f,21f,3f)}
-            "image"->{rect(2f,3f,22f,21f);canvas.drawCircle(8f,9f,2f,p);path(3f,18f,10f,12f,15f,17f,19f,13f,22f,16f)}
-            "video"->{rect(2f,4f,22f,20f);path(10f,8f,16f,12f,10f,16f,10f,8f)}
-            "link"->{canvas.drawRoundRect(2f,7f,13f,16f,5f,5f,p);canvas.drawRoundRect(11f,7f,22f,16f,5f,5f,p);line(8f,11.5f,16f,11.5f)}
-            "zap","flame"->path(13f,2f,4f,14f,11f,14f,10f,22f,20f,10f,13f,10f,13f,2f)
-            "clock","moon"->{canvas.drawCircle(12f,12f,9f,p);path(12f,6f,12f,12f,16f,14f)}
-            "flag"->{line(5f,22f,5f,2f);path(5f,3f,20f,3f,16f,9f,20f,14f,5f,14f)}
-            "note"->{rect(4f,2f,20f,22f);line(8f,8f,16f,8f);line(8f,12f,16f,12f);line(8f,16f,14f,16f)}
-            "message","reply"->{path(3f,3f,21f,3f,21f,17f,10f,17f,4f,22f,4f,17f,3f,17f,3f,3f);line(7f,9f,17f,9f);line(7f,13f,14f,13f)}
-            else->path(2f,12f,7f,12f,10f,4f,14f,20f,17f,12f,22f,12f)
+        canvas.withTranslation((width-side)/2,(height-side)/2) {
+            canvas.scale(side/24,side/24)
+            p.color=color;p.style=Paint.Style.STROKE;p.strokeWidth=1.8f;p.strokeCap=Paint.Cap.ROUND;p.strokeJoin=Paint.Join.ROUND
+            fun line(x:Float,y:Float,a:Float,b:Float)=canvas.drawLine(x,y,a,b,p)
+            fun rect(l:Float,t:Float,r:Float,b:Float)=canvas.drawRoundRect(l,t,r,b,2f,2f,p)
+            fun path(vararg v:Float){val a=glyphPath;a.rewind();a.moveTo(v[0],v[1]);for(i in 2 until v.size step 2)a.lineTo(v[i],v[i+1]);canvas.drawPath(a,p)}
+            when(glyph) {
+                "copy"->{rect(3f,7f,17f,21f);path(8f,4f,8f,3f,21f,3f,21f,16f,19f,16f)}
+                "open"->{path(11f,4f,3f,4f,3f,21f,20f,21f,20f,13f);path(15f,3f,21f,3f,21f,9f);line(12f,12f,21f,3f)}
+                "image"->{rect(2f,3f,22f,21f);canvas.drawCircle(8f,9f,2f,p);path(3f,18f,10f,12f,15f,17f,19f,13f,22f,16f)}
+                "video"->{rect(2f,4f,22f,20f);path(10f,8f,16f,12f,10f,16f,10f,8f)}
+                "link"->{canvas.drawRoundRect(2f,7f,13f,16f,5f,5f,p);canvas.drawRoundRect(11f,7f,22f,16f,5f,5f,p);line(8f,11.5f,16f,11.5f)}
+                "zap","flame"->path(13f,2f,4f,14f,11f,14f,10f,22f,20f,10f,13f,10f,13f,2f)
+                "clock","moon"->{canvas.drawCircle(12f,12f,9f,p);path(12f,6f,12f,12f,16f,14f)}
+                "flag"->{line(5f,22f,5f,2f);path(5f,3f,20f,3f,16f,9f,20f,14f,5f,14f)}
+                "note"->{rect(4f,2f,20f,22f);line(8f,8f,16f,8f);line(8f,12f,16f,12f);line(8f,16f,14f,16f)}
+                "message","reply"->{path(3f,3f,21f,3f,21f,17f,10f,17f,4f,22f,4f,17f,3f,17f,3f,3f);line(7f,9f,17f,9f);line(7f,13f,14f,13f)}
+                else->path(2f,12f,7f,12f,10f,4f,14f,20f,17f,12f,22f,12f)
+            }
         }
-        canvas.restore()
     }
 }

@@ -216,6 +216,8 @@ internal object AppBackup {
             out
         }
 
+    // KTX edit discards commit success, which is required for transactional restore.
+    @Suppress("UseKtx")
     private fun restorePreferenceStore(context: Context, name: String, j: JSONObject) {
         val edit = prefs(context, name).edit()
         keys.getValue(name).forEach { edit.remove(it) }
