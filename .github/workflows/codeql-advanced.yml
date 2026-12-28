@@ -84,22 +84,20 @@ jobs:
           done
           python3 - <<'PY'
           import json, os, subprocess
+          from collections import Counter
           from pathlib import Path
           root = Path(os.environ["RUNNER_TEMP"])
-          expected = subprocess.check_output(["git", "ls-files", "app/src/main", "app/src/test"], text=True).splitlines()
-          expected = [p for p in expected if p.endswith((".kt", ".java"))]
-          for name in ("SuccessfullyExtractedFiles", "ExtractionErrors"):
-              data = json.loads((root / (name + ".json")).read_text())
-              print(name, "result sets:", {k: len(v.get("tuples", [])) for k, v in data.items() if isinstance(v, dict)})
-              if name == "SuccessfullyExtractedFiles":
-                  print("Extraction schema and sample:", json.dumps({k: {"columns": v.get("columns"), "tuples": v.get("tuples", [])[:3]} for k, v in data.items() if isinstance(v, dict)}))
-                  serialized = json.dumps(data).replace("\\\\", "/")
-                  missing = [p for p in expected if p not in serialized]
-                  print("Tracked Kotlin/Java sources:", len(expected), "unmatched:", len(missing))
-                  for path in missing[:5]:
-                      print("Unmatched sample:", path)
-              else:
-                  print(json.dumps(data)[:12000])
+          tracked = subprocess.check_output(["git", "ls-files", "app/src/main", "app/src/test"], text=True).splitlines()
+          expected = Counter(Path(p).stem for p in tracked if p.endswith((".kt", ".java")))
+          rows = json.loads((root / "SuccessfullyExtractedFiles.json").read_text())["#select"]["tuples"]
+          actual = Counter(row[0]["label"] for row in rows)
+          errors = json.loads((root / "ExtractionErrors.json").read_text())["#select"]["tuples"]
+          print("Tracked sources:", sum(expected.values()), "extracted:", sum(actual.values()), "errors:", len(errors))
+          print("Missing labels:", dict(expected - actual))
+          print("Extra labels:", dict(actual - expected))
+          print("Duplicate tracked labels:", {k: v for k, v in expected.items() if v > 1})
+          if errors or expected != actual:
+              raise SystemExit("CodeQL extraction diagnostic mismatch")
           PY
 
   scripts:
