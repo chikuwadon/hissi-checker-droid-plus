@@ -69,6 +69,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
     private var parsingPage = false
     private var cycle = 0
     private var lastHttpError = 0
+    private var pendingScrollY: Int? = null
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(AppSettings.themeContext(base))
@@ -89,6 +90,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        pendingScrollY = state?.getInt("analysis_scroll_y")
         analysisImages = AnalysisImageExport(this)
         themeAtCreation = AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)
         AppSettings.configureBars(this)
@@ -344,6 +346,14 @@ class EdgeAnalysisActivity : CheckerActivity() {
                                 hideNotice()
                                 entries.removeAllViews()
                                 renderResults(analysis.sections)
+                                pendingScrollY?.let { position ->
+                                    resultPage.post {
+                                        if (!isFinishing && !isDestroyed && pendingScrollY == position) {
+                                            resultPage.scrollTo(0, position)
+                                            pendingScrollY = null
+                                        }
+                                    }
+                                }
                             } else if (!started && !refreshInProgress) {
                                 entries.removeAllViews()
                                 if (refreshNeeded) {
@@ -384,6 +394,13 @@ class EdgeAnalysisActivity : CheckerActivity() {
                 parsingPage = false
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        if (::resultPage.isInitialized) {
+            outState.putInt("analysis_scroll_y", pendingScrollY ?: resultPage.scrollY)
+        }
+        super.onSaveInstanceState(outState)
     }
 
     private fun renderResults(sections: List<EdgeAnalysis.Section>) {
