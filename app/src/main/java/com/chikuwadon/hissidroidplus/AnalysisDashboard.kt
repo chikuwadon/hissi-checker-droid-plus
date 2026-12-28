@@ -257,8 +257,8 @@ internal class AnalysisChart(
         selectionProgress = 1f
         if (index != null && AppSettings.tabAnimations(activity) && android.animation.ValueAnimator.areAnimatorsEnabled()) {
             selectionAnimator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 360
-                interpolator = android.view.animation.OvershootInterpolator(0.8f)
+                duration = AnalysisSelectionMotion.DURATION
+                interpolator = AnalysisSelectionMotion.interpolator()
                 addUpdateListener { selectionProgress = it.animatedValue as Float; invalidate() }
                 start()
             }

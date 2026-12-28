@@ -523,7 +523,8 @@ class EdgeAnalysisActivity : CheckerActivity() {
                     val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                     row.addView(column, LinearLayout.LayoutParams(0, -2, 1f))
                     column.addView(makeText(item.label, 13, getColor(R.color.text_primary)))
-                    explanation(column, item.label)
+                    bindLegend(index, column)
+                explanation(column, item.label)
                     row.addView(numberText(item.value, if (item.percent == null) 22 else 16).apply {
                         if (item.percent == null) {
                             gravity = Gravity.CENTER
@@ -610,10 +611,20 @@ class EdgeAnalysisActivity : CheckerActivity() {
             return counted(numberText(value, size), value).apply { setTextColor(colors[index]) }
         }
         val sweeps = values.map { (it.percent ?: 0) * 3.6f }
+        var selected: Int? = null
+        var emphasis = 1f
+        val legends = mutableMapOf<Int, View>()
+        var centerUpdate: ((Int?) -> Unit)? = null
         val chart = object : View(this) {
             private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             private val bounds = RectF()
             var fraction = 1f
+            var selectionAnimator: ValueAnimator? = null
+            override fun onDetachedFromWindow() {
+                selectionAnimator?.cancel()
+                emphasis = 1f
+                super.onDetachedFromWindow()
+            }
             override fun onDraw(canvas: Canvas) {
                 super.onDraw(canvas)
                 if (segmented) {
@@ -622,23 +633,70 @@ class EdgeAnalysisActivity : CheckerActivity() {
                     values.forEachIndexed { index, item ->
                         val right = left + width * fraction * (item.percent ?: 0) / 100f
                         paint.color = colors[index]
+                        paint.alpha = if (selected == null || selected == index) 255 else 120
                         if (right > left) {
                             val gap = if (right >= width - .01f) 0f else min(dp(3).toFloat(), (right - left) / 3f)
-                            canvas.drawRoundRect(left, 0f, right - gap, height.toFloat(),
+                            val half = dp(6).toFloat() + if (selected == index) dp(4) * emphasis.coerceIn(0f, 1.15f) else 0f
+                            canvas.drawRoundRect(left, height / 2f - half, right - gap, height / 2f + half,
                                 dp(4).toFloat(), dp(4).toFloat(), paint)
                         }
                         left = right
                     }
                 } else {
                     AnalysisRing.draw(canvas, paint, bounds, width, height, dp(21).toFloat(),
-                        sweeps, colors, fraction)
+                        sweeps, colors, fraction, selected, emphasis)
                 }
             }
         }
-        // The textual legend carries every value, including zero. No duplicate rows/readout.
+        fun select(index: Int?) {
+            if (index != null && (values[index].percent ?: 0) <= 0) return
+            selected = if (selected == index) null else index
+            legends.forEach { (i, view) ->
+                view.isSelected = selected == i
+                view.alpha = if (selected == null || selected == i) 1f else .63f
+            }
+            centerUpdate?.invoke(selected)
+            chart.selectionAnimator?.cancel()
+            emphasis = 1f
+            if (selected != null && AppSettings.tabAnimations(this) && ValueAnimator.areAnimatorsEnabled()) {
+                chart.selectionAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                    duration = AnalysisSelectionMotion.DURATION
+                    interpolator = AnalysisSelectionMotion.interpolator()
+                    addUpdateListener { emphasis = it.animatedValue as Float; chart.invalidate() }
+                    start()
+                }
+            }
+            chart.invalidate()
+        }
+        var hit: Int? = null
+        chart.setOnTouchListener { _, event ->
+            if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN || event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) hit = null
+            if (event.actionMasked == android.view.MotionEvent.ACTION_UP) {
+                val x = event.x - chart.width / 2f
+                val y = event.y - chart.height / 2f
+                val radius = kotlin.math.sqrt(x*x+y*y)
+                val angle = if (segmented) event.x / chart.width.coerceAtLeast(1) * 360f else
+                    ((Math.toDegrees(kotlin.math.atan2(y.toDouble(), x.toDouble())) + 450.0) % 360.0).toFloat()
+                if (segmented || radius in dp(23).toFloat()..(chart.width / 2f)) {
+                    var end = 0f
+                    hit = sweeps.indices.firstOrNull { i -> end += sweeps[i]; angle < end }
+                }
+            }
+            false
+        }
+        chart.setOnClickListener { select(hit); hit = null }
+        fun bindLegend(index: Int, view: View) {
+            legends[index] = view
+            if ((values[index].percent ?: 0) > 0) {
+                view.minimumHeight = dp(48)
+                view.isFocusable = true
+                view.setOnClickListener { select(index) }
+            }
+        }
+        // The textual legend carries every value, including zero.
         frames.add { chart.fraction = it; chart.invalidate() }
         chart.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        val horizontal = !segmented && resources.configuration.screenWidthDp >= 560 && values.all { it.label.length <= 12 } &&
+        val horizontal = !segmented && resources.configuration.screenWidthDp >= 340 && values.all { it.label.length <= 12 } &&
             resources.configuration.fontScale <= 1.25f
         val group = LinearLayout(this).apply {
             orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
@@ -646,7 +704,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
         }
         parent.addView(group, LinearLayout.LayoutParams(-1, -2))
         if (segmented) {
-            group.addView(chart, LinearLayout.LayoutParams(-1, dp(12)).apply { bottomMargin = dp(5) })
+            group.addView(chart, LinearLayout.LayoutParams(-1, dp(24)).apply { bottomMargin = dp(5) })
         } else {
             val ring = FrameLayout(this)
             val ringParams = LinearLayout.LayoutParams(dp(104), dp(104)).apply {
@@ -663,7 +721,14 @@ class EdgeAnalysisActivity : CheckerActivity() {
                 }
                 val name = makeText(leading.label, 11, getColor(R.color.text_secondary))
                 if (name.paint.measureText(leading.label) <= dp(54)) center.addView(name, -2, -2)
-                center.addView(amount(values.indexOf(leading), 18), -2, -2)
+                val centerAmount = amount(values.indexOf(leading), 18)
+                center.addView(centerAmount, -2, -2)
+                centerUpdate = { index ->
+                    val i = index ?: values.indexOf(leading)
+                    name.text = values[i].label
+                    centerAmount.text = values[i].value
+                    centerAmount.setTextColor(colors[i])
+                }
                 ring.addView(center, FrameLayout.LayoutParams(-1, -1))
             }
         }
@@ -702,6 +767,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
             legend.addView(makeText(item.label, 13, getColor(R.color.text_primary)),
                 LinearLayout.LayoutParams(0, -2, 1f))
             legend.addView(amount(index, 13).apply { setPadding(dp(6), 0, 0, 0) })
+            bindLegend(index, legend)
             legendColumn.addView(legend, LinearLayout.LayoutParams(-1, -2))
             explanation(legendColumn, item.label)
         }
