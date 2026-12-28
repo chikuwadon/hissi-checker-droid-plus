@@ -34,7 +34,7 @@ class EdgeAnalysis private constructor(
     fun hasResult(): Boolean = sections.isNotEmpty()
 
     companion object {
-        private val RANKING_PATTERN = Regex("""^(.{1,40}?)\s*[:：]\s*([\d,，]+)\s*/\s*([\d,，]+)(?:\s*[（(]([^）)]*)[）)])?\s*$""")
+        private val RANKING_PATTERN = Regex("""^(.{1,40}?)\s*[:：]\s*([\d,，]+)\s*[/／]\s*([\d,，]+)(?:\s*[（(]([^）)]*)[）)])?\s*$""")
         private val NARRATIVE_PREFIX = Regex("^[\\s/]+")
         private fun isHeading(element: Element): Boolean =
             element.hasClass("title") || when (element.tagName()) {
@@ -63,49 +63,52 @@ class EdgeAnalysis private constructor(
                 !start.hasClass("disabled")
 
             val result = ArrayList<Section>()
-            val root = doc.selectFirst("#toggle-w-tawindow") ?: doc.selectFirst("#wt")
-            val candidates = root?.select(".d-box")?.toList().orEmpty()
-            val boxes = candidates.filter { candidate ->
-                candidate.parents().none { it in candidates }
-            }.ifEmpty { listOfNotNull(root) }
-            for (box in boxes) {
-                var title = ""
-                val body = StringBuilder()
-                val notes = StringBuilder()
-                val explanations = LinkedHashMap<String, String>()
-                val topics = ArrayList<Topic>()
-                val rankings = ArrayList<Ranking>()
-                for (child in analysisChildren(box)) {
-                    val heading = isHeading(child)
-                    if (heading) {
-                        append(result, title, body, notes, explanations, topics, rankings)
-                        title = child.text().trim()
-                        body.setLength(0)
-                        notes.setLength(0)
-                        explanations.clear()
-                        topics.clear()
-                        rankings.clear()
-                    } else if (title.isNotEmpty() && child.tagName() != "br") {
-                        // Isolate sibling-sensitive extraction from adjacent analysis sections.
-                        val safe = child.clone()
-                        for (reason in safe.select("details")) {
-                            parseExplanations(reason, explanations, notes)
-                            reason.remove()
-                        }
-                        safe.select("script,style,template,noscript").remove()
-                        extractTopics(safe, topics)
-                        extractRanking(safe, rankings)
-                        for (metric in safe.select("span,li")) {
-                            if (metric.selectFirst("b,strong") != null && metric.text().any { it == ':' || it == '：' }) metric.after("<br>")
-                        }
-                        val value = safe.wholeText().replace('\u00a0', ' ').trim()
-                        if (value.isNotEmpty()) {
-                            if (body.isNotEmpty()) body.append('\n')
-                            body.append(value)
+            val roots = listOfNotNull(doc.selectFirst("#toggle-w-tawindow"), doc.selectFirst("#wt")).distinct()
+            for (root in roots) {
+                val candidates = root.select(".d-box").toList()
+                val boxes = candidates.filter { candidate ->
+                    candidate.parents().none { it in candidates }
+                }.ifEmpty { listOfNotNull(root) }
+                for (box in boxes) {
+                    var title = ""
+                    val body = StringBuilder()
+                    val notes = StringBuilder()
+                    val explanations = LinkedHashMap<String, String>()
+                    val topics = ArrayList<Topic>()
+                    val rankings = ArrayList<Ranking>()
+                    for (child in analysisChildren(box)) {
+                        val heading = isHeading(child)
+                        if (heading) {
+                            append(result, title, body, notes, explanations, topics, rankings)
+                            title = child.text().trim()
+                            body.setLength(0)
+                            notes.setLength(0)
+                            explanations.clear()
+                            topics.clear()
+                            rankings.clear()
+                        } else if (title.isNotEmpty() && child.tagName() != "br") {
+                            // Isolate sibling-sensitive extraction from adjacent analysis sections.
+                            val safe = child.clone()
+                            for (reason in safe.select("details")) {
+                                parseExplanations(reason, explanations, notes)
+                                reason.remove()
+                            }
+                            safe.select("script,style,template,noscript").remove()
+                            extractTopics(safe, topics)
+                            extractRanking(safe, rankings)
+                            for (metric in safe.select("span,li")) {
+                                if (metric.selectFirst("b,strong") != null && metric.text().any { it == ':' || it == '：' }) metric.after("<br>")
+                            }
+                            val value = safe.wholeText().replace('\u00a0', ' ').trim()
+                            if (value.isNotEmpty()) {
+                                if (body.isNotEmpty()) body.append('\n')
+                                body.append(value)
+                            }
                         }
                     }
+                    append(result, title, body, notes, explanations, topics, rankings)
                 }
-                append(result, title, body, notes, explanations, topics, rankings)
+                if (result.isNotEmpty()) break
             }
             return EdgeAnalysis(result, available, found)
         }
