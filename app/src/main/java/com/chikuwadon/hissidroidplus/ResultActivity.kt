@@ -757,7 +757,7 @@ class ResultActivity : CheckerActivity() {
         val controlRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         controlRows.addView(controls, LinearLayout.LayoutParams(-1, -2))
         val narrow = query?.site == CheckerQuery.Site.EDGE &&
-            (resources.configuration.screenWidthDp < 400 ||
+            (resources.configuration.screenWidthDp < 360 ||
                 resources.configuration.fontScale > 1.15f || targetId.length > 12)
         val identityRow = if (narrow) LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -766,9 +766,6 @@ class ResultActivity : CheckerActivity() {
         } else controls
         identityRow.addView(identity, if (narrow || query?.site != CheckerQuery.Site.EDGE)
             LinearLayout.LayoutParams(0, dp(48), 1f) else LinearLayout.LayoutParams(-2, dp(48)))
-        identityRow.addView(AppBar.action(this, AppBar.Icon.SEARCH, "投稿内検索").apply {
-            setOnClickListener { if (live()) findViewById<View>(R.id.toolbar_search).performClick() }
-        }, LinearLayout.LayoutParams(dp(48), dp(48)))
         if (analysisHits != null && criteria == displayedCriteria) {
             controlRows.addView(ThemedMenu.formAction(this, "分析対象: $scope (${snapshot.size}/${acquired}件)").apply {
                 setOnClickListener {
