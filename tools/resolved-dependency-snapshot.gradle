@@ -9,8 +9,8 @@ import org.gradle.api.artifacts.result.ResolvedComponentResult
 import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.gradle.api.artifacts.result.UnresolvedDependencyResult
 
-// Capture configurations resolved while compiling app/tests and running Lint,
-// including AGP's detached tool configurations.
+// Capture configurations resolved during Gradle project setup,
+// including observed detached tool configurations.
 // This listener is intended for this isolated CI job (configuration cache OFF).
 def buildResolutions = Collections.synchronizedList([])
 gradle.addListener(new DependencyResolutionListener() {
@@ -27,7 +27,6 @@ gradle.projectsEvaluated {
     group = 'verification'
     description = 'Generate a GitHub dependency snapshot from actually selected Gradle modules'
 
-    mustRunAfter(root.allprojects.collectMany { project -> project.tasks.matching { task -> task.name in ['compileDebugUnitTestKotlin', 'lintDebug', 'assembleDebug'] }.toList() })
     doLast {
       def resolved = new LinkedHashMap<String, Map>()
       def scanned = []
@@ -83,8 +82,8 @@ gradle.projectsEvaluated {
           app.dependencies.create('com.android.tools.build:aapt2:9.5.3-16666295'))
       configurationsToScan << [app.path, 'aapt2Tool', aapt2]
 
-      // Every resolved configuration observed during compilation and Lint is
-      // included in the submitted graph, not just AGP project classpaths.
+      // Include configurations already observed during project setup,
+      // in addition to the explicitly selected classpaths.
       new ArrayList(buildResolutions).each { event ->
         configurationsToScan << [':resolved', event[0], event[1]]
       }
