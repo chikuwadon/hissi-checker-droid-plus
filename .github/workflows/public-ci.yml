@@ -23,7 +23,17 @@ jobs:
           distribution: temurin
           java-version: '25'
           problem-matcher: true
+      - name: Check preinstalled Android SDK
+        id: sdk-ready
+        shell: bash
+        run: |
+          if bash tools/ci-android-sdk.sh --check-only; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: android-actions/setup-android@v4.0.4
+        if: steps.sdk-ready.outputs.ready != 'true'
         with:
           packages: ''
       - uses: gradle/actions/setup-gradle@v6.5.0
@@ -70,7 +80,17 @@ jobs:
           distribution: temurin
           java-version: '25'
           problem-matcher: true
+      - name: Check preinstalled Android SDK
+        id: sdk-ready
+        shell: bash
+        run: |
+          if bash tools/ci-android-sdk.sh --check-only; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: android-actions/setup-android@v4.0.4
+        if: steps.sdk-ready.outputs.ready != 'true'
         with:
           packages: ''
       - uses: gradle/actions/setup-gradle@v6.5.0
@@ -107,7 +127,17 @@ jobs:
           distribution: temurin
           java-version: '25'
           problem-matcher: true
+      - name: Check preinstalled Android SDK
+        id: sdk-ready
+        shell: bash
+        run: |
+          if bash tools/ci-android-sdk.sh --check-only; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: android-actions/setup-android@v4.0.4
+        if: steps.sdk-ready.outputs.ready != 'true'
         with:
           packages: ''
       - uses: gradle/actions/setup-gradle@v6.5.0
@@ -135,7 +165,7 @@ jobs:
           printf '%s' "$HISSI_KEYSTORE_B64" | base64 --decode > "$KEYSTORE"
           chmod 600 "$KEYSTORE"
           HISSI_KEYSTORE_PATH="$KEYSTORE" HISSI_KEYSTORE_PASSWORD="$HISSI_KEYSTORE_PASSWORD" \
-            bash tools/gradle-retry.sh -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=4 --no-daemon --no-configuration-cache --no-build-cache :app:assembleRelease
+            bash tools/gradle-retry.sh -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=4 --daemon --no-configuration-cache --no-build-cache :app:assembleRelease
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose \
             app/build/outputs/apk/release/app-release.apk
       - name: Give signed QA APK the versioned filename

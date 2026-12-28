@@ -36,7 +36,17 @@ jobs:
           distribution: temurin
           java-version: '25'
           problem-matcher: true
+      - name: Check preinstalled Android SDK
+        id: sdk-ready
+        shell: bash
+        run: |
+          if bash tools/ci-android-sdk.sh --check-only; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: android-actions/setup-android@v4.0.4
+        if: steps.sdk-ready.outputs.ready != 'true'
         with:
           packages: ''
       - uses: gradle/actions/setup-gradle@v6.5.0
@@ -52,7 +62,7 @@ jobs:
           build-mode: manual
       - name: Compile Kotlin app and unit tests
         shell: bash
-        run: bash tools/gradle-retry.sh -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=4 --no-daemon --no-build-cache --rerun-tasks :app:compileDebugKotlin :app:compileDebugJavaWithJavac :app:compileDebugUnitTestKotlin :app:compileDebugUnitTestJavaWithJavac
+        run: bash tools/gradle-retry.sh -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=4 --daemon --no-configuration-cache --no-build-cache -Pkotlin.incremental=false :app:compileDebugKotlin :app:compileDebugJavaWithJavac :app:compileDebugUnitTestKotlin :app:compileDebugUnitTestJavaWithJavac
       - name: Analyze compiled Kotlin and Java source
         uses: github/codeql-action/analyze@v4.39.7
         with:
