@@ -44,12 +44,12 @@ jobs:
         run: bash tools/ci-android-sdk.sh
       - name: Test CI support scripts
         run: python3 -m unittest discover -s tools/tests -v
-      - name: Verify buildscript, run unit tests and debug build
+      - name: Verify buildscript, run unit tests, debug build and lint
         shell: bash
         run: |
           set -euo pipefail
           bash tools/gradle-retry.sh -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=4 --daemon -Pkotlin.incremental=false buildEnvironment \
-            :app:testDebugUnitTest :app:assembleDebug \
+            :app:testDebugUnitTest :app:assembleDebug :app:lintDebug \
             | tee "$RUNNER_TEMP/gradle-build-environment.txt"
           python3 tools/verify_gradle_buildscript_dependencies.py "$RUNNER_TEMP/gradle-build-environment.txt"
       - name: Verify complete Kotlin migration and regression test coverage
@@ -70,38 +70,6 @@ jobs:
           if len(suites) < 84 or tests - skipped < 397 or skipped or failures:
               raise SystemExit("Existing regression test coverage was not preserved")
           PY
-  lint:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-java@v6.3.0
-        with:
-          distribution: temurin
-          java-version: '25'
-          problem-matcher: true
-      - name: Check preinstalled Android SDK
-        id: sdk-ready
-        shell: bash
-        run: |
-          if bash tools/ci-android-sdk.sh --check-only; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          fi
-      - uses: android-actions/setup-android@v4.0.4
-        if: steps.sdk-ready.outputs.ready != 'true'
-        with:
-          packages: ''
-      - uses: gradle/actions/setup-gradle@v6.5.0
-        with:
-          gradle-version: '9.9.4'
-      - name: Ensure Android SDK is installed
-        shell: bash
-        run: bash tools/ci-android-sdk.sh
-      - name: Run Android lint
-        shell: bash
-        run: bash tools/gradle-retry.sh --profile -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=2 --daemon -Pkotlin.incremental=false :app:lintDebug
       - name: Summarize lint findings
         if: always()
         run: |
@@ -116,14 +84,6 @@ jobs:
                   if issue.find("location") is not None:
                       print(issue.get("id"), issue.get("message"), issue.find("location").attrib)
           PYLINT
-      - name: Archive lint performance profile
-        if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: lint-performance-profile
-          path: build/reports/profile/*.html
-          if-no-files-found: warn
-          retention-days: 2
   signed-qa:
     if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'chikuwadon' && github.actor == 'chikuwadon' }}
     runs-on: ubuntu-24.04
