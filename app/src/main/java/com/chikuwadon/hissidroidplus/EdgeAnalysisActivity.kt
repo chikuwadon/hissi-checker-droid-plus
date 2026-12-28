@@ -70,6 +70,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
     private var cycle = 0
     private var lastHttpError = 0
     private var pendingScrollY: Int? = null
+    private val distributionSelections = Bundle()
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(AppSettings.themeContext(base))
@@ -91,6 +92,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         pendingScrollY = state?.getInt("analysis_scroll_y")
+        state?.getBundle("analysis_selections")?.let { distributionSelections.putAll(it) }
         analysisImages = AnalysisImageExport(this)
         themeAtCreation = AppSettings.prefs(this).getString(AppSettings.THEME, AppSettings.THEME_DARK)
         AppSettings.configureBars(this)
@@ -400,6 +402,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
         if (::resultPage.isInitialized) {
             outState.putInt("analysis_scroll_y", pendingScrollY ?: resultPage.scrollY)
         }
+        outState.putBundle("analysis_selections", Bundle(distributionSelections))
         super.onSaveInstanceState(outState)
     }
 
@@ -567,7 +570,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
                     }
                 }
                 is EdgeAnalysisPresentation.Distribution -> {
-                    addDistribution(panel, item.metrics, section.title.contains("反応")) { parent, name ->
+                    addDistribution(panel, item.metrics, section.title.contains("反応"), section.title) { parent, name ->
                         explanation(parent, name)
                     }
                 }
@@ -618,6 +621,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
         parent: LinearLayout,
         values: List<EdgeAnalysisPresentation.Metric>,
         segmented: Boolean,
+        sectionTitle: String,
         explanation: (LinearLayout, String) -> Unit
     ) {
         val semanticSlots = intArrayOf(0, 1, 4, 5, 2, 3, 6)
@@ -627,6 +631,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
             return counted(numberText(value, size), value).apply { setTextColor(colors[index]) }
         }
         val sweeps = EdgeAnalysisPresentation.distributionSweeps(values)
+        val selectionKey = sectionTitle + "\u001f" + values.map { it.label }.sorted().joinToString("\u001f")
         var selected: Int? = null
         var emphasis = 1f
         val legends = mutableMapOf<Int, View>()
@@ -667,6 +672,8 @@ class EdgeAnalysisActivity : CheckerActivity() {
         fun select(index: Int?) {
             if (index != null && (values[index].numericPercent ?: 0.0) <= 0) return
             selected = if (selected == index) null else index
+            selected?.let { distributionSelections.putString(selectionKey, values[it].label) }
+                ?: distributionSelections.remove(selectionKey)
             legends.forEach { (i, view) ->
                 view.isSelected = selected == i
                 view.alpha = if (selected == null || selected == i) 1f else .63f
@@ -678,6 +685,11 @@ class EdgeAnalysisActivity : CheckerActivity() {
                 chart.invalidate()
             }
             chart.invalidate()
+        }
+        fun restoreSelection() {
+            val label = distributionSelections.getString(selectionKey) ?: return
+            val index = values.indexOfFirst { it.label == label && (it.numericPercent ?: 0.0) > 0.0 }
+            if (index >= 0) select(index) else distributionSelections.remove(selectionKey)
         }
         var hit: Int? = null
         chart.setOnTouchListener { _, event ->
@@ -788,6 +800,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
                 bindLegend(index, column)
                 explanation(column, item.label)
             }
+            restoreSelection()
             return
         }
         val legendColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -808,6 +821,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
             legendColumn.addView(legend, LinearLayout.LayoutParams(-1, -2))
             explanation(legendColumn, item.label)
         }
+        restoreSelection()
         if (!segmented && compactLabels) {
             val ring = group.getChildAt(0)
             fun adapt(width: Int) {
