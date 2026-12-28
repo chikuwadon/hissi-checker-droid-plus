@@ -168,7 +168,7 @@ jobs:
             # Require one actual certificate digest and reject missing/multiple signers.
             local output
             local -a digests
-            output="$("$TOOLS/apksigner" verify --print-certs "$1")"
+            output="$("$TOOLS/apksigner" verify --verbose --print-certs "$1")"
             mapfile -t digests < <(awk '/certificate SHA-256 digest:/ {print tolower($NF)}' <<< "$output")
             if [[ ${#digests[@]} -ne 1 || ! "${digests[0]}" =~ ^[[:xdigit:]]{64}$ ]]; then
               echo "Expected exactly one APK signing certificate SHA-256 digest." >&2
