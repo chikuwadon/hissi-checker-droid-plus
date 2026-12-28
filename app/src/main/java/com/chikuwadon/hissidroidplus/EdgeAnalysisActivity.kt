@@ -523,7 +523,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
                     val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                     row.addView(column, LinearLayout.LayoutParams(0, -2, 1f))
                     column.addView(makeText(item.label, 13, getColor(R.color.text_primary)))
-                explanation(column, item.label)
+                    explanation(column, item.label)
                     row.addView(numberText(item.value, if (item.percent == null) 22 else 16).apply {
                         if (item.percent == null) {
                             gravity = Gravity.CENTER
@@ -748,6 +748,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
                 key.setCompoundDrawablesRelative(dot, null, null, null)
                 key.compoundDrawablePadding = dp(4)
                 column.addView(key, -2, -2)
+                bindLegend(index, column)
                 explanation(column, item.label)
             }
             return
