@@ -5,6 +5,7 @@ import java.util.LinkedHashMap
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
+import org.jsoup.nodes.TextNode
 
 /** Preserve unknown Edge analysis sections and site-supplied explanations. */
 class EdgeAnalysis private constructor(
@@ -154,7 +155,7 @@ class EdgeAnalysis private constructor(
         ) {
             // Preserve nested details for subsequent extraction from the original subtree.
             val copy = (note.selectFirst(".details-c") ?: note).clone()
-            copy.select("script,style,summary,template").remove()
+            copy.select("script,style,summary,template,details").remove()
             val labelNodes = copy.select(".bx-label")
             for (label in labelNodes) {
                 label.before("<br>")
@@ -183,7 +184,12 @@ class EdgeAnalysis private constructor(
 
         private fun analysisChildren(box: Element): List<Element> {
             val result = ArrayList<Element>()
-            for (child in box.children()) {
+            for (node in box.childNodes()) {
+                if (node is TextNode) {
+                    if (node.text().isNotBlank()) result.add(Element("span").appendChild(node.clone()))
+                    continue
+                }
+                val child = node as? Element ?: continue
                 val heading = isHeading(child)
                 if (!heading && child.selectFirst(".title,h2,h3,h4,h5,h6") != null)
                     result.addAll(analysisChildren(child))
