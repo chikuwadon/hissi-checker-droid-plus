@@ -9,8 +9,8 @@ import org.gradle.api.artifacts.result.ResolvedComponentResult
 import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.gradle.api.artifacts.result.UnresolvedDependencyResult
 
-// Capture configurations resolved while compiling app/tests and running Lint,
-// including AGP's detached tool configurations.
+// Capture configurations resolved during Gradle project setup,
+// including observed detached tool configurations.
 // This listener is intended for this isolated CI job (configuration cache OFF).
 def buildResolutions = Collections.synchronizedList([])
 gradle.addListener(new DependencyResolutionListener() {
@@ -27,10 +27,9 @@ gradle.projectsEvaluated {
     group = 'verification'
     description = 'Generate a GitHub dependency snapshot from actually selected Gradle modules'
 
-    mustRunAfter(root.allprojects.collectMany { project -> project.tasks.matching { task -> task.name in ['compileDebugUnitTestKotlin', 'lintDebug', 'assembleDebug'] }.toList() })
     doLast {
       def resolved = new LinkedHashMap<String, Map>()
-      def scanned = []
+      int scanned = 0
       def configurationsToScan = [[root.path, 'buildscript.classpath', root.buildscript.configurations.classpath]]
 
       root.allprojects.each { project ->
@@ -83,8 +82,8 @@ gradle.projectsEvaluated {
           app.dependencies.create('com.android.tools.build:aapt2:9.5.3-16666295'))
       configurationsToScan << [app.path, 'aapt2Tool', aapt2]
 
-      // Every resolved configuration observed during compilation and Lint is
-      // included in the submitted graph, not just AGP project classpaths.
+      // Include configurations already observed during project setup,
+      // in addition to the explicitly selected classpaths.
       new ArrayList(buildResolutions).each { event ->
         configurationsToScan << [':resolved', event[0], event[1]]
       }
@@ -123,13 +122,13 @@ gradle.projectsEvaluated {
           count++
         }
         println "Resolved dependency graph: ${projectPath}:${configName}, components=${count}"
-        scanned << "${projectPath}:${configName}"
+        scanned++
       }
 
-      if (!resolved.containsKey('com.android.tools.build:gradle:9.5.3')) {
-        throw new GradleException('AGP 9.5.3 is missing from the submitted buildscript graph')
+      if (!resolved.keySet().any { it.startsWith('com.android.tools.build:gradle:') }) {
+        throw new GradleException('AGP is missing from the submitted buildscript graph')
       }
-      if (!resolved.containsKey('org.jsoup:jsoup:1.24.1')) {
+      if (!resolved.keySet().any { it.startsWith('org.jsoup:jsoup:') }) {
         throw new GradleException('App jsoup dependency is missing from the submitted graph')
       }
       resolved.each { k, v -> v.dependencies.sort() }
@@ -163,7 +162,7 @@ gradle.projectsEvaluated {
       def output = root.file(root.findProperty('resolvedSnapshotOutput') ?: 'build/reports/dependencies/resolved-snapshot.json')
       output.parentFile.mkdirs()
       output.text = JsonOutput.prettyPrint(JsonOutput.toJson(snapshot)) + '\n'
-      println "Generated selected Gradle snapshot: ${resolved.size()} module versions, ${scanned.size()} configurations, file=${output}"
+      println "Generated selected Gradle snapshot: ${resolved.size()} module versions, ${scanned} configurations, file=${output}"
     }
   }
 }

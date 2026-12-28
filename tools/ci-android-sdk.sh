@@ -12,6 +12,11 @@ sdk_ready() {
      -x "$tools/aapt2" && -x "$tools/apksigner" && -x "$tools/zipalign" ]]
 }
 
+if [[ "${1:-}" == "--check-only" ]]; then
+  sdk_ready
+  exit $?
+fi
+
 if ! sdk_ready; then
   sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
 fi

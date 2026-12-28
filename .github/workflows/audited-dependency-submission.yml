@@ -8,7 +8,6 @@ on:
       - 'build.gradle'
       - 'settings.gradle'
       - 'app/build.gradle'
-      - 'app/src/test/**'
       - 'gradle/**'
       - '**/*.gradle.kts'
       - '**/gradle.lockfile'
@@ -43,7 +42,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+      - name: Check preinstalled Android SDK
+        id: sdk-ready
+        shell: bash
+        run: |
+          if bash tools/ci-android-sdk.sh --check-only; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: android-actions/setup-android@v4.0.4
+        if: steps.sdk-ready.outputs.ready != 'true'
         with:
           packages: ''
       - uses: gradle/actions/setup-gradle@v6.5.0
@@ -56,7 +65,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bash tools/gradle-retry.sh -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=4 --daemon --no-configuration-cache --build-cache \
+          bash tools/gradle-retry.sh -Dorg.gradle.jvmargs='-Xmx4g -Dfile.encoding=UTF-8' --max-workers=4 --daemon --no-configuration-cache --no-build-cache \
             -I tools/resolved-dependency-snapshot.gradle \
             exportResolvedDependencySnapshot
           python3 tools/validate_resolved_dependency_snapshot.py \

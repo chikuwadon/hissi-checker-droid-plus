@@ -3,12 +3,13 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
-        // Official alternate Maven Central endpoint avoids throttling on test-only modules.
+        // Official alternate Maven Central endpoint avoids throttling on selected modules.
         maven {
             url = uri('https://repo1.maven.org/maven2')
             content {
                 includeGroupByRegex('org[.]junit([.].*)?')
                 includeGroup('org.json')
+                includeModule('org.jetbrains.kotlin', 'kotlin-stdlib')
             }
         }
         mavenCentral()
