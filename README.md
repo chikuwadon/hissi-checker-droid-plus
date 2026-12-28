@@ -4,8 +4,8 @@
 
 **Hissi Checker Droid Plus**
 
-[![Latest Release](https://img.shields.io/badge/Release-v1.5.1-0D9488?style=flat-square)](https://github.com/chikuwadon/hissi-checker-droid-plus/releases/tag/v1.5.1)
-[![Download APK](https://img.shields.io/badge/Download-APK-0D9488?style=flat-square)](https://github.com/chikuwadon/hissi-checker-droid-plus/releases/download/v1.5.1/HissiCheckerDroidPlus-v1.5.1.apk)
+[![Latest Release](https://img.shields.io/badge/Release-v1.5.2-0D9488?style=flat-square)](https://github.com/chikuwadon/hissi-checker-droid-plus/releases/tag/v1.5.2)
+[![Download APK](https://img.shields.io/badge/Download-APK-0D9488?style=flat-square)](https://github.com/chikuwadon/hissi-checker-droid-plus/releases/download/v1.5.2/HissiCheckerDroidPlus-v1.5.2.apk)
 
 </div>
 
@@ -82,6 +82,8 @@
 | 文章 | 投稿本文の特徴を確認します。 |
 | スレッド | スレッド別の投稿傾向を確認します。 |
 | リンク | 投稿に含まれるリンクの傾向を確認します。 |
+
+分析画面の左上に対象IDを表示します。IDをタップすると取得範囲を確認できます。投稿内検索は「レス」タブから利用できます。
 
 グラフや頻出語から該当する投稿を抽出し、集計の根拠となる書き込みを確認できます。分析結果は右上メニューから画像として出力・保存・共有できます。
 
@@ -166,7 +168,7 @@ JPNKN・オルグ・ぷにぷにが利用できない場合、設定の「ビュ
 ## 動作環境
 
 - Android 8.0以降
-- 最新正式版：v1.5.1
+- 最新正式版：v1.5.2
 - アプリID：`com.chikuwadon.hissidroidplus`
 
 ## 利用上の注意

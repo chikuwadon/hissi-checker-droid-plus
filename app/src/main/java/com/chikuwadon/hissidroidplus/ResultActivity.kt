@@ -736,36 +736,59 @@ class ResultActivity : CheckerActivity() {
             }
             controls.addView(group, LinearLayout.LayoutParams(0, dp(48), 1f))
         }
-        controls.addView(ThemedMenu.formAction(this, "${snapshot.size}/${acquired}件 ▾").apply {
+        val targetId = query?.id.orEmpty()
+        val idLabel = "ID:${targetId.ifBlank { "不明" }}"
+        val identity = ThemedMenu.formAction(this, idLabel).apply {
             textSize = 12f
-            contentDescription = "分析範囲: $scope、${snapshot.size}/${acquired}件"
+            isAllCaps = false
+            setSingleLine(true)
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(4), 0, dp(4), 0)
+            text = SpannableString(idLabel).apply {
+                setSpan(ForegroundColorSpan(getColor(R.color.text_primary)), 0, 3, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(ForegroundColorSpan(getColor(R.color.accent)), 3, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            contentDescription = "対象ID: $targetId、取得範囲を表示"
             setOnClickListener {
-                if (!live()) return@setOnClickListener
-                val available = analysisHits != null && criteria == displayedCriteria
-                val labels = if (available) arrayOf("取得済み全投稿", "絞り込み中の投稿", "取得状況の詳細")
-                    else arrayOf("取得状況の詳細")
-                ThemedMenu.choose(this@ResultActivity, "分析範囲", labels,
-                    if (available) (if (filtered) 1 else 0) else -1) { which ->
-                    if (live()) {
-                        if (!available || which == 2) ThemedMenu.information(this@ResultActivity, "取得範囲",
-                            status.text.toString() + "\n" + scopeText)
-                        else if (analysisFiltered != (which == 1)) {
+                if (live()) ThemedMenu.information(this@ResultActivity, "取得範囲",
+                    status.text.toString() + "\n" + scopeText)
+            }
+        }
+        val controlRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        controlRows.addView(controls, LinearLayout.LayoutParams(-1, -2))
+        val narrow = query?.site == CheckerQuery.Site.EDGE &&
+            (resources.configuration.screenWidthDp < 360 ||
+                resources.configuration.fontScale > 1.15f || targetId.length > 12)
+        val identityRow = if (narrow) LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), 0, dp(8), 0)
+            controlRows.addView(this, 0, LinearLayout.LayoutParams(-1, -2))
+        } else controls
+        identity.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        identityRow.addView(identity, 0, if (narrow || query?.site != CheckerQuery.Site.EDGE)
+            LinearLayout.LayoutParams(0, dp(48), 1f) else LinearLayout.LayoutParams(-2, dp(48)).apply {
+                marginEnd = dp(4)
+            })
+        if (analysisHits != null && criteria == displayedCriteria) {
+            controlRows.addView(ThemedMenu.formAction(this, "分析対象: $scope (${snapshot.size}/${acquired}件)").apply {
+                setOnClickListener {
+                    if (!live()) return@setOnClickListener
+                    ThemedMenu.choose(this@ResultActivity, "分析対象",
+                        arrayOf("取得済み全投稿", "絞り込み中の投稿"), if (filtered) 1 else 0) { which ->
+                        if (live() && analysisFiltered != (which == 1)) {
                             analysisFiltered = which == 1
                             openLocalAnalysis()
                         }
                     }
                 }
-            }
-        }, LinearLayout.LayoutParams(-2, dp(48)))
-        controls.addView(AppBar.action(this, AppBar.Icon.SEARCH, "投稿内検索").apply {
-            setOnClickListener { if (live()) findViewById<View>(R.id.toolbar_search).performClick() }
-        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            }, LinearLayout.LayoutParams(-1, dp(48)))
+        }
         // Reparent rather than duplicate the result actions and accessibility nodes.
         findViewById<View>(R.id.result_status_row).visibility = View.GONE
         val header = findViewById<View>(R.id.result_header)
         (header.parent as ViewGroup).removeView(header)
         val dashboard = try {
-            AnalysisDashboard(this, header, controls, analysisCategory) { analysisCategory = it }
+            AnalysisDashboard(this, header, controlRows, analysisCategory) { analysisCategory = it }
         } catch (_: Exception) {
             (header.parent as? ViewGroup)?.removeView(header)
             findViewById<LinearLayout>(R.id.result_root).addView(header, 0, LinearLayout.LayoutParams(-1, -2))
