@@ -12,13 +12,13 @@ class DevelopmentVersionContractTest {
             StandardCharsets.UTF_8)
     }
 
-    @Test fun developmentVersionMatches150() {
+    @Test fun officialVersionMatches150() {
         val gradle = projectFile("app/build.gradle")
         assertTrue(gradle.contains("debuggable = false"))
         assertTrue(gradle.contains("minifyEnabled = true"))
         assertTrue(gradle.contains("shrinkResources = true"))
-        assertTrue(gradle.contains("versionCode = 165"))
-        assertTrue(gradle.contains("versionName = '1.5.0-dev.14'"))
+        assertTrue(gradle.contains("versionCode = 166"))
+        assertTrue(gradle.contains("versionName = '1.5.0'"))
         assertTrue(gradle.contains("testImplementation 'org.json:json:20261213'"))
         assertFalse(gradle.contains("implementation 'org.json:json:20261213'"))
         assertTrue(projectFile("settings.gradle").contains("includeGroup('org.json')"))
