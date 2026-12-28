@@ -695,8 +695,9 @@ class EdgeAnalysisActivity : CheckerActivity() {
         // The textual legend carries every value, including zero.
         frames.add { chart.fraction = it; chart.invalidate() }
         chart.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        val horizontal = !segmented && resources.configuration.screenWidthDp >= 360 && values.all { it.label.length <= 12 } &&
+        val compactLabels = values.size <= 6 && values.all { it.label.length <= 12 } &&
             resources.configuration.fontScale <= 1.25f
+        val horizontal = !segmented && compactLabels
         val group = LinearLayout(this).apply {
             orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -706,7 +707,7 @@ class EdgeAnalysisActivity : CheckerActivity() {
             group.addView(chart, LinearLayout.LayoutParams(-1, dp(24)).apply { bottomMargin = dp(5) })
         } else {
             val ring = FrameLayout(this)
-            val ringSize = if (horizontal) (resources.configuration.screenWidthDp * .38f).toInt().coerceIn(136, 152) else 144
+            val ringSize = 144
             val ringParams = LinearLayout.LayoutParams(dp(ringSize), dp(ringSize)).apply {
                 if (horizontal) marginEnd = dp(16) else gravity = Gravity.CENTER_HORIZONTAL
             }
@@ -771,6 +772,29 @@ class EdgeAnalysisActivity : CheckerActivity() {
             bindLegend(index, legend)
             legendColumn.addView(legend, LinearLayout.LayoutParams(-1, -2))
             explanation(legendColumn, item.label)
+        }
+        if (!segmented && compactLabels) {
+            val ring = group.getChildAt(0)
+            fun adapt(width: Int) {
+                if (width <= 0) return
+                val sideBySide = width >= dp(288)
+                val size = if (sideBySide) (width - dp(152)).coerceIn(dp(136), dp(152)) else min(width, dp(144))
+                val orientation = if (sideBySide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+                val rp = ring.layoutParams as LinearLayout.LayoutParams
+                val lp = legendColumn.layoutParams as LinearLayout.LayoutParams
+                val legendWidth = if (sideBySide) dp(136) else -1
+                val margin = if (sideBySide) dp(16) else 0
+                if (group.orientation == orientation && rp.width == size && rp.height == size && rp.marginEnd == margin && lp.width == legendWidth) return
+                group.orientation = orientation
+                rp.width = size; rp.height = size; rp.marginEnd = margin
+                rp.gravity = Gravity.CENTER
+                ring.layoutParams = rp
+                lp.width = legendWidth
+                legendColumn.layoutParams = lp
+            }
+            group.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+                if (right - left != oldRight - oldLeft) adapt(right - left)
+            }
         }
     }
 
