@@ -15,15 +15,17 @@ jobs:
           set -euo pipefail
           mkdir transfer
           cd transfer
-          curl -fsSL --proto '=https' https://dl.google.com/android/repository/repository2-3.xml -o repository.xml
+          curl -fsSL --proto '=https' https://dl.google.com/android/repository/repository2-1.xml -o repository.xml
           python3 - <<'PY'
           import xml.etree.ElementTree as E
           root=E.parse('repository.xml')
+          for node in root.iter(): node.tag=node.tag.split('}')[-1]
           candidates=[]
           for p in root.iter('remotePackage'):
               path=p.get('path','')
               if not path.startswith('ndk;') or not all(x.isdigit() for x in path[4:].split('.')): continue
-              if p.findtext('channelRef') not in (None,'channel-0'): continue
+              channel=p.find('channelRef')
+              if channel is not None and channel.get('ref')!='channel-0': continue
               for a in p.findall('./archives/archive'):
                   if a.findtext('host-os')=='linux':
                       candidates.append((tuple(map(int,path[4:].split('.'))),a.findtext('complete/url'),a.findtext('complete/checksum')))
