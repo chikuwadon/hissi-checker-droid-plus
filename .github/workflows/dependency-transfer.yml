@@ -6,7 +6,59 @@ on:
 permissions:
   contents: read
 jobs:
+  threvia-android-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Fetch verified NDK and Rust Android targets
+        run: |
+          set -euo pipefail
+          mkdir transfer
+          cd transfer
+          curl -fsSL --proto '=https' https://dl.google.com/android/repository/repository2-3.xml -o repository.xml
+          python3 - <<'PY'
+          import xml.etree.ElementTree as E
+          root=E.parse('repository.xml')
+          candidates=[]
+          for p in root.iter('remotePackage'):
+              path=p.get('path','')
+              if not path.startswith('ndk;') or not all(x.isdigit() for x in path[4:].split('.')): continue
+              if p.findtext('channelRef') not in (None,'channel-0'): continue
+              for a in p.findall('./archives/archive'):
+                  if a.findtext('host-os')=='linux':
+                      candidates.append((tuple(map(int,path[4:].split('.'))),a.findtext('complete/url'),a.findtext('complete/checksum')))
+          version,url,checksum=max(candidates)
+          open('ndk-info.txt','w').write(f'{url} {checksum}\n')
+          PY
+          read -r url hash < ndk-info.txt
+          curl -fsSL --proto '=https' --retry 2 "https://dl.google.com/android/repository/$url" -o ndk.zip
+          case ${#hash} in 40) algo=sha1;; 64) algo=sha256;; *) exit 1;; esac
+          printf '%s  ndk.zip\n' "$hash" | "${algo}sum" -c -
+          base=https://static.rust-lang.org/dist
+          curl -fsSL --proto '=https' "$base/channel-rust-1.101.0.toml" -o channel.toml
+          curl -fsSL --proto '=https' "$base/channel-rust-1.101.0.toml.sha256" -o channel.sha256
+          printf '%s  channel.toml\n' "$(awk '{print $1}' channel.sha256)" | sha256sum -c -
+          python3 - <<'PY' > targets.txt
+          import tomllib
+          d=tomllib.load(open('channel.toml','rb'))
+          for target in ('aarch64-linux-android','armv7-linux-androideabi','x86_64-linux-android'):
+              t=d['pkg']['rust-std']['target'][target]
+              print(t['xz_url'],t['xz_hash'])
+          PY
+          while read -r url hash; do
+            file="${url##*/}"
+            curl -fsSL --proto '=https' --retry 2 "$url" -o "$file"
+            printf '%s  %s\n' "$hash" "$file" | sha256sum -c -
+          done < targets.txt
+          sha256sum ndk.zip *.tar.xz > SHA256SUMS
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: threvia-android-native-tools
+          path: transfer/
+          retention-days: 1
+          if-no-files-found: error
   threvia-tools:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
