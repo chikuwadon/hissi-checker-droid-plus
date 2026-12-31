@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   threvia-version-audit:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -44,7 +45,6 @@ jobs:
           print(json.dumps(result,indent=2))
           PY
   threvia-android-native:
-    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -91,12 +91,88 @@ jobs:
             printf '%s  %s\n' "$hash" "$file" | sha256sum -c -
           done < targets.txt
           sha256sum ndk.zip *.tar.xz > SHA256SUMS
-      - uses: actions/upload-artifact@v7.0.2
+          split -b 100M -d -a 2 ndk.zip ndk.part.
+          sha256sum ndk.part.* > PARTSUMS
+          rm ndk.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: threvia-android-native-tools
-          path: transfer/
+          name: threvia-native-metadata-and-targets
+          path: |
+            transfer/*.tar.xz
+            transfer/*SUMS
+            transfer/ndk-info.txt
           retention-days: 1
           if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: threvia-ndk-part-00
+          path: transfer/ndk.part.00
+          retention-days: 1
+          if-no-files-found: ignore
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: threvia-ndk-part-01
+          path: transfer/ndk.part.01
+          retention-days: 1
+          if-no-files-found: ignore
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: threvia-ndk-part-02
+          path: transfer/ndk.part.02
+          retention-days: 1
+          if-no-files-found: ignore
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: threvia-ndk-part-03
+          path: transfer/ndk.part.03
+          retention-days: 1
+          if-no-files-found: ignore
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: threvia-ndk-part-04
+          path: transfer/ndk.part.04
+          retention-days: 1
+          if-no-files-found: ignore
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: threvia-ndk-part-05
+          path: transfer/ndk.part.05
+          retention-days: 1
+          if-no-files-found: ignore
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: threvia-ndk-part-06
+          path: transfer/ndk.part.06
+          retention-days: 1
+          if-no-files-found: ignore
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: threvia-ndk-part-07
+          path: transfer/ndk.part.07
+          retention-days: 1
+          if-no-files-found: ignore
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: threvia-ndk-part-08
+          path: transfer/ndk.part.08
+          retention-days: 1
+          if-no-files-found: ignore
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: threvia-ndk-part-09
+          path: transfer/ndk.part.09
+          retention-days: 1
+          if-no-files-found: ignore
+          compression-level: 0
   threvia-tools:
     if: ${{ false }}
     runs-on: ubuntu-24.04
