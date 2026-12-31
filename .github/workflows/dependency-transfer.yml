@@ -6,7 +6,40 @@ on:
 permissions:
   contents: read
 jobs:
+  threvia-tools:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Fetch verified Rust toolchain and JADX
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir transfer-threvia
+          cd transfer-threvia
+          base=https://static.rust-lang.org/dist
+          curl -fsSL --proto '=https' "$base/channel-rust-stable.toml" -o channel.toml
+          curl -fsSL --proto '=https' "$base/channel-rust-stable.toml.sha256" -o channel.sha256
+          printf '%s  channel.toml\n' "$(awk '{print $1}' channel.sha256)" | sha256sum -c -
+          python3 -c 'import tomllib; d=tomllib.load(open("channel.toml","rb")); t=d["pkg"]["rust"]["target"]["x86_64-unknown-linux-gnu"]; print(t["xz_url"],t["xz_hash"])' > rust-info.txt
+          read -r url hash < rust-info.txt
+          curl -fsSL --proto '=https' --retry 2 "$url" -o rust.tar.xz
+          printf '%s  rust.tar.xz\n' "$hash" | sha256sum -c -
+          gh api repos/skylot/jadx/releases/latest > jadx-release.json
+          python3 -c 'import json; a=next(a for a in json.load(open("jadx-release.json"))["assets"] if a["name"].startswith("jadx-") and a["name"].endswith(".zip") and "win" not in a["name"]); print(a["browser_download_url"],a["digest"].split(":")[1])' > jadx-info.txt
+          read -r url hash < jadx-info.txt
+          curl -fsSL --proto '=https' --retry 2 "$url" -o jadx.zip
+          printf '%s  jadx.zip\n' "$hash" | sha256sum -c -
+          unzip -tq jadx.zip
+          sha256sum rust.tar.xz jadx.zip > SHA256SUMS
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: threvia-rust-jadx-tools
+          path: transfer-threvia/
+          retention-days: 1
+          if-no-files-found: error
   transfer:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -30,6 +63,7 @@ jobs:
           if-no-files-found: error
 
   ciisaa-dependencies:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -84,6 +118,7 @@ jobs:
 
 
   nicelock-gradle:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -110,6 +145,7 @@ jobs:
           if-no-files-found: error
 
   nicelock-firestore:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -144,6 +180,7 @@ jobs:
           if-no-files-found: error
 
   nicelock-resolve:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -205,6 +242,7 @@ jobs:
           if-no-files-found: error
 
   hissi-androidx-metadata:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -236,6 +274,7 @@ jobs:
           if-no-files-found: error
 
   nicelock-build-tools-recovery:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -269,6 +308,7 @@ jobs:
           if-no-files-found: error
 
   ciisaa-build-tools:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -305,6 +345,7 @@ jobs:
           if-no-files-found: error
 
   hissi-full-audit-20261227:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
