@@ -674,6 +674,8 @@ jobs:
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           for ext in aar pom module; do fetch "$base/androidx/graphics/graphics-shapes-android/$version/graphics-shapes-android-$version.$ext"; done
           unzip -tq graphics-shapes-android-*.aar
+          fetch "$base/androidx/dynamicanimation/dynamicanimation/1.1.0/dynamicanimation-1.1.0.aar"
+          unzip -tq dynamicanimation-1.1.0.aar
           sha256sum *.aar *.pom *.module > SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
