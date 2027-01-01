@@ -688,6 +688,7 @@ jobs:
           if-no-files-found: error
 
   ciisaa-material-components:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
@@ -712,5 +713,43 @@ jobs:
         with:
           name: ciisaa-material-components-verified
           path: material-transfer/
+          retention-days: 1
+          if-no-files-found: error
+
+  ciisaa-compiler-tools:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Collect verified Android compiler tools
+        run: |
+          set -euo pipefail
+          mkdir compiler-tools
+          cd compiler-tools
+          base=https://dl.google.com/dl/android/maven2/com/android/tools/r8
+          curl -fsSL --proto '=https' "$base/maven-metadata.xml" -o r8-metadata.xml
+          version=$(python3 -c 'import xml.etree.ElementTree as E; print(E.parse("r8-metadata.xml").findtext("versioning/release"))')
+          url="$base/$version/r8-$version.jar"
+          curl -fsSL --proto '=https' "$url" -o r8.jar
+          if curl -fsSL --proto '=https' "$url.sha256" -o checksum; then alg=sha256; else curl -fsSL --proto '=https' "$url.sha1" -o checksum; alg=sha1; fi
+          printf '%s  r8.jar\n' "$(awk '{print $1}' checksum)" | "${alg}sum" -c -
+          curl -fsSL --proto '=https' https://dl.google.com/android/repository/repository2-3.xml -o repository.xml
+          python3 - <<'PY'
+          import xml.etree.ElementTree as E
+          root=E.parse('repository.xml')
+          p=next(p for p in root.iter('remotePackage') if p.get('path')=='platforms;android-36')
+          a=p.find('archives/archive/complete')
+          print(a.findtext('url'),a.findtext('checksum'),file=open('sdk-info.txt','w'))
+          PY
+          read -r archive checksum < sdk-info.txt
+          curl -fsSL --proto '=https' "https://dl.google.com/android/repository/$archive" -o platform.zip
+          printf '%s  platform.zip\n' "$checksum" | sha1sum -c -
+          unzip -q platform.zip -d platform
+          cp "$(find platform -name android.jar -print -quit)" android.jar
+          rm -rf platform platform.zip
+          sha256sum r8.jar android.jar > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ciisaa-compiler-tools-verified
+          path: compiler-tools/
           retention-days: 1
           if-no-files-found: error
