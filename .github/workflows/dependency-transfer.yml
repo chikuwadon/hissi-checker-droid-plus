@@ -585,6 +585,7 @@ jobs:
           if-no-files-found: error
 
   android-library-checksums:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -626,6 +627,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
   kotlin-compiler:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -651,6 +653,7 @@ jobs:
           if-no-files-found: error
 
   ciisaa-expressive-shapes:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
@@ -681,5 +684,33 @@ jobs:
         with:
           name: ciisaa-expressive-shapes-verified
           path: ciisaa-shapes/
+          retention-days: 1
+          if-no-files-found: error
+
+  ciisaa-material-components:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Fetch verified Material components
+        run: |
+          set -euo pipefail
+          mkdir material-transfer
+          cd material-transfer
+          base=https://dl.google.com/dl/android/maven2/com/google/android/material/material/1.14.0
+          for f in material-1.14.0.aar material-1.14.0-sources.jar material-1.14.0.pom material-1.14.0.module; do
+            curl -fsSL --proto '=https' --retry 2 "$base/$f" -o "$f"
+            if curl -fsSL --proto '=https' "$base/$f.sha256" -o checksum; then alg=sha256; else curl -fsSL --proto '=https' "$base/$f.sha1" -o checksum; alg=sha1; fi
+            hash="$(awk '{print $1}' checksum)"
+            printf '%s  %s\n' "$hash" "$f" | "${alg}sum" -c -
+            printf '%s %s %s\n' "$f" "$alg" "$hash" >> PUBLISHER_CHECKS.txt
+            rm checksum
+          done
+          sha256sum material-* > SHA256SUMS
+          unzip -tq material-1.14.0.aar
+          unzip -tq material-1.14.0-sources.jar
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ciisaa-material-components-verified
+          path: material-transfer/
           retention-days: 1
           if-no-files-found: error
