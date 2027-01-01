@@ -45,6 +45,7 @@ jobs:
           print(json.dumps(result,indent=2))
           PY
   threvia-android-native:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -580,5 +581,71 @@ jobs:
         with:
           name: hissi-full-audit-20261227
           path: audit-transfer/
+          retention-days: 1
+          if-no-files-found: error
+
+  android-library-checksums:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Fetch official AndroidX and Okio releases
+        run: |
+          set -euo pipefail
+          mkdir -p library-transfer
+          cd library-transfer
+          fetch() {
+            local base="$1" artifact="$2" version="$3" ext="$4" file url alg hash
+            file="$artifact-$version.$ext"
+            url="$base/$artifact/$version/$file"
+            curl -fsSL --proto '=https' --retry 2 "$url" -o "$file"
+            if curl -fsSL --proto '=https' "$url.sha256" -o checksum; then alg=sha256
+            else curl -fsSL --proto '=https' "$url.sha1" -o checksum; alg=sha1; fi
+            hash="$(awk '{print $1}' checksum)"
+            printf '%s  %s\n' "$hash" "$file" | "${alg}sum" -c -
+            printf '%s %s %s\n' "$file" "$alg" "$hash" >> PUBLISHER_CHECKS.txt
+            rm checksum
+          }
+          google=https://dl.google.com/dl/android/maven2/androidx/activity
+          central=https://repo.maven.apache.org/maven2/com/squareup/okio
+          for module in activity activity-compose activity-ktx; do
+            for version in 1.13.0 1.13.1; do
+              for ext in aar module pom; do fetch "$google" "$module" "$version" "$ext"; done
+            done
+          done
+          for version in 3.18.1 3.19.0; do
+            for module in okio okio-jvm; do
+              for ext in module pom; do fetch "$central" "$module" "$version" "$ext"; done
+            done
+            fetch "$central" okio-jvm "$version" jar
+          done
+          sha256sum *.aar *.jar *.module *.pom > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: androidx-activity-okio-verified
+          path: library-transfer/
+          retention-days: 1
+          if-no-files-found: error
+  kotlin-compiler:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Fetch verified official Kotlin compiler distribution
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir compiler-transfer
+          cd compiler-transfer
+          gh api repos/JetBrains/kotlin/releases/tags/v2.5.0 > release.json
+          python3 -c 'import json; a=next(a for a in json.load(open("release.json"))["assets"] if a["name"]=="kotlin-compiler-2.5.0.zip"); print(a["browser_download_url"],a["digest"].split(":")[1])' > compiler-info.txt
+          read -r url hash < compiler-info.txt
+          curl -fsSL --proto '=https' --retry 2 "$url" -o kotlin-compiler.zip
+          printf '%s  kotlin-compiler.zip\n' "$hash" > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          unzip -tq kotlin-compiler.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: kotlin-compiler-verified
+          path: compiler-transfer/
           retention-days: 1
           if-no-files-found: error
